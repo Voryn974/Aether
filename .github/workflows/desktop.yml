@@ -1,0 +1,49 @@
+name: Desktop builds
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Native operating system
+        type: choice
+        options: [all, windows-2025, macos-26, ubuntu-24.04]
+        default: all
+      edition:
+        description: Desktop edition
+        type: choice
+        options: [both, Base, Full]
+        default: both
+
+# This manual build never publishes or changes the repository.
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    name: ${{ matrix.edition }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: >-
+          ${{ fromJSON(
+            inputs.platform == 'windows-2025' && '["windows-2025"]' ||
+            inputs.platform == 'macos-26' && '["macos-26"]' ||
+            inputs.platform == 'ubuntu-24.04' && '["ubuntu-24.04"]' ||
+            '["ubuntu-24.04","windows-2025","macos-26"]'
+          ) }}
+        edition: >-
+          ${{ fromJSON(inputs.edition == 'Base' && '["Base"]' ||
+            inputs.edition == 'Full' && '["Full"]' || '["Base","Full"]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Build and verify the packaged desktop
+        env:
+          EDITION: ${{ matrix.edition }}
+        shell: bash
+        run: python -m scripts.desktop_build --edition "$EDITION"
