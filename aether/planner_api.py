@@ -31,6 +31,15 @@ def handle(planner, action, p):
         }
     if action == "planner-goals":
         return planner.goals(p)
+    if action == "planner-health-preview":
+        return planner.preview_health(p)
+    if action == "planner-health-import":
+        return planner.import_health(p)
+    if action == "planner-health-discard":
+        if set(p) != {"review"}:
+            raise ValueError("Choose one transfer preview.")
+        planner.discard_health(field(p, "review", 32))
+        return {}
     if action == "planner-clear":
         if p.get("confirm") is not True:
             raise ValueError("Confirm clearing your planner.")

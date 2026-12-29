@@ -27,6 +27,7 @@ import { icon } from "./icons.js";
 import { today, shift, dateOf, pretty, validDay, capitalize, nextMonth } from "./dates.js";
 import { dateStepper } from "./planner.js";
 import { elapsedSleep, windowStats } from "./daily-plan.js";
+import { transferPanel } from "./health-transfer.js";
 
 const menu = [
   ["activity", "Activity", "chart"],
@@ -1170,14 +1171,14 @@ function sources(ctx, stage) {
       "iv-detail",
       heading("Apple Health & Health Connect"),
       muted(
-        "Transfer a CSV export from your phone. Files are read locally and you review each import. There’s no live connection or automatic sync.",
+        "Choose an encrypted phone transfer or a CSV. Files are reviewed locally, with no account connection or automatic sync.",
       ),
     ),
     icon("shield", 23),
   );
   const guide = panel(
     "iv-guide",
-    heading("File requirements"),
+    heading("CSV requirements"),
     box(
       "iv-detail",
       strong("One header, up to 64 entries"),
@@ -1200,7 +1201,16 @@ function sources(ctx, stage) {
       ),
     ),
   );
-  stage.append(intro, box("iv-sources", importCard(ctx, "workout"), importCard(ctx, "recovery")), guide);
+  const transfer = transferPanel(ctx, async ({ kind, day }) => {
+    tab = kind === "recovery" ? "recovery" : "activity";
+    await ctx.navigate(day);
+  });
+  stage.append(
+    intro,
+    transfer,
+    box("iv-sources", importCard(ctx, "workout"), importCard(ctx, "recovery")),
+    guide,
+  );
 }
 
 export async function renderInsights(ctx) {

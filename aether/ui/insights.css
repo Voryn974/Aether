@@ -654,6 +654,102 @@ button.iv-cell:focus-visible {
   outline-offset: 2px;
 }
 
+.iv-phone,
+.health-file,
+.health-toolbar,
+.health-record-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.iv-phone {
+  gap: 16px;
+  border-color: var(--selected-line);
+}
+.iv-phone > svg,
+.health-file svg,
+.health-decision {
+  color: var(--selected-text);
+}
+.iv-phone .iv-detail {
+  flex: 1 1 260px;
+  max-width: 740px;
+}
+.iv-phone button {
+  margin-left: auto;
+}
+.health-file {
+  padding: 12px;
+  background: var(--field);
+  border: 1px solid var(--edge);
+  border-radius: 13px;
+  overflow-wrap: anywhere;
+}
+dialog.wide.health-review {
+  width: min(770px, 95vw);
+}
+.health-toolbar {
+  position: sticky;
+  top: -7px;
+  z-index: 1;
+  padding-block: 8px;
+  background: var(--card);
+}
+.health-toolbar select,
+.health-record-head select {
+  width: auto;
+  max-width: 100%;
+  font-size: 13px;
+}
+.health-record {
+  display: grid;
+  gap: 8px;
+  padding: 13px 15px;
+  background: var(--field);
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+.health-record.picked {
+  border-color: var(--selected-line);
+  background: color-mix(in srgb, var(--selected) 43%, var(--field));
+}
+.health-record-head .grow {
+  flex-basis: 175px;
+  min-width: 0;
+}
+.health-record[data-state="conflict"] .chip {
+  color: var(--warn);
+}
+.health-metrics {
+  display: grid;
+  gap: 5px;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: baseline;
+  font-size: 13px;
+  color: var(--soft);
+}
+.health-metrics + .health-metrics {
+  border-top: 1px solid var(--line);
+  padding-top: 7px;
+}
+.health-review #dialogactions .hint {
+  font-size: 12.5px;
+  flex: 1 1 160px;
+}
+.health-review #dialogactions button {
+  flex-shrink: 0;
+}
+@media (max-width: 550px) {
+  .health-toolbar {
+    position: static;
+  }
+  .health-review #dialogactions {
+    flex-wrap: wrap;
+  }
+}
+
 @container insights (max-width:920px) {
   .iv-columns {
     grid-template-columns: minmax(0, 1fr);

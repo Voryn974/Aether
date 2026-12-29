@@ -23,15 +23,34 @@ One check-in is allowed per date. Select an existing check-in to edit or delete 
 
 ## Sources
 
-**Apple Health & Health Connect** work through manual CSV transfers. Export a compatible file on the phone, transfer it privately to the computer and choose it under **Insights → Sources**. An arbitrary Apple Health XML archive, smartwatch backup or proprietary tracker export needs conversion to the columns below. Aether does not sign into a wearable account, monitor your device or continuously synchronize records.
+Wearables can contribute data through Apple Health or Health Connect on your phone. Use the optional [iPhone](../companions/ios/README.md) or [Android](../companions/android/README.md) companion project to select records and save a file. Each phone app requires its own build. Aether has no direct watch pairing, account sign-in or continuous sync.
+
+These imports run locally without an AI provider. Before importing, open the profile where you want to keep the records. Choose a [protected profile](profiles.md) for encrypted planner storage and backups. Standard saves planner data unencrypted on this computer. Use a private folder and avoid cloud-backed destinations. Importing leaves the source file on disk.
+
+### Encrypted phone transfer
+
+1. Review the selected workouts and recovery readings on your phone. Choose **Save protected file**. Copy just the encrypted `.aetherhealth` file to your computer, for example over USB. Keep the phone app open for its separate transfer key.
+2. In Aether Full, open **Insights → Sources → Choose transfer**. Select one file. On the phone, tap **Show key**. Type the 43-character key on the computer, then select **Review transfer**. Aether clears the key field and compares the records with this profile. It has saved nothing yet.
+3. All rows start on **Skip**. Choose **Select new** to include unambiguous new rows. Use **Review matches** to compare phone values with numbered local records. **Clear choices** resets all selections.
+4. Choose **Review selected**. Check the additions and updates, use **Back** for changes, then choose **Import** with the displayed count. Aether saves the selected rows together. If a match changed, reopen the file to compare again. You can edit saved entries in Workouts or Recovery.
+
+The review lasts ten minutes. Closing it, leaving the page, clearing the session or locking the profile discards pending selections. Aether does not save the key. Anyone with both the key and file can reopen that export. Once the import succeeds, tap **Clear key and finish** on the phone. Remove unneeded copies from both devices.
+
+#### How to resolve matches
+
+- **Workouts** compare the local date, activity type and name, ignoring case and extra spaces. A completed workout with matching minutes and distance rounded to 0.01 km is skipped. Choose **Complete plan** or **Update local** for the matching number, or **Add separately** for a distinct session. Updating marks the workout completed and replaces only positive minutes and distance from the phone. Notes, sets, reps and weights stay in place. If the sessions look identical, check Workouts before choosing. More than 12 matching sessions require manual review there.
+- **Recovery** allows one check-in per date. Choose **Fill missing readings** to keep existing values, or **Use phone readings** to replace values supplied by the phone. A blank or zero leaves a local value unchanged. Your notes stay in place. Only choices that would change a reading are available.
+- The reader skips repeated rows. Choose at most one incoming record for each local session or recovery day. A transfer can include 1–64 workouts and 1–64 recovery rows, or either section alone. The desktop reader accepts up to 64 KiB of contents (65,564 encrypted bytes) across at most 370 calendar days. Your phone may have a shorter export window.
+
+### CSV transfer
+
+Use separate unencrypted CSV files for compatible exports from other tools or the phone companions. Raw Apple Health XML, watch backups and proprietary tracker files need conversion to the columns below.
 
 1. Choose **Workouts** or **Recovery** and select **Choose CSV**. Each card also lets you copy its header.
 2. Review each row. Uncheck entries to leave them out. Cancel to discard the preview.
 3. Select **Import** to save the checked rows to the local planner in one batch. The corresponding view opens at the latest imported date. You can edit or remove records in Workouts or Recovery.
 
-Keep the source file private. It may contain sensitive health information and stays on disk after import. The reader processes it locally. These views do not send entries to an AI provider. The planner stores the imported values on this device, protected by the operating system account. Use full-disk encryption and a private folder if you share your computer.
-
-### File format
+### CSV file format
 
 Use UTF-8, a comma separator, the exact six-column header in the stated order and one row per line. LF and CRLF line endings and an optional UTF-8 byte order mark are supported. Use double quotes around fields containing commas. Write a literal quotation mark as two quotation marks inside a quoted field. No embedded line breaks, extra columns or blank data rows. Include 1–64 data rows per file, up to 128 KiB total and 2,048 characters per line. Use today's local date or an earlier date in YYYY-MM-DD format. A file can span at most 370 calendar days. Split larger exports into several files.
 
@@ -71,4 +90,4 @@ Leave missing values blank or set them to 0. At least one value must be present.
 
 ### Project verification
 
-From a Full edition source checkout, run `python -m tests.insights_smoke` with the desktop dependencies installed. The test drives the real desktop renderer in a temporary profile. It exercises the annual map, leap day, keyboard navigation, unit conversion, check-in changes, CSV review, invalid files and duplicate handling. Optional `--capture PATH` saves test screenshots using synthetic examples.
+In a Git checkout with desktop dependencies installed, run `python -m unittest tests.test_health_transfer`, `python -m tests.health_transfer_smoke` and `python -m tests.insights_smoke`. They use synthetic data and temporary profiles to check both import paths, duplicate handling, review expiry, record updates and activity navigation. Release downloads omit the test suite.

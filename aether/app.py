@@ -784,6 +784,8 @@ class Workspace:
             if action == "lock":
                 if p.get("confirm") is not True:
                     raise ValueError("Confirm the session lock.")
+                if FULL:
+                    self.planner.discard_health()
                 self.image_inputs.clear()
                 self.locked = True
                 return self._policy(
@@ -895,6 +897,8 @@ class Workspace:
                 self.jobs.cancel(field(p, "id"))
                 return {}
             if action == "clear":
+                if FULL:
+                    self.planner.discard_health()
                 self.image_inputs.clear()
                 self.project_transfers.clear()
                 self.projects.clear_session()
@@ -924,6 +928,8 @@ class Workspace:
             self.jobs.prune()
             self.reviews.prune()
             self.project_transfers.prune()
+            if FULL:
+                self.planner.discard_health(expired_only=True)
 
     def close(self):
         with self.lock:

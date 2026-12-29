@@ -689,7 +689,7 @@ See the [Studio walkthrough](docs/studio.md), [queue and gallery](docs/studio.md
 <summary>Review activity</summary>
 
 1. Choose a year in Activity. Select a day to open its workouts.
-2. Use Recovery to add a check-in or Sources to review wearable exports.
+2. Use Recovery to add a check-in or Sources to review an encrypted phone transfer or CSV.
 
 </details>
 
@@ -707,7 +707,8 @@ See the [Studio walkthrough](docs/studio.md), [queue and gallery](docs/studio.md
 <summary>Use wearable exports</summary>
 
 1. Export the selected Apple Health or Health Connect records with the matching companion.
-2. Under Workouts or Recovery, select Choose CSV. Review the records and import them locally. Watch data does not sync automatically.
+2. Choose transfer opens one .aetherhealth file. Enter its key separately. Review matches and confirm selected records before importing.
+3. Under Workouts or Recovery, select Choose CSV. Review the records and import them locally. Watch data does not sync automatically.
 
 </details>
 

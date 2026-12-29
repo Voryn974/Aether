@@ -6,6 +6,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Added
 
+- In Full, open **Insights → Sources** to review a protected health transfer from a phone. Compare incoming workouts and recovery readings with the current planner, skip duplicates and approve individual updates.
 - Full’s optional Android and iOS companion projects let you select individual workout and recovery rows and save one protected file. Use the separate, temporary key on the phone to open it on your computer. Plain CSV is still available. The companion projects are supplied as source.
 - Transfer a single project between Base and Full using an encrypted file. Select individual notes, snapshots, memories and retained conversations, review the contents before saving and decide how to handle conflicts on the receiving device. A transfer never starts a model, changes a connected account or carries over permissions.
 

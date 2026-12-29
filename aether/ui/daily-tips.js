@@ -53,7 +53,7 @@ export const dailyTopics = {
   insights: [
     "Review activity",
     "Choose a year in Activity. Select a day to open its workouts.",
-    "Use Recovery to add a check-in or Sources to review wearable exports.",
+    "Use Recovery to add a check-in or Sources to review an encrypted phone transfer or CSV.",
   ],
   recovery: [
     "Record recovery",
@@ -65,6 +65,7 @@ export const dailyTopics = {
   sources: [
     "Use wearable exports",
     "Export the selected Apple Health or Health Connect records with the matching companion.",
+    "Choose transfer opens one .aetherhealth file. Enter its key separately. Review matches and confirm selected records before importing.",
     "Under Workouts or Recovery, select Choose CSV. Review the records and import them locally. Watch data does not sync automatically.",
   ],
   journal: [

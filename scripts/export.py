@@ -42,7 +42,16 @@ _EXCLUDED = {
     "local.properties",
 }
 _BLOCK = re.compile(r"<!-- full:start -->.*?<!-- full:end -->", re.DOTALL)
-_PLANNER_PY = {"meal_schema", "nutrition", "label_parser", "label_scan", "planner", "planner_api"}
+_PLANNER_PY = {
+    "health_packet",
+    "health_transfer",
+    "meal_schema",
+    "nutrition",
+    "label_parser",
+    "label_scan",
+    "planner",
+    "planner_api",
+}
 _PLANNER_UI = {
     "daily-tips",
     "daily-plan",
@@ -53,6 +62,7 @@ _PLANNER_UI = {
     "dates",
     "food",
     "insights",
+    "health-transfer",
     "journal",
     "label",
     "meals",

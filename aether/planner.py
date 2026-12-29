@@ -504,6 +504,7 @@ class Planner:
 
         self._protected = root if isinstance(root, ProtectedProfile) else None
         self._root = Path(root).absolute() if root is not None and not self._protected else None
+        self._health_review = None
         self._memory = None
         self._closed = False
         self._lock = threading.Lock()
@@ -691,8 +692,34 @@ class Planner:
             _write_goals(db, result)
         return result
 
+    def preview_health(self, fields: dict) -> dict:
+        from .health_transfer import HealthReview
+
+        with self._transaction() as db:
+            self._health_review = None
+            self._health_review, public = HealthReview.open(db, fields)
+            return public
+
+    def import_health(self, fields: dict) -> dict:
+        with self._transaction(write=True, create=True) as db:
+            review = self._health_review
+            if review is None or review.expired():
+                self._health_review = None
+                raise ValueError("This transfer review has expired. Choose the file again.")
+            result = review.apply(db, fields)
+            self._health_review = None
+            return result
+
+    def discard_health(self, token=None, *, expired_only=False):
+        with self._lock:
+            review = self._health_review
+            if review and (token is None or token == review.token):
+                if not expired_only or review.expired():
+                    self._health_review = None
+
     def clear(self) -> int:
         with self._transaction(write=True) as db:
+            self._health_review = None
             count = db.execute("SELECT count(*) FROM entries").fetchone()[0]
             db.execute("DELETE FROM entries")
             db.execute("DELETE FROM goals")
@@ -701,6 +728,7 @@ class Planner:
 
     def close(self):
         with self._lock:
+            self._health_review = None
             self._closed = True
             if self._memory is not None:
                 self._memory.close()

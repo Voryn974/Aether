@@ -168,6 +168,7 @@ if FULL:
         "quick",
         "workouts",
         "insights",
+        "health-transfer",
         "journal",
     ):
         ASSETS[f"/{stem}.js"] = (f"{stem}.js", "text/javascript")
