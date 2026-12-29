@@ -611,8 +611,10 @@ See the [Studio walkthrough](docs/studio.md), [queue and gallery](docs/studio.md
 <summary>Plan today</summary>
 
 1. Type a task, food or water entry into Quick entry and choose Add. Review the proposed changes.
-2. Use the sparkle control to plan with a local or cloud model. Check the entries before saving.
-3. Open Assistant from the rail for chat, model downloads and creative tools.
+2. Choose Customize to show, hide or reorder widgets. Save layout applies the change to every date.
+3. Daily briefing opens a local overview. Brief with AI uses open event times and optional titles. Review the prompt before approving.
+4. Use the sparkle control to plan with a local or cloud model. Check the entries before saving.
+5. Open Assistant from the rail for chat, model downloads and creative tools.
 
 </details>
 
@@ -620,8 +622,9 @@ See the [Studio walkthrough](docs/studio.md), [queue and gallery](docs/studio.md
 <summary>Schedule an event</summary>
 
 1. Pick the day and select New event. Choose the time and optional repeat schedule, then Add to calendar.
-2. Use Ctrl+K or Command+K to find calendar events, workouts and meal plans by name or date. Open a result to jump to its day.
-3. For a proposed schedule, use Plan with AI → Generate draft. Review the dates and times before adding events.
+2. Choose Review overlaps to try a later time. Save a new time or confirm that you want to keep an overlap.
+3. Use Ctrl+K or Command+K to find calendar events, workouts and meal plans by name or date. Open a result to jump to its day.
+4. For a proposed schedule, use Plan with AI → Generate draft. Review the dates and times before adding events.
 
 </details>
 
@@ -675,6 +678,7 @@ See the [Studio walkthrough](docs/studio.md), [queue and gallery](docs/studio.md
 1. Choose Add workout and select Planned or Completed. Record exercises, sets or cardio details.
 2. Choose Plan workout or Log workout. Plan with AI can draft a session for review.
 3. Compare History, Strength and Cardio. Year view opens Insights.
+4. Choose Plan progression to set weekly targets from a completed exercise. Review each date and measurement before saving.
 
 </details>
 
@@ -690,7 +694,9 @@ See the [Studio walkthrough](docs/studio.md), [queue and gallery](docs/studio.md
 <summary>Record recovery</summary>
 
 1. Select a day and choose Add check-in.
-2. Review your recovery data and choose Save check-in. Check Sources before adding a duplicate wearable record.
+2. Calculate sleep time can fill the duration from your sleep and wake times. Choose Use duration and check the result.
+3. Compare the latest 7, 14 or 30 days with the previous period in Recovery trends. Missing readings are skipped.
+4. Review your recovery data and choose Save check-in. Check Sources before adding a duplicate wearable record.
 
 </details>
 

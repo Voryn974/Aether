@@ -442,6 +442,44 @@ button.iv-cell:focus-visible {
   padding: 6px 10px;
   font-size: 12px;
 }
+.iv-sleep-calc {
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 13px;
+}
+.iv-sleep-calc summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 640;
+}
+.iv-sleep-calc .stack {
+  margin-top: 12px;
+}
+.iv-comparison {
+  text-align: start;
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 450px;
+  margin-block: 10px;
+  font-size: 13px;
+}
+.iv-comparison caption {
+  text-align: start;
+  color: var(--on-glass-muted);
+  margin-bottom: 9px;
+}
+.iv-comparison td,
+.iv-comparison th {
+  text-align: start;
+  padding: 7px 0;
+  border-top: 1px solid var(--stroke);
+}
+.iv-comparison td .iv-muted {
+  margin-left: 9px;
+  font-size: 11px;
+  white-space: nowrap;
+}
 .iv-measures {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -647,6 +685,10 @@ button.iv-cell:focus-visible {
   }
 }
 @container insights (max-width:690px) {
+  .iv-comparison td .iv-muted {
+    display: block;
+    margin-left: 0;
+  }
   .iv-sources {
     grid-template-columns: minmax(0, 1fr);
   }

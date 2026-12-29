@@ -25,6 +25,7 @@ import {
 import { icon } from "./icons.js";
 import { listFromModel, modelForm, plain } from "./planner-ai.js";
 import { today, shift, monday, pretty, validDay, capitalize } from "./dates.js";
+import { progressionAction, progressComparison } from "./progression.js";
 
 const types = ["strength", "cardio", "mobility", "sport", "other"];
 const muscles = [
@@ -550,7 +551,7 @@ function dailyChart(ctx, points, label, display, lowerIsBetter) {
   );
 }
 
-function report(ctx, records, type) {
+function report(ctx, records, type, previous) {
   const strength = type === "strength";
   const list = records.filter((item) => item.type === type);
   if (!list.length)
@@ -569,6 +570,7 @@ function report(ctx, records, type) {
   unit.setAttribute("aria-label", "Display units");
   const metricRow = box("workout-metrics");
   const chart = box("workout-graphs" + (strength ? " workout-strength" : ""));
+  const comparison = box("");
   const hintText = hint();
   let selected = strength ? "Volume" : "Distance";
   function draw() {
@@ -625,6 +627,12 @@ function report(ctx, records, type) {
     });
     chart.replaceChildren(dailyChart(ctx, points, label, display, label === "Pace"));
     if (strength) chart.append(muscleSets(items));
+    const prior = previous.filter(
+      (entry) => entry.type === type && (!filter.value || entry.name === filter.value),
+    );
+    comparison.replaceChildren(
+      progressComparison(label, points, compute(prior), display, !!filter.value),
+    );
     hintText.textContent = strength
       ? "Volume is weight × sets × reps. Pick one exercise to see its best estimated one-rep max. The Epley estimate assumes near-maximal effort for 2–10 reps. Singles use the recorded load."
       : "Pace is minutes per " +
@@ -638,6 +646,7 @@ function report(ctx, records, type) {
     "stack",
     box("workout-report-head", box("workout-filters", filter, unit), metricRow),
     chart,
+    comparison,
     hintText,
   );
 }
@@ -665,10 +674,14 @@ function history(ctx, records) {
 function progressPanel(ctx, all) {
   const start = shift(ctx.day, -27);
   const records = all.filter((i) => i.done && i.day >= start && i.day <= ctx.day).reverse();
+  const previousStart = shift(start, -28);
+  const previous = all.filter((entry) => entry.done && entry.day >= previousStart && entry.day < start);
   const newest = records[0]?.type;
   const content = box("workout-report-content");
   function draw(value) {
-    content.replaceChildren(value === "history" ? history(ctx, records) : report(ctx, records, value));
+    content.replaceChildren(
+      value === "history" ? history(ctx, records) : report(ctx, records, value, previous),
+    );
   }
   const current = ["strength", "cardio"].includes(newest) ? newest : "history";
   const tabs = switcher(
@@ -684,7 +697,12 @@ function progressPanel(ctx, all) {
   draw(current);
   return box(
     "card stack workout-report",
-    box("workout-nav", tabs, hint("28 days through " + fullDate(ctx.day))),
+    box(
+      "workout-nav",
+      tabs,
+      hint("28 days through " + fullDate(ctx.day)),
+      progressionAction(ctx, records, metrics),
+    ),
     content,
   );
 }

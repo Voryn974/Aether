@@ -932,6 +932,128 @@ i.dot-focus {
   }
 }
 
+/* Editable dashboard order matches reading order at every width. */
+.day-grid.custom-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
+}
+.custom-grid .focus-block {
+  grid-column: auto;
+}
+.custom-grid .focus-picks {
+  grid-template-columns: 1fr;
+}
+.board-extra > .row > svg {
+  color: var(--on-glass-muted);
+}
+.board-extra .inline-more {
+  margin-top: auto;
+}
+.board-extra .truncate {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.board-choice,
+.busy-event,
+.brief-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 0;
+}
+.board-choice + .board-choice,
+.busy-event + .busy-event,
+.brief-line {
+  border-top: 1px solid var(--line);
+}
+.board-choice label {
+  justify-content: flex-start;
+  cursor: pointer;
+  font-weight: 620;
+  padding-block: 5px;
+}
+.board-choice label:has(:not(:checked)[type="checkbox"]) {
+  color: var(--low);
+}
+.board-choice .up svg {
+  transform: rotate(180deg);
+}
+.brief-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 166px), 1fr));
+  gap: 8px;
+}
+.brief-link,
+.brief-agenda,
+.busy-times {
+  text-align: start;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 10px 14px;
+  overflow-wrap: anywhere;
+}
+.brief-link:hover {
+  border-color: var(--selected-line);
+  background: var(--selected);
+}
+.brief-link .hint {
+  margin-bottom: 4px;
+}
+.brief-line {
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.brief-line strong {
+  flex: 1 1 190px;
+}
+.brief-line .hint {
+  min-width: 140px;
+  font-variant-numeric: tabular-nums;
+}
+.brief-output {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  user-select: text;
+}
+.busy-launch,
+.busy-mark {
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  color: var(--warn);
+  font-size: 12px;
+  font-weight: 700;
+}
+.busy-mark {
+  border-radius: 20px;
+  padding: 1px 5px;
+}
+.busy-launch {
+  justify-content: flex-start;
+  text-align: start;
+}
+.brief-agenda .busy-launch {
+  margin-bottom: 8px;
+}
+.busy-review {
+  padding-top: 8px;
+  border-top: 1px solid var(--warn);
+}
+.busy-review .row {
+  justify-content: flex-start;
+}
+.busy-event {
+  flex-wrap: wrap;
+}
+.busy-event .grow {
+  flex-basis: 170px;
+}
+.busy-time {
+  color: var(--soft);
+  margin-top: 4px;
+}
+.busy-time + h3 {
+  margin-top: 12px;
+}
 /* Calendar, food and water */
 .calendar-layout,
 .diet-layout,

@@ -32,6 +32,8 @@ import {
   waterSummary,
 } from "./dates.js";
 import { closeAfterSave, guardWorkoutCheck } from "./planner.js";
+import { conflictGroups } from "./daily-plan.js";
+import { checkSchedule, conflictButton, toggleScheduled } from "./calendar-conflicts.js";
 
 export const timeValid = (t) => typeof t === "string" && (!t || /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t));
 export function eventInputs(item) {
@@ -73,8 +75,10 @@ export function eventInputs(item) {
   }
   return { panel, record, name };
 }
-export function editEvent(ctx, item = {}) {
+export function editEvent(ctx, item = {}, { originalTime, conflicts } = {}) {
   const data = eventInputs({ day: ctx.day, ...item });
+  if (originalTime)
+    data.panel.prepend(hint("Originally " + originalTime + ". Review this later time before saving."));
   const repeat = select([
     ["0", "Once"],
     ["1", "Daily"],
@@ -107,6 +111,7 @@ export function editEvent(ctx, item = {}) {
         "danger",
       )
     : null;
+  const approved = checkSchedule(ctx, data.panel, conflicts && { item, conflicts });
   const save = commitButton(item.id ? "Save changes" : "Add to calendar", "check", async () => {
     const record = data.record();
     if (repeat.value !== "0" && !count.reportValidity()) return;
@@ -115,6 +120,7 @@ export function editEvent(ctx, item = {}) {
       day: shift(record.day, i * Number(repeat.value)),
     }));
     if (item.id) entries[0].id = item.id;
+    if (!(await approved(entries))) return;
     const result = await ctx.save(entries);
     if (!(await closeAfterSave(ctx, save, record.day))) return;
     if (!item.id)
@@ -123,7 +129,7 @@ export function editEvent(ctx, item = {}) {
         result.length === 1 ? "Added " + record.name : "Added " + result.length + " events",
       );
   });
-  modal(item.id ? "Edit event" : "New event", data.panel, [
+  modal(conflicts ? "Reopen event" : item.id ? "Edit event" : "New event", data.panel, [
     remove,
     spacer(),
     btn("Cancel", null, closeModal),
@@ -132,7 +138,7 @@ export function editEvent(ctx, item = {}) {
   data.name.onkeydown = (e) => {
     if (e.key === "Enter") save.click();
   };
-  data.name.focus();
+  (data.panel.querySelector("#keep-overlaps") || data.name).focus();
 }
 
 function calendarDay(ctx, d) {
@@ -141,8 +147,10 @@ function calendarDay(ctx, d) {
     .filter((e) => ["event", "workout", "meal"].includes(e.kind))
     .sort((a, b) => (a.time || "").localeCompare(b.time || ""));
   const b = btn("", null, () => ctx.navigate(d), "cal-day");
+  const overlaps = conflictGroups(events).length > 0;
   b.dataset.day = d;
   b.title = pretty(d) + " · " + items.length + " entries";
+  if (overlaps) b.title += " · Overlapping events";
   b.setAttribute("aria-label", b.title);
   b.setAttribute("aria-pressed", String(ctx.day === d));
   b.classList.toggle("cal-outside", d.slice(0, 7) !== ctx.day.slice(0, 7));
@@ -150,7 +158,11 @@ function calendarDay(ctx, d) {
   b.append(
     row(
       make("strong", "", pretty(d, { day: "numeric" })),
-      events.length > 2 ? hint("+" + (events.length - 2)) : null,
+      overlaps
+        ? make("span", "busy-mark", "!")
+        : events.length > 2
+          ? hint("+" + (events.length - 2))
+          : null,
     ),
   );
   for (const e of events.slice(0, 2)) {
@@ -172,7 +184,7 @@ function scheduleRow(ctx, item) {
   const toggle = commitButton(
     "",
     item.done ? "check" : null,
-    () => ctx.save([{ ...item, done: !item.done }]),
+    () => toggleScheduled(ctx, item),
     "round-check" + (item.done ? " checked" : ""),
   );
   guardWorkoutCheck(toggle, item);
@@ -227,6 +239,10 @@ function agenda(ctx) {
     .filter((e) => e.kind === "event" || e.kind === "workout")
     .sort((a, b) => (a.time || "").localeCompare(b.time || ""));
   if (!events.length) panel.append(hint("No events or workouts scheduled."));
+  const review = conflictButton(ctx, events, (event, originalTime) =>
+    editEvent(ctx, event, { originalTime }),
+  );
+  if (review) panel.append(review);
   for (const e of events) panel.append(scheduleRow(ctx, e));
   panel.append(
     box(

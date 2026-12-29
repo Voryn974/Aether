@@ -13,6 +13,15 @@ Use one row per exercise. For strength work, record the total load moved per rep
 
 Tick a planned activity when you finish. The circle on each date shows its completed share in green and remaining plans in the accent color. **Repeat** opens a new editable plan. Repeating the current day's exercise starts with the next day. Repeating a different day's exercise from History starts with the selected day.
 
+## Build a weekly progression
+
+1. Choose **Plan progression** beside the training report. Pick a completed exercise with a recorded measurement from the 28 days ending on the selected date.
+2. Choose a measurement and enter your weekly change in the displayed units. A change of zero repeats the value. A negative number reduces it. Changing the chosen exercise or measurement resets the change to zero.
+3. Choose a first session after the completed exercise, today or later, and one to eight weekly sessions. Check every date and value. Starting at 25 minutes with a change of 2 gives 27, 29 and 31 minutes for three sessions.
+4. Choose **Save plan**. Aether checks for a same-name workout on any proposed date. If one exists, change the plan before saving. New entries keep the other measurements and start as planned, without the original note.
+
+These are your own targets. Aether does not choose a safe rate of progression. Edit each plan to record what you actually completed.
+
 ## Draft a week with AI
 
 Choose **Plan with AI**. The planning window starts on the selected date and spans up to seven days. Describe activities, equipment and preferences, set a maximum number of minutes per session and choose a model and supported effort. A downloaded model can run in the active engine or a temporary worker after your approval. The preview shows the exact prompt, including any applicable custom instructions. Existing workouts, notes and health measurements are excluded. The description you type is part of the prompt.
@@ -22,6 +31,8 @@ Review the proposed dates, minutes, activity names and categories. Each checked 
 ## Read your progress
 
 **History**, **Strength** and **Cardio** cover completed records in the 28 days ending on the selected date. Select a metric to change the chart. Hover a bar to read its value or choose it to open that date. The green bar marks the best recorded day for that metric. **Year view** opens the annual activity map in Insights.
+
+The comparison below the chart shows the same metric for the preceding 28 days. Choose one exercise to compare its two latest measured days in the current window. A gap in the log does not count as zero. The comparison uses the selected display units and the same calculations as the chart.
 
 - **Volume** totals load × sets × reps. A blank or zero value contributes no volume. For bodyweight exercises without a known load, track sets instead.
 - **Estimated 1RM** compares one exercise at a time. Use a consistent name for that exercise. The chart uses the highest qualifying value per day. For a single rep it uses the actual load. For two through ten reps it uses the Epley approximation, load × (1 + reps ÷ 30). The estimate assumes a near-maximal set. It can be inaccurate, especially for easy sets, and is not a suggested training weight. Sets over ten reps are excluded from this estimate.

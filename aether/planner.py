@@ -15,6 +15,7 @@ from datetime import date
 from pathlib import Path
 
 DEFAULT_GOALS = {"water": 1893, "kcal": 0, "unit": "oz", "protein": 0, "carbs": 0, "fat": 0}
+_WIDGETS = {"schedule", "water", "nutrition", "habits", "focus", "meals", "training", "recovery"}
 _MUSCLES = (
     "",
     "chest",
@@ -39,6 +40,7 @@ _FIELDS = {
     "food": _NUTRITION | {"day", "serving", "note"},
     "focus": {"day", "minutes"},
     "journal": {"day", "name", "note"},
+    "dashboard": {"widgets"},
     "recovery": {"day", "sleep", "hr", "hrv", "energy", "stress", "note"},
     "workout": {
         "day",
@@ -177,6 +179,16 @@ def _entry(values) -> dict:
                 raise ValueError("Use up to 24 ingredients of up to 60 characters in each list.")
     elif kind == "focus":
         _number(item["minutes"], "Focus minutes", 1, 1440)
+    elif kind == "dashboard":
+        widgets = item["widgets"]
+        if (
+            type(widgets) is not list
+            or not 1 <= len(widgets) <= len(_WIDGETS)
+            or not all(type(key) is str and key in _WIDGETS for key in widgets)
+            or len(set(widgets)) != len(widgets)
+        ):
+            raise ValueError("Choose one or more Today widgets, each only once.")
+        item["widgets"] = widgets.copy()
     elif kind == "recovery":
         _number(item["sleep"], "Sleep minutes", 0, 1440)
         _number(item["hr"], "Resting heart rate", 0, 300)
@@ -301,6 +313,13 @@ def _write_entry(db, item, update):
         ).fetchone()
     ):
         raise ValueError("Meal preferences already exist. Reopen them before editing.")
+    if (
+        kind == "dashboard"
+        and db.execute(
+            "SELECT 1 FROM entries WHERE kind='dashboard' AND id<>?", (identifier,)
+        ).fetchone()
+    ):
+        raise ValueError("A Today layout already exists. Reopen Today to edit it.")
     if (
         kind == "recovery"
         and db.execute(
@@ -545,6 +564,23 @@ class Planner:
     def snapshot(self) -> dict:
         with self._transaction() as db:
             return _snapshot(db)
+
+    def busy(self, days: list[str]) -> list[dict]:
+        """Return only active time slots for the exact dates in an event draft."""
+        _batch(days)
+        dates = sorted({_day(day).isoformat() for day in days})
+        placeholders = ",".join("?" for _ in dates)
+        with self._transaction() as db:
+            rows = db.execute(
+                f"SELECT * FROM entries WHERE kind='event' AND day IN ({placeholders}) "
+                "ORDER BY day, rowid",
+                dates,
+            )
+            return [
+                {key: event[key] for key in ("id", "name", "day", "time", "end")}
+                for row in rows
+                if (event := _decode(row))["time"] and not event["done"]
+            ]
 
     def search(self, query: str) -> list[dict]:
         """Search the calendar's named items, without exposing journal or health logs."""

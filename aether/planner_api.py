@@ -11,6 +11,10 @@ def handle(planner, action, p):
             field(p, "anchor", 10),
             meal_links=p.get("mealLinks", False),
         )
+    if action == "planner-busy":
+        if set(p) != {"days"}:
+            raise ValueError("Choose calendar dates to check for overlapping events.")
+        return {"events": planner.busy(p["days"])}
     if action == "planner-search":
         if set(p) != {"query"}:
             raise ValueError("Provide a calendar search term.")

@@ -26,6 +26,8 @@ import {
 } from "./kit.js";
 import { today, pretty, clock, validDay, shift, monday, waterSummary, toMl } from "./dates.js";
 import { icon } from "./icons.js";
+import { briefing, customize, dashboard } from "./daily-board.js";
+import { toggleScheduled } from "./calendar-conflicts.js";
 
 const totals = (items, key) => items.reduce((n, item) => n + item[key], 0);
 const daily = (ctx, kind, day = ctx.day) => ctx.entries.filter((i) => i.day === day && i.kind === kind);
@@ -117,7 +119,7 @@ function todaySchedule(ctx) {
       e.kind === "event" ? hint(clock(e.time)) : icon("barbell", 15),
     );
     open.title = e.name;
-    const check = checkAction(e.name, e.done, () => ctx.save([{ ...e, done: !e.done }]));
+    const check = checkAction(e.name, e.done, () => toggleScheduled(ctx, e));
     panel.append(box("entry-row" + (e.done ? " complete" : ""), guardWorkoutCheck(check, e), open));
   }
   if (total > 3)
@@ -584,6 +586,14 @@ function todayView(ctx, session) {
       () => (el.value.trim() ? ctx.useDraft(el.value.trim()) : ctx.go("chat")),
       "day-quick",
     ),
+    Object.assign(
+      btn("Daily briefing", "sun", () => briefing(ctx), "day-quick"),
+      { id: "day-brief" },
+    ),
+    Object.assign(
+      btn("Customize", "sliders", () => customize(ctx), "day-quick"),
+      { id: "day-customize" },
+    ),
   );
   mast.append(links);
   if (session.undo) {
@@ -606,14 +616,13 @@ function todayView(ctx, session) {
       ),
     );
   }
-  const widgets = box(
-    "day-grid",
-    todaySchedule(ctx),
-    todayWater(ctx),
-    todayFood(ctx),
-    todayHabits(ctx),
-    todayFocus(ctx),
-  );
+  const widgets = dashboard(ctx, {
+    schedule: todaySchedule,
+    water: todayWater,
+    nutrition: todayFood,
+    habits: todayHabits,
+    focus: todayFocus,
+  });
   ctx.root.replaceChildren(box("today-wrap", mast, spacer(), widgets, dateRibbon(ctx)));
 }
 function renderIfCurrent(ctx, render) {
@@ -697,8 +706,10 @@ export function initPlanner(services) {
     if (!Object.hasOwn(views, name)) return;
     try {
       const mealLinks = name === "meals" || name === "calendar";
+      // Two complete 30-day comparison windows, including the selected date.
+      const lookback = name === "workouts" || name === "insights" ? 59 : 40;
       const result = await api("planner", {
-        start: shift(day, -40),
+        start: shift(day, -lookback),
         end: shift(day, 40),
         anchor: day,
         mealLinks,
@@ -737,7 +748,7 @@ export function initPlanner(services) {
         "Erase planner data?",
         stack(
           para(
-            "This permanently removes your local calendar, food and water logs, recipes, meal plans, meal preferences, pantry stock, grocery checks, workouts, recovery, journal, habits and focus history. Goals reset too.",
+            "This permanently removes your local calendar, food and water logs, recipes, meal plans, meal preferences, pantry stock, grocery checks, workouts, recovery, journal, habits and focus history. Goals and the Today layout reset too.",
           ),
           hint("This cannot be undone. Your models, saved files and appearance stay in place."),
         ),
@@ -760,7 +771,7 @@ export function initPlanner(services) {
   }, 30000);
   return {
     eventTools() {
-      return { day: today(), save, remove, navigate, undo, active };
+      return { day: today(), api, save, remove, navigate, undo, active };
     },
     async open(name, when) {
       if (validDay(when)) day = when;

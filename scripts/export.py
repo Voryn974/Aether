@@ -45,6 +45,10 @@ _BLOCK = re.compile(r"<!-- full:start -->.*?<!-- full:end -->", re.DOTALL)
 _PLANNER_PY = {"meal_schema", "nutrition", "label_parser", "label_scan", "planner", "planner_api"}
 _PLANNER_UI = {
     "daily-tips",
+    "daily-plan",
+    "daily-board",
+    "calendar-conflicts",
+    "progression",
     "calendar",
     "dates",
     "food",

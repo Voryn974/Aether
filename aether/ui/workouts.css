@@ -278,6 +278,35 @@
   grid-template-columns: minmax(190px, 0.75fr) minmax(0, 1.45fr);
   gap: 20px;
 }
+.progression-compare,
+.progression-step {
+  display: flex;
+  gap: 8px 14px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  background: var(--field);
+  border-radius: 12px;
+}
+.progression-compare .hint {
+  margin-left: auto;
+}
+.progression-step {
+  justify-content: space-between;
+  border-radius: 0;
+}
+.progression-preview {
+  border-radius: 12px;
+  overflow: hidden;
+}
+.progression-step + .progression-step {
+  border-top: 1px solid var(--line);
+}
+.progression-editor select {
+  text-overflow: ellipsis;
+}
 .workout-filters {
   grid-template-columns: minmax(0, 1fr) 65px;
   gap: 7px;

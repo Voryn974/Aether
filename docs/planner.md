@@ -4,6 +4,14 @@ Aether Full opens on **Today**. The rail links the calendar, daily logs and focu
 
 ![A sample day with local entries](screenshots/full-today.png)
 
+## Arrange Today
+
+Choose **Customize** to show or hide Schedule, Water, Nutrition, Habits, Focus, Meal plan, Workouts and Recovery. Move a checked widget up or down to change both its visual position and its keyboard order. Keep at least one checked. **Save layout** applies the arrangement to every date in this planner. **Restore defaults** previews the original five widgets. Cancel leaves your saved layout alone.
+
+**Daily briefing** shows open events for the selected date, highlights overlaps and links to your daily records. Open any summary to see its source. The overview works offline.
+
+If there are open events, **Brief with AI** can help plan the day. Its request starts with the date and times of up to 40 open events. Titles stay out unless you check **Include event titles**. Event notes, workouts, journal entries and health logs stay out. Review any instructions you add, including your global ones, and check **Review exact prompt**. Cloud requests use **Calendar & planning** in Privacy & keys and require approval. AI suggestions never reschedule an event.
+
 ## Capture your day
 
 Choose the date above the greeting or use the date strip below the dashboard. **Back to today** returns to the current date. The selected date anchors the quick entry box. Try these individually.
@@ -21,6 +29,12 @@ Choose the date above the greeting or use the date strip below the dashboard. **
 - **Focus** offers 25, 50 and 90 minute timers and a custom duration. Pause, resume or cancel an active timer. A completed timer creates a focus record. Keep the desktop running until it finishes.
 - From an opened Inbox message or an Obsidian note, choose the calendar action for an editable event draft. Check the subject, date, time and any copied text before saving. The calendar uses local dates and times. It has no remote calendar connection or background notification service.
 
+### Review overlapping events
+
+A **!** on a calendar date flags overlapping open events. Choose **Review overlaps** in the agenda. **Try** opens an editable draft for the next available time on that day, keeping the duration where known. Review the draft and choose **Save changes** to move one event.
+
+Only open events with start times reserve space. A start without an end reserves one minute. An event ending at 10 am and one starting at 10 am fit side by side. Calendar checks all proposed dates, including repeats, quick additions, AI drafts and reopened events. If two overlap, change a time or select **Keep these overlaps when saving** and save again. A change to the draft resets that choice.
+
 ## Food and training
 
 - **Nutrition** supports manual entry, a local food reference, a reviewed local or cloud AI estimate and [offline English label recognition](label-parsing.md). Verify the units and the number of servings against the label. The app does not send label images to a model.
@@ -32,4 +46,4 @@ These tools organize self-reported information. Nutrition calculations are estim
 
 ## Storage
 
-The standard local planner database is `~/.aether/planner.sqlite3`. [Protected profiles](profiles.md) keep their own encrypted planner snapshots. Protect the device and backups. Closing the app and clearing the AI session leave saved planner records intact. Use the planner data controls in **Privacy & keys** to delete the active planner’s records, including saved preferences and pantry stock. Exported files and copies in other apps remain separate. See [Security and privacy](../SECURITY.md).
+Standard uses the local database `~/.aether/planner.sqlite3`. A [protected profile](profiles.md) keeps its own encrypted planner. Protect your device account and backups with disk encryption. Closing the app and clearing the AI session leave saved planner records intact. **Erase planner** in **Privacy & keys** removes the current planner records, including meal preferences and pantry stock, and resets goals and the Today layout. Exported files and copies in other apps remain separate. See [Security and privacy](../SECURITY.md).

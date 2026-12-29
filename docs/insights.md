@@ -15,7 +15,11 @@ Use the year arrows to change years. Only completed workout entries count. Each 
 
 Choose a date, then **Add check-in**. Record only what you know. Sleep is time asleep in hours and minutes. Resting heart rate uses beats per minute. Heart rate variability (HRV) uses milliseconds. Rate energy and stress independently from 1 (very low) to 5 (very high). Select a rating again to remove it. You can also add a note.
 
+For an overnight sleep entry choose the day you woke up. Under **Calculate sleep time**, enter when you fell asleep, when you woke up and any minutes awake in between. A wake time earlier on the clock is treated as the following morning. **Use duration** fills the sleep fields. Adjust them manually if the clocks changed or you crossed time zones. **Save check-in** stores only the duration from the sleep calculator.
+
 One check-in is allowed per date. Select an existing check-in to edit or delete it. The panels show the selected day's readings and a 7-, 14- or 30-day history ending on that date. Dashes and gaps are missing data. Averages include only days with that specific reading. The graphs summarize recorded values without making health judgments. Different devices can calculate HRV differently. Compare readings from the same device and measurement method when possible.
+
+**Recovery trends** compares the selected window with the previous window of the same length. Each average shows how many days contributed. A change appears only when each period has at least two readings for that measure. Sleep averages round to the nearest minute, other measures to one decimal. Energy and stress changes are in points. These comparisons describe your records without assessing medical risk or training readiness.
 
 ## Sources
 

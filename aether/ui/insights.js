@@ -26,6 +26,7 @@ import {
 import { icon } from "./icons.js";
 import { today, shift, dateOf, pretty, validDay, capitalize, nextMonth } from "./dates.js";
 import { dateStepper } from "./planner.js";
+import { elapsedSleep, windowStats } from "./daily-plan.js";
 
 const menu = [
   ["activity", "Activity", "chart"],
@@ -510,6 +511,55 @@ function rating(key, value) {
   return { control: grid, get: () => value };
 }
 
+function sleepCalculator(hours, minutes) {
+  const bed = Object.assign(input("", "", "time"), { name: "sleepStart" });
+  const wake = Object.assign(input("", "", "time"), { name: "sleepEnd" });
+  const awake = metricInput(0, "0", 0, 1439, "sleepAwake");
+  const preview = hint();
+  preview.setAttribute("role", "status");
+  const use = btn("Use duration", "check", () => {
+    if (!update()) return;
+    const value = calculate();
+    hours.value = Math.floor(value / 60);
+    minutes.value = value % 60;
+    hours.dispatchEvent(new Event("input"));
+    details.open = false;
+    hours.focus();
+  });
+  const details = make(
+    "details",
+    "iv-sleep-calc",
+    make("summary", "", "Calculate sleep time"),
+    stack(
+      hint(
+        "Use the check-in date as the wake date. An earlier wake time crosses midnight. Only the applied duration is saved.",
+      ),
+      box("pair", field("Fell asleep", bed), field("Woke up", wake)),
+      field("Minutes awake in between", awake),
+      row(preview, use),
+      hint("This uses clock times. Adjust the hours manually for daylight saving or time zone changes."),
+    ),
+  );
+  function calculate() {
+    return elapsedSleep(bed.value, wake.value, awake.value ? awake.valueAsNumber : 0);
+  }
+  function update() {
+    use.disabled = true;
+    try {
+      if (!awake.validity.valid) throw Error("Enter a whole number of minutes awake.");
+      preview.textContent =
+        bed.value && wake.value ? duration(calculate()) + " asleep" : "Choose both times.";
+      use.disabled = !bed.value || !wake.value;
+    } catch (error) {
+      preview.textContent = error.message;
+    }
+    return !use.disabled;
+  }
+  for (const element of [bed, wake, awake]) element.oninput = element.onchange = update;
+  update();
+  return details;
+}
+
 function editCheckin(ctx, record) {
   const day = record?.day || ctx.day;
   if (day > today()) return toast("Choose today or a past date to record your check-in.");
@@ -560,6 +610,7 @@ function editCheckin(ctx, record) {
     stack(
       row(strong(longDate(day)), hint("Leave unknown values blank.")),
       box("pair", field("Sleep hours", hours), field("Sleep minutes", minutes)),
+      sleepCalculator(hours, minutes),
       box("pair", field("Resting HR (bpm)", hr), field("HRV (ms)", hrv)),
       hint("Use a consistent device and HRV method. Different trackers may use different measures."),
       box("pair", energy.control, stress.control),
@@ -621,14 +672,13 @@ function sparkline(days, key) {
 
 function metricCard(days, key) {
   const m = measures[key];
-  const values = days.map((d) => d?.[key]).filter((v) => v > 0);
-  const average = values.length ? values.reduce((sum, n) => sum + n, 0) / values.length : null;
-  const chart = values.length ? sparkline(days, key) : box("iv-no-trend", muted("No readings"));
-  const text = values.length
+  const { count: samples, average } = windowStats(days, key);
+  const chart = samples ? sparkline(days, key) : box("iv-no-trend", muted("No readings"));
+  const text = samples
     ? "Avg " +
       m.format(key === "sleep" ? Math.round(average) : Math.round(average * 10) / 10) +
       " · " +
-      count(values.length, "day")
+      count(samples, "day")
     : "Only recorded days count";
   return color(
     panel(
@@ -689,6 +739,87 @@ function checkinTable(ctx, list) {
   return log;
 }
 
+function comparison(ctx, list, index, first) {
+  const prior = shift(first, -list.length);
+  const previous = list.map((_, i) => index.get(shift(prior, i)));
+  const sleep = windowStats(list, "sleep");
+  if (![...list, ...previous].some(Boolean)) return null;
+  const span =
+    sleep.count < 2
+      ? "Record at least two nights in this period to see a sleep range."
+      : sleep.low === sleep.high
+        ? "Sleep held at " + duration(sleep.low) + " for " + sleep.count + " recorded nights."
+        : "Sleep ranged from " +
+          duration(sleep.low) +
+          " to " +
+          duration(sleep.high) +
+          " over " +
+          count(sleep.count, "night") +
+          ".";
+  const table = make("table", "iv-comparison");
+  const title = make(
+    "caption",
+    "",
+    longDate(first) +
+      " – " +
+      longDate(ctx.day) +
+      " compared with " +
+      longDate(prior) +
+      " – " +
+      longDate(shift(first, -1)),
+  );
+  const body = make("tbody");
+  table.append(
+    title,
+    make(
+      "thead",
+      "",
+      make(
+        "tr",
+        "",
+        ...["Measure", "Current average", "Prior average", "Change"].map((text) => make("th", "", text)),
+      ),
+    ),
+    body,
+  );
+  for (const key of keys) {
+    const measure = measures[key];
+    const now = windowStats(list, key);
+    const before = windowStats(previous, key);
+    const round = (n) => (key === "sleep" ? Math.round(n) : Math.round(n * 10) / 10);
+    function cell(value) {
+      if (!value.count) return make("td", "", muted("No reading"));
+      return make("td", "", measure.format(round(value.average)), muted(count(value.count, "day")));
+    }
+    let delta = "—";
+    if (now.count >= 2 && before.count >= 2) {
+      const diff = round(round(now.average) - round(before.average));
+      const amount = ratings.includes(key)
+        ? fmt(Math.abs(diff)) + " pts"
+        : measure.format(Math.abs(diff));
+      delta = diff ? (diff > 0 ? "+" : "−") + amount : "Same";
+    }
+    body.append(
+      make(
+        "tr",
+        "",
+        make("th", "", key === "hr" ? "Resting HR" : key === "hrv" ? "HRV" : measure.name),
+        cell(now),
+        cell(before),
+        make("td", "", delta),
+      ),
+    );
+  }
+  return panel(
+    "iv-comparison-panel",
+    head("Recovery trends", muted(span)),
+    box("iv-table-scroll", table),
+    muted(
+      "A change needs at least two recorded days per period. Missing days are excluded. These comparisons describe your records and do not assess health or readiness.",
+    ),
+  );
+}
+
 function recovery(ctx, stage) {
   const index = new Map(ctx.entries.filter((e) => e.kind === "recovery").map((e) => [e.day, e]));
   const current = index.get(ctx.day);
@@ -739,7 +870,14 @@ function recovery(ctx, stage) {
     ...["sleep", "hr", "hrv"].map((k) => metricCard(list, k)),
     feelingCard(list),
   );
-  stage.replaceChildren(intro, period, cards, checkinTable(ctx, list.filter(Boolean).reverse()));
+  const trends = comparison(ctx, list, index, first);
+  stage.replaceChildren(
+    intro,
+    period,
+    cards,
+    ...(trends ? [trends] : []),
+    checkinTable(ctx, list.filter(Boolean).reverse()),
+  );
 }
 
 // Protocol shared by the phone export companions. Never infer schema or units
