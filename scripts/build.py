@@ -5,17 +5,21 @@ from __future__ import annotations
 import argparse
 import filecmp
 import hashlib
+import http.client
 import importlib.metadata
 import platform
 import plistlib
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import sysconfig
 import tarfile
 import tempfile
+import time
 import tomllib
+import urllib.error
 import urllib.request
 import venv
 import zipfile
@@ -76,13 +80,49 @@ def _universal_mac():
     return platform.system() == "Darwin" and platform.machine().lower() == "x86_64"
 
 
+def _temporary_download_error(error):
+    if isinstance(error, urllib.error.HTTPError):
+        return error.code in (408, 429, 500, 502, 503, 504)
+    if isinstance(error, urllib.error.URLError):
+        error = error.reason
+    return isinstance(
+        error, (socket.gaierror, TimeoutError, ConnectionError, http.client.IncompleteRead)
+    )
+
+
+def _fetch_engine(url):
+    """Retry short-lived network failures before verifying and caching the archive."""
+    if not url.startswith("https://"):
+        raise ValueError("Expected a secure runtime download.")
+    delays = (2, 5)
+    for attempt in range(len(delays) + 1):
+        try:
+            with urllib.request.urlopen(url, timeout=90) as source:
+                if not source.geturl().startswith("https://"):
+                    raise ValueError("Expected a secure runtime download.")
+                limit = 65 * 1024**2
+                data = source.read(limit)
+                # HTTPResponse.read(limit) can return early at EOF even when
+                # the server promised more bytes in Content-Length.
+                remaining = getattr(source, "length", None)
+                if len(data) < limit and remaining:
+                    raise http.client.IncompleteRead(data, remaining)
+                return data
+        except (OSError, http.client.IncompleteRead) as error:
+            if isinstance(error, urllib.error.HTTPError):
+                error.close()
+            if attempt == len(delays) or not _temporary_download_error(error):
+                raise
+            print(
+                f"Runtime download interrupted. Retrying in {delays[attempt]} seconds.", flush=True
+            )
+            time.sleep(delays[attempt])
+
+
 def _archive(folder, url, digest, download):
     path = folder / url.split("/")[-1]
     if not path.exists() and download:
-        with urllib.request.urlopen(url, timeout=90) as source:
-            if not source.geturl().startswith("https://"):
-                raise ValueError("Expected a secure runtime download.")
-            data = source.read(65 * 1024**2)
+        data = _fetch_engine(url)
         if hashlib.sha256(data).hexdigest() != digest:
             raise ValueError(f"Unexpected download for {path.name}")
         with path.open("xb") as dest:

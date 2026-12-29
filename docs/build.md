@@ -34,7 +34,7 @@ py -3.12 scripts\build.py --bootstrap --fetch-engines
 python3.12 scripts/build.py --bootstrap --fetch-engines
 ```
 
-`--bootstrap` installs hash-pinned wheels into a temporary virtual environment and removes it after the build. `--fetch-engines` downloads fixed llama.cpp and stable-diffusion.cpp archives, verifies their SHA-256 digests and extracts selected binaries, libraries and notices. Windows and Linux include a separate Vulkan renderer. This step downloads no model weights and publishes nothing.
+`--bootstrap` installs hash-pinned wheels into a temporary virtual environment and removes it after the build. `--fetch-engines` downloads fixed llama.cpp and stable-diffusion.cpp archives, verifies their SHA-256 digests and extracts selected binaries, libraries and notices. Windows and Linux include a separate Vulkan renderer. The builder retries transient engine download failures twice, after two and five seconds. Certificate and checksum failures stop the build immediately. This step downloads no model weights and publishes nothing.
 
 Open the result under `dist/Aether-desktop`. Keep the entire directory, including symlinks and executable permissions, together. To repeat the build, select a fresh `--output` directory.
 

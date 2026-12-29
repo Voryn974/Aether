@@ -1,15 +1,19 @@
 """Packaging checks use tiny, inert fixtures. No network access or native build is needed."""
 
 import hashlib
+import http.client
 import io
 import re
+import socket
+import ssl
 import tarfile
 import tempfile
 import unittest
+import urllib.error
 import zipfile
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 from scripts import build
 
@@ -37,6 +41,81 @@ class BuildTests(unittest.TestCase):
         with patch.object(build.urllib.request, "urlopen", return_value=data):
             with self.assertRaisesRegex(ValueError, "Unexpected download"):
                 build._archive(self.root, data.geturl(), "0" * 64, True)
+        self.assertFalse(list(self.root.iterdir()))
+
+    def test_engine_download_recovers_only_from_transient_network_errors(self):
+        url = "https://example.invalid/example.zip"
+        digest = hashlib.sha256(b"verified").hexdigest()
+        data = io.BytesIO(b"verified")
+        data.geturl = lambda: url
+        failures = [
+            urllib.error.URLError(socket.gaierror(8, "temporary lookup failure")),
+            urllib.error.HTTPError(url, 503, "busy", {}, None),
+            data,
+        ]
+        with (
+            patch.object(build.urllib.request, "urlopen", side_effect=failures) as fetch,
+            patch.object(build.time, "sleep") as delay,
+        ):
+            path = build._archive(self.root, url, digest, True)
+            self.assertEqual(path.read_bytes(), b"verified")
+            self.assertEqual(fetch.call_count, 3)
+            self.assertEqual(delay.call_args_list, [call(2), call(5)])
+
+    def test_retry_interrupted_stream_without_accepting_partial_bytes(self):
+        url = "https://example.invalid/example.zip"
+        digest = hashlib.sha256(b"verified").hexdigest()
+
+        def response(body):
+            raw = io.BytesIO(b"HTTP/1.1 200 OK\r\nContent-Length: 8\r\n\r\n" + body)
+            source = http.client.HTTPResponse(SimpleNamespace(makefile=lambda _: raw))
+            source.begin()
+            source.url = url
+            return source
+
+        with (
+            patch.object(
+                build.urllib.request,
+                "urlopen",
+                side_effect=[response(b"ver"), response(b"verified")],
+            ) as fetch,
+            patch.object(build.time, "sleep") as delay,
+        ):
+            path = build._archive(self.root, url, digest, True)
+            self.assertEqual(path.read_bytes(), b"verified")
+            self.assertEqual(fetch.call_count, 2)
+            delay.assert_called_once_with(2)
+
+    def test_engine_download_has_a_retry_limit_and_no_partial_cache(self):
+        url = "https://example.invalid/example.zip"
+        for error, attempts in [
+            (TimeoutError(), 3),
+            (ConnectionResetError(), 3),
+            (urllib.error.HTTPError(url, 429, "busy", {}, None), 3),
+            (urllib.error.HTTPError(url, 404, "missing", {}, None), 1),
+            (urllib.error.URLError(ssl.SSLCertVerificationError()), 1),
+            (PermissionError(), 1),
+        ]:
+            with (
+                self.subTest(error=error),
+                patch.object(build.urllib.request, "urlopen", side_effect=error) as fetch,
+                patch.object(build.time, "sleep") as delay,
+                self.assertRaises(type(error)),
+            ):
+                build._archive(self.root, url, "0" * 64, True)
+            self.assertEqual(fetch.call_count, attempts)
+            self.assertEqual(delay.call_count, attempts - 1)
+            self.assertFalse(list(self.root.iterdir()))
+
+    def test_engine_download_requires_https_before_and_after_redirects(self):
+        unsafe = "http://example.invalid/example.zip"
+        data = io.BytesIO(b"unexpected")
+        data.geturl = lambda: unsafe
+        with patch.object(build.urllib.request, "urlopen", return_value=data) as fetch:
+            for url in (unsafe, "https://example.invalid/example.zip"):
+                with self.assertRaisesRegex(ValueError, "secure runtime"):
+                    build._archive(self.root, url, "0" * 64, True)
+            fetch.assert_called_once()
         self.assertFalse(list(self.root.iterdir()))
 
     def test_engine_installation_preserves_notices_and_limits_executables(self):

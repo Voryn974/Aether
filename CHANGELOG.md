@@ -12,6 +12,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Fixed
 
+- If an engine download fails during a desktop build because of a temporary network error or interrupted transfer, the builder tries twice more. Certificate errors and checksum mismatches still stop the build.
 - Studio pauses at the gallery limit instead of discarding unsaved outputs. Stop now requests cancellation once, and applying image settings asks before replacing a custom workflow.
 - Stopped Committee and Market desk runs release pending permissions. Committee freezes the roster and budget during review. In Full, leaving a planning editor prevents a late approval from reopening it, even on a quick return. Failed submissions now discard unused permissions across the workspace.
 - Sending text to a Studio image draft now explains when Finish only has hidden the prompt. The existing picture and draft stay intact.
