@@ -12,6 +12,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Fixed
 
+- If you switch projects while a deletion or a dismissed editor is still saving, your new selection and its chats stay visible.
 - Reopening the same chat from Projects retains one-turn references. Changing a failed agent’s task now clears the previous error while keeping the last successful reply.
 - If an engine download fails during a desktop build because of a temporary network error or interrupted transfer, the builder tries twice more. Certificate errors and checksum mismatches still stop the build.
 - Studio pauses at the gallery limit instead of discarding unsaved outputs. Stop now requests cancellation once, and applying image settings asks before replacing a custom workflow.

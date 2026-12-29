@@ -194,17 +194,20 @@ export function initProjects(ctx) {
     const removed = request.op === "delete-project";
     const detached = removed ? ctx.chats().filter((chat) => chat.project === result.id) : [];
     data = result.data;
-    if (request.op === "save-project") view = result.id;
-    if (request.op === "approve-memory") view = request.project;
+    const owner = $("dialog").open && $("dialogbody").firstChild === editor;
+    if (owner && request.op === "save-project") view = result.id;
+    if (owner && request.op === "approve-memory") view = request.project;
     if (removed) {
+      // A confirmed delete can finish after the user selects another project.
+      // Reset Assistant if needed, without taking over the newer selection.
+      const browsing = view;
       for (const chat of detached) chat.project = "";
       if (active === result.id) selectProject("");
-      view = "";
+      view = browsing === result.id ? "" : browsing;
     }
     const reset = chosen.includes(request.id);
     if (reset) consume();
     else indicator();
-    const owner = $("dialog").open && $("dialogbody").firstChild === editor;
     if (owner) closeModal();
     if (removed || request.op === "save-project") ctx.refreshSessions();
     if (ctx.active() === "projects") draw();

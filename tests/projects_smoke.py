@@ -287,8 +287,26 @@ def run(ui):
         projects()
         ui.by_text("Storyboards")
         ui.click('button[title="Delete project"]')
-        submit("Delete")
-        ui.by_text(PROJECT)
+
+        # After confirmation the project store can finish asynchronously.
+        # A newer selection must keep its own conversations visible.
+        deleting = threading.Event()
+        finish_delete = threading.Event()
+        apply_change = ui.app.projects.change
+
+        def delayed_delete(request):
+            deleting.set()
+            assert finish_delete.wait(15)
+            return apply_change(request)
+
+        with patch.object(ui.app.projects, "change", side_effect=delayed_delete):
+            try:
+                submit("Delete")
+                ui.wait_event(deleting)
+                ui.by_text(PROJECT)
+            finally:
+                finish_delete.set()
+            ui.wait("!document.querySelector('.project-nav').innerText.includes('Storyboards')", 12)
 
         ui.wait("document.querySelectorAll('.project-chats .model-stack').length === 2")
         ui.click(".project-conversation:nth-child(2) .model-stack")
@@ -378,7 +396,25 @@ def run(ui):
             == "General"
         )
         assert ui.js("document.querySelector('.project-overview h3').textContent") == "Late save"
-        ui.by_text("General")
+
+        # Closing a saving editor leaves navigation under the user's control.
+        ui.by_text("New project")
+        ui.write("#dialogbody input", "Another project")
+        saving.clear()
+        release.clear()
+        with patch.object(ui.app.projects, "change", side_effect=delayed):
+            try:
+                ui.by_text("Create project")
+                ui.wait_event(saving)
+                ui.click("#close")
+                ui.by_text("General")
+            finally:
+                release.set()
+            ui.wait("document.querySelector('.project-nav').innerText.includes('Another project')")
+        assert (
+            ui.js("document.querySelector('.project-link[aria-pressed=true]').textContent")
+            == "General"
+        )
         ui.wait("document.querySelector('.project-chat')")
 
 
