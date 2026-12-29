@@ -676,8 +676,15 @@ button.iv-cell:focus-visible {
   flex: 1 1 260px;
   max-width: 740px;
 }
-.iv-phone button {
+.iv-phone-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-left: auto;
+}
+.health-file strong {
+  flex: 1 1 140px;
+  min-width: 0;
 }
 .health-file {
   padding: 12px;

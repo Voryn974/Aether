@@ -311,7 +311,7 @@ private struct TransferKeyView: View {
     Form {
       Section("Protected file saved") {
         Text(
-          "Transfer the file to your computer. In Aether Full, open Insights, then Sources. Open the file and enter the 43 characters exactly, including capitals."
+          "On your computer, open Aether Full 0.7 or later, then Insights and Sources. Select Enter key first and check all 43 characters before switching apps on this phone. Move only the file and start review within five minutes."
         )
         Text(
           "Keep the key separate from the file. Leaving the app or clearing the key loses it. If lost, export again."

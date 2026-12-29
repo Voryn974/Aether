@@ -6,6 +6,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Added
 
+- Full now lets you enter a phone transfer key first if you need to switch phone apps to move the file. The desktop clears this masked field on dismissal, lock, review or expiry. Check sleep dates before importing overlapping records.
 - In Agents, select part of a task or draft and choose **Save to project**. Review an editable note in an existing project or create one first. Your private Activity notes stay in Agents, and the open chat keeps its draft and references.
 - Full desktop builds on GitHub now check the Android companion’s export logic on Linux and build the iOS companion for the simulator on macOS. Both checks use sample data. The phone apps remain separate source projects.
 - In Full, open **Insights → Sources** to review a protected health transfer from a phone. Compare incoming workouts and recovery readings with the current planner, skip duplicates and approve individual updates.
@@ -14,6 +15,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Fixed
 
+- Closing one phone preview and starting another in Full no longer lets an older request invalidate the newer review. The phone guides explain when to move the file and what to do if the key is lost.
 - When saving a project or note, the approved fields stay read-only until the write completes. A failed save restores editing and focus without losing your work.
 - The Windows installer check now verifies a second launch after reinstalling the same version on a disposable GitHub runner. Local builds still only compile Setup. The offline guide includes the project transfer steps.
 - The phone guides clarify when to clear a transfer key and how protected recovery merges differ from CSV imports. Added a developer check for upgrades and restores that uses disposable profiles and local revisions.

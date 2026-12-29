@@ -21,9 +21,13 @@ This is a development project. A production release needs reviewed signing, curr
 
 ## Open a protected file
 
-1. Prepare a private transfer method, such as a USB connection to a trusted computer, before saving. **Keep Aether Health open after saving.** Move only the file to the computer. Avoid putting a key in its name or sending the key alongside it.
-2. In Aether Full, open **Insights → Sources**, choose the protected file and select **Show key** on the phone. Type all 43 characters exactly as shown, including capitals, hyphens and underscores. Hard-to-read characters can be checked with **Hide key** and **Show key**.
-3. Review the proposed rows on the computer before adding them. Choose **Clear key and finish** on the phone after Aether Full confirms the import. For individual CSVs, use the matching desktop import type and **Clear preview** on the phone. Delete any unneeded files on both devices.
+1. After saving, keep Aether Health open and tap **Show key**. On a trusted computer open **Aether Full 0.7 or later → Insights → Sources**. Move only the file. Keep the key out of filenames and separate from the file.
+2. Type all 43 characters on the computer, including capitals, hyphens and underscores. Choose the order that fits your setup.
+
+   - **Enter key first** if the file is still on the phone. Type the key and check it privately before leaving the phone app. Keep the desktop dialog open, move the file, select **Choose file** and start **Review transfer** within five minutes. If the phone clears a key you need, export again with a fresh file and key.
+   - **Choose transfer** if the file is already on the computer. Choose the file, type the key and select **Review transfer**.
+
+3. Review the proposed rows on the computer before adding them. If the phone still displays the key after import, choose **Clear key and finish**. For individual CSVs, use the matching desktop import type and **Clear preview** on the phone. Delete any unneeded files on both devices.
 
 The key exists only in the companion’s memory and changes for every protected export. Leaving the app or rotating the phone after saving can clear it. If it is lost, create a new export. A rotation while the system picker is open normally preserves your selection. If a save is interrupted, check for an incomplete file before trying again. Changing the date or measure choices resets the preview. The app has no analytics, background service or Health Connect writes.
 

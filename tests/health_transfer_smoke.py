@@ -21,18 +21,19 @@ def show_sources(ui):
     ui.wait("document.querySelector('#health-packet')")
 
 
-def choose(ui, value, name="export.aetherhealth"):
-    ui.wait("document.querySelector('#health-packet')")
+def choose(ui, value, name="export.aetherhealth", *, after_key=False):
+    picker = "health-key-file" if after_key else "health-packet"
+    ui.wait(f"document.getElementById('{picker}')")
     ui.js(f"""{{
       const selected = new DataTransfer();
-      const picker = document.getElementById('health-packet');
+      const picker = document.getElementById('{picker}');
       const file = new File([new Uint8Array({json.dumps(list(base64.b64decode(value["packet"])))})],
         {json.dumps(name)}, {{type: "application/octet-stream"}});
       selected.items.add(file);
       picker.files = selected.files;
       picker.dispatchEvent(new Event('change'));
     }}""")
-    assert ui.js("document.querySelector('#health-packet').files.length===0")
+    assert ui.js(f"document.getElementById('{picker}').files.length===0")
 
 
 def includes(ui, selector, text):
@@ -88,6 +89,64 @@ def seed(ui):
     ui.app.planner.save(entries)
 
 
+def key_first(ui):
+    """The originating phone may clear its key when switching apps to move the file."""
+    initial = ui.app.planner.snapshot()
+    value = packet(recovery=[CHECK], source="android")
+    ui.by_text("Enter key first")
+    ui.wait("document.querySelector('#dialog[open] #health-key')")
+    assert ui.js("document.activeElement.id==='health-key'")
+    ui.check_size()
+    ui.write("#health-key", value["key"][:-1])
+    assert ui.js("document.querySelector('.health-file button').disabled")
+    ui.write("#health-key", value["key"][:-1] + "B")
+    includes(ui, "#dialogbody", "Check the last character")
+    assert ui.js("document.querySelector('.health-file button').disabled")
+    ui.write("#health-key", value["key"])
+    assert ui.js("!document.querySelector('.health-file button').disabled")
+    assert ui.js("document.querySelector('#dialogactions .primary').disabled")
+    ui.by_text("Show key")
+    assert ui.js("document.querySelector('#health-key').type==='text'")
+    ui.js("window.dispatchEvent(new Event('blur'))")
+    assert ui.js("document.querySelector('#health-key').type==='password'")
+    choose(ui, value, "wrong.csv", after_key=True)
+    includes(ui, "#dialogbody", "Choose one encrypted")
+    assert ui.js("document.querySelector('#dialogactions .primary').disabled")
+    choose(ui, value, after_key=True)
+    includes(ui, ".health-file", "export.aetherhealth")
+    # Hold a test-only reference so the assertion also checks the detached input.
+    ui.js("window.previousKey=document.querySelector('#health-key'); void 0")
+    ui.click("#dialogactions .primary")
+    includes(ui, "#dialogtitle", "Review phone records")
+    assert ui.js("previousKey.value==='' && !previousKey.isConnected")
+    includes(ui, "#dialogbody", "Android sleep uses the date the session started")
+    ui.click("#close")
+    closed(ui)
+
+    # Test clear on dismissal, and expiry across suspend or a slow system picker.
+    for finish in ("cancel", "resume"):
+        ui.by_text("Enter key first")
+        ui.wait("document.querySelector('#dialog[open] #health-key')")
+        ui.write("#health-key", value["key"])
+        ui.js("window.previousKey=document.querySelector('#health-key'); void 0")
+        if finish == "cancel":
+            ui.click("#close")
+        else:
+            ui.js("""{
+              const now = Date.now;
+              try {
+                Date.now = () => now() + 301000;
+                window.dispatchEvent(new Event('focus'));
+              } finally {
+                Date.now = now;
+              }
+            }""")
+        closed(ui)
+        ui.wait("previousKey.value===''")
+    ui.js("delete window.previousKey")
+    assert ui.app.planner.snapshot() == initial
+
+
 def cancel_tests(ui, value):
     initial = ui.app.planner.snapshot()
     choose(ui, value, "other.csv")
@@ -136,6 +195,47 @@ def late_preview(ui, value):
     show_sources(ui)
 
 
+def overlapping_previews(ui):
+    """A canceled worker reaching the planner late cannot replace a newer review."""
+    first, second = packet([RUN]), packet(recovery=[FOLLOWUP], source="android")
+    dispatch = ui.app.dispatch
+    started, release, discarded = Event(), Event(), Event()
+    second_review = []
+
+    def delay(action, fields):
+        if action == "planner-health-preview" and fields["packet"] == first["packet"]:
+            started.set()
+            assert release.wait(15)
+        answer = dispatch(action, fields)
+        if action == "planner-health-preview" and fields["packet"] == second["packet"]:
+            second_review.append(answer["review"])
+        if action == "planner-health-discard":
+            discarded.set()
+        return answer
+
+    with patch.object(ui.app, "dispatch", side_effect=delay):
+        try:
+            choose(ui, first)
+            enter(ui, first)
+            ui.wait_event(started)
+            ui.click("#close")
+            closed(ui)
+            choose(ui, second)
+            ui.write("#health-key", second["key"])
+            ui.click("#dialogactions .primary")
+            includes(ui, "#dialogbody", "Opening locally")
+            # Finish a renderer round trip while the first desktop request is held.
+            ui.js("document.querySelector('#health-key').disabled")
+            assert not second_review
+        finally:
+            release.set()
+        includes(ui, "#dialogbody", "Android sleep uses the date the session started")
+        ui.wait_event(discarded)
+        assert ui.app.planner._health_review.token == second_review[0]
+        ui.click("#close")
+        closed(ui)
+
+
 def import_file(ui, value):
     before = ui.app.planner.snapshot()
     choose(ui, value)
@@ -143,6 +243,7 @@ def import_file(ui, value):
     ui.capture("transfer-key")
     enter(ui, value)
     ui.wait("document.querySelectorAll('.health-record').length===7")
+    includes(ui, "#dialogbody", "iPhone sleep is split at local midnight")
     states = ui.js(
         "[...document.querySelectorAll('.health-record')].map(x=>x.dataset.state).join('|')"
     )
@@ -217,8 +318,10 @@ if __name__ == "__main__":
         seed(case)
         show_sources(case)
         case.capture("transfer-sources")
+        key_first(case)
         cancel_tests(case, records)
         late_preview(case, records)
+        overlapping_previews(case)
         import_file(case, records)
         stale(case)
         print("Reviewed local phone transfer passed")

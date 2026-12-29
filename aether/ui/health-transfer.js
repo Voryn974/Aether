@@ -40,15 +40,16 @@ async function encodedPacket(file) {
   return btoa(binary);
 }
 
-function discard(ctx, review) {
+function discard(ctx, token) {
   // A late dismissal can only release its own review. Closing the workspace
   // clears all reviews even when this last best-effort request cannot run.
-  ctx.api("planner-health-discard", { review }).catch(() => {});
+  ctx.api("planner-health-discard", { review: token }).catch(() => {});
 }
 
-function lifetime(ctx, anchor, contents, seconds, cleanup) {
+function lifetime(ctx, anchor, contents, seconds, cleanup, message) {
   let open = true;
-  function live() {
+  const expires = Date.now() + seconds * 1000;
+  function visible() {
     return (
       open &&
       ctx.isCurrent() &&
@@ -57,19 +58,27 @@ function lifetime(ctx, anchor, contents, seconds, cleanup) {
       !!contents.closest("dialog[open]")
     );
   }
+  function live() {
+    if (open && Date.now() >= expires) expire();
+    return visible();
+  }
   function dispose() {
     if (!open) return;
     open = false;
     observer.disconnect();
     clearTimeout(timeout);
+    window.removeEventListener("focus", live);
     cleanup();
     if (contents.closest("dialog[open]")) closeModal();
   }
-  const timeout = setTimeout(() => {
-    const current = live();
+  function expire() {
+    const current = visible();
     dispose();
-    if (current) toast("Transfer review expired. Choose the file again.");
-  }, seconds * 1000);
+    if (current) toast(message || "Transfer review expired. Choose the file again.");
+  }
+  const timeout = setTimeout(expire, seconds * 1000);
+  // A native file picker or suspend can delay timers. Recheck on return and before every action.
+  window.addEventListener("focus", live);
   const observer = new MutationObserver(() => {
     if (!live()) dispose();
   });
@@ -88,52 +97,136 @@ function lifetime(ctx, anchor, contents, seconds, cleanup) {
   return live;
 }
 
+function packetPicker(id, onChoice) {
+  const file = input("", "", "file");
+  file.id = id;
+  file.accept = ".aetherhealth";
+  file.hidden = true;
+  file.onchange = () => {
+    const chosen = file.files.length === 1 ? file.files[0] : null;
+    file.value = "";
+    if (!chosen || !file.isConnected) return;
+    const valid = /\.aetherhealth$/i.test(chosen.name) && chosen.size > 28 && chosen.size <= maximum;
+    onChoice(valid ? chosen : null);
+  };
+  return file;
+}
+
+const invalidFile = "Choose one encrypted .aetherhealth file up to 65,564 bytes.";
+
+// The planner owns one pending preview. A dismissed request can still be crossing
+// the desktop bridge. Dispatch its successor only after that request settles.
+let pendingPreview = Promise.resolve();
+function previewInOrder(ctx, live, key, packet) {
+  const preview = pendingPreview.then(() => {
+    if (!live()) return null;
+    const response = ctx.api("planner-health-preview", { key: key.value, packet });
+    key.value = "";
+    return response;
+  });
+  // Never retain the result, and let a retry follow a rejected preview.
+  pendingPreview = preview.then(
+    () => undefined,
+    () => undefined,
+  );
+  return preview;
+}
+
 function unlock(ctx, anchor, file, onSaved) {
+  const keyFirst = !file;
   const key = input("43 characters", "", "password");
   key.id = "health-key";
   key.autocapitalize = "off";
   const status = hint("Enter the separate key displayed by your phone.");
   status.setAttribute("role", "status");
+  const name = make("strong", "", file?.name || "No file selected");
+  const picker = packetPicker("health-key-file", (choice) => {
+    if (!live() || key.disabled || !keyFirst) return;
+    file = choice;
+    name.textContent = file?.name || "No file selected";
+    feedback();
+    if (!file) status.textContent = invalidFile;
+    (open.disabled ? key : open).focus();
+  });
+  const choose = btn("Choose file", "file", () => {
+    if (live() && !key.disabled) picker.click();
+  });
+  const show = btn(
+    "Show key",
+    null,
+    () => {
+      if (!live() || key.disabled) return;
+      show.focus();
+      reveal(key.type === "password");
+    },
+    "subtle",
+  );
+  function reveal(visible) {
+    key.type = visible ? "text" : "password";
+    show.textContent = visible ? "Hide key" : "Show key";
+  }
+  const hide = () => reveal(false);
+  show.onblur = hide;
+  window.addEventListener("blur", hide);
+  const fileBox = box(
+    "health-file",
+    icon("lock"),
+    name,
+    keyFirst ? picker : null,
+    keyFirst ? choose : null,
+  );
   const body = stack(
-    box("health-file", icon("lock"), make("strong", "", file.name)),
+    keyFirst
+      ? hint(
+          "Enter and check the key before leaving the phone app. Then move only the file to this computer. This dialog clears the key after five minutes.",
+        )
+      : fileBox,
     field("Transfer key", key),
-    status,
+    row(status, spacer(), show),
+    keyFirst ? fileBox : null,
     hint(
-      "Aether opens this file locally and clears the key field immediately. Nothing is saved until you review and import.",
+      "Review opens the file locally and clears the key. Nothing is saved until you confirm the import.",
     ),
   );
   function valid() {
-    return /^[A-Za-z0-9_-]{43}$/.test(key.value);
+    // Canonical unpadded Base64URL for 32 bytes. The final symbol has two unused bits.
+    return /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(key.value);
   }
   function feedback() {
-    open.disabled = !valid() || key.disabled;
-    status.textContent = !key.value
-      ? "Enter the separate key displayed by your phone."
-      : valid()
+    open.disabled = !valid() || key.disabled || !file;
+    choose.disabled = !valid() || key.disabled;
+    if (!key.value) status.textContent = "Enter the separate key displayed by your phone.";
+    else if (!/^[A-Za-z0-9_-]{43}$/.test(key.value))
+      status.textContent = "Use exactly 43 letters, digits, hyphens or underscores.";
+    else if (!valid()) status.textContent = "Check the last character against your phone.";
+    else
+      status.textContent = file
         ? "Ready for local review."
-        : "Use exactly 43 letters, digits, hyphens or underscores.";
+        : "Choose the matching file from your phone.";
   }
   const open = btn(
     "Review transfer",
     "shield",
     async () => {
-      if (!live() || key.disabled || !valid()) return;
-      open.disabled = key.disabled = true;
+      if (!live() || key.disabled || !valid() || !file) return;
+      reveal(false);
+      show.disabled = choose.disabled = open.disabled = key.disabled = true;
       status.textContent = "Opening locally…";
       try {
         const packet = await encodedPacket(file);
         if (!live()) return;
-        const request = ctx.api("planner-health-preview", { key: key.value, packet });
-        key.value = "";
-        const response = await request;
+        const response = await previewInOrder(ctx, live, key, packet);
+        if (!response) return;
         if (!live()) return discard(ctx, response.review);
         review(ctx, anchor, response, onSaved);
       } catch (error) {
         if (!live()) return;
         key.value = "";
-        key.disabled = false;
+        show.disabled = key.disabled = false;
         key.focus();
-        status.textContent = error.message;
+        status.textContent =
+          error.message +
+          (keyFirst ? " If the phone key is gone, make a new export and choose its new file." : "");
       }
     },
     "primary",
@@ -143,11 +236,22 @@ function unlock(ctx, anchor, file, onSaved) {
     if (event.key === "Enter" && !event.isComposing) open.click();
   };
   feedback();
-  modal("Open phone transfer", body, [btn("Cancel", null, closeModal), open]);
-  const live = lifetime(ctx, anchor, body, 600, () => {
-    key.value = "";
-    file = null;
-  });
+  modal(keyFirst ? "Enter key first" : "Open phone transfer", body, [
+    btn("Cancel", null, closeModal),
+    open,
+  ]);
+  const live = lifetime(
+    ctx,
+    anchor,
+    body,
+    keyFirst ? 300 : 600,
+    () => {
+      window.removeEventListener("blur", hide);
+      key.value = "";
+      file = null;
+    },
+    "The key was cleared. Open the transfer again to continue.",
+  );
   key.focus();
 }
 
@@ -260,13 +364,25 @@ function review(ctx, anchor, preview, onSaved) {
   let saving = false;
   let confirming = false;
   const records = rows.map((record, i) => choiceCard(record, i, refresh));
-  const newRows = records.filter((row) => row.record.state === "new");
-  const conflicts = records.filter((row) => row.record.state === "conflict");
+  const newRows = records.filter((entry) => entry.record.state === "new");
+  const conflicts = records.filter((entry) => entry.record.state === "conflict");
   const intro = hint();
   const instruction = hint(
     "Select what to import. Exact matches and repeated rows are skipped. Local notes and strength details stay in place.",
   );
   const help = stack(intro, instruction);
+  if (rows.some(({ incoming }) => incoming.kind === "recovery" && incoming.sleep)) {
+    const dates =
+      source === "ios"
+        ? "iPhone sleep is split at local midnight."
+        : "Android sleep uses the date the session started.";
+    help.append(
+      hint(
+        dates +
+          " Manual entries use the wake date. Check adjacent days to avoid counting the same night twice.",
+      ),
+    );
+  }
   if (conflicts.some((r) => r.record.matches.length && r.record.incoming.kind === "workout"))
     help.append(
       hint(
@@ -410,19 +526,15 @@ function review(ctx, anchor, preview, onSaved) {
 }
 
 export function transferPanel(ctx, onSaved) {
-  const file = input("", "", "file");
-  file.accept = ".aetherhealth";
-  file.id = "health-packet";
-  file.hidden = true;
-  const choose = btn("Choose transfer", "file", () => file.click(), "primary");
-  file.onchange = () => {
-    const chosen = file.files.length === 1 ? file.files[0] : null;
-    file.value = "";
-    if (!chosen || !file.isConnected || !ctx.canOpen()) return;
-    if (!/\.aetherhealth$/i.test(chosen.name) || chosen.size <= 28 || chosen.size > maximum)
-      return toast("Choose one encrypted .aetherhealth file up to 65,564 bytes.");
+  const file = packetPicker("health-packet", (chosen) => {
+    if (!ctx.canOpen()) return;
+    if (!chosen) return toast(invalidFile);
     unlock(ctx, file, chosen, onSaved);
-  };
+  });
+  const choose = btn("Choose transfer", "file", () => file.click(), "primary");
+  const keyFirst = btn("Enter key first", "key", () => {
+    if (ctx.canOpen()) unlock(ctx, file, null, onSaved);
+  });
   return box(
     "iv-panel iv-phone",
     icon("lock", 23),
@@ -432,10 +544,10 @@ export function transferPanel(ctx, onSaved) {
       make(
         "span",
         "iv-muted",
-        "Choose a .aetherhealth file from your phone. Enter the separate key, compare each record and confirm what to keep.",
+        "Open a .aetherhealth file with its separate key. If you need to leave the phone app to move the file, enter the key first.",
       ),
     ),
     file,
-    choose,
+    box("iv-phone-actions", keyFirst, choose),
   );
 }

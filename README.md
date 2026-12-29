@@ -710,8 +710,9 @@ See the [Studio walkthrough](docs/studio.md), [queue and gallery](docs/studio.md
 <summary>Use wearable exports</summary>
 
 1. Export the selected Apple Health or Health Connect records with the matching companion.
-2. Choose transfer opens one .aetherhealth file. Enter its key separately. Review matches and confirm selected records before importing.
-3. Under Workouts or Recovery, select Choose CSV. Review the records and import them locally. Watch data does not sync automatically.
+2. Enter key first if you must leave the phone app to move the file. Check the key, then choose the .aetherhealth file within five minutes. Otherwise use Choose transfer.
+3. Review matches before importing. Check nearby dates for the same night of sleep, as phones and manual check-ins can group it differently.
+4. Under Workouts or Recovery, select Choose CSV. Review the records and import them locally. Watch data does not sync automatically.
 
 </details>
 

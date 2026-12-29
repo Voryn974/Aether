@@ -65,7 +65,8 @@ export const dailyTopics = {
   sources: [
     "Use wearable exports",
     "Export the selected Apple Health or Health Connect records with the matching companion.",
-    "Choose transfer opens one .aetherhealth file. Enter its key separately. Review matches and confirm selected records before importing.",
+    "Enter key first if you must leave the phone app to move the file. Check the key, then choose the .aetherhealth file within five minutes. Otherwise use Choose transfer.",
+    "Review matches before importing. Check nearby dates for the same night of sleep, as phones and manual check-ins can group it differently.",
     "Under Workouts or Recovery, select Choose CSV. Review the records and import them locally. Watch data does not sync automatically.",
   ],
   journal: [

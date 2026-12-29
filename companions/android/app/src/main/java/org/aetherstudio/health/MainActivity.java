@@ -95,8 +95,9 @@ public final class MainActivity extends Activity implements HealthReader.Result 
         saveRecovery = ui.button(results, "Save recovery CSV", false, view -> chooseFile(SAVE_RECOVERY));
         clear = ui.button(results, "Clear preview", false, view -> reset("Preview cleared."));
         saved = ui.card("Protected file saved");
-        ui.description(saved, "Transfer only the file to your computer. In Aether Full, open Insights, "
-            + "then Sources. Open the file and enter the 43 characters exactly, including capitals.");
+        ui.description(saved, "On your computer, open Aether Full 0.7 or later, then Insights and Sources. "
+            + "Select Enter key first and check all 43 characters before leaving this screen. "
+            + "Move only the file and start review within five minutes.");
         ui.description(saved, "Keep this key separate from the file. Clearing it or leaving the app "
             + "loses the key. If lost, export again.");
         keyText = ui.label(saved, "", 19, true);
