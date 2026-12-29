@@ -19,6 +19,7 @@ PLATFORMS = {
     ("Linux", "x86_64"): "Linux-x86_64",
     ("Windows", "amd64"): "Windows-x64",
     ("Darwin", "arm64"): "macOS-arm64",
+    ("Darwin", "x86_64"): "macOS-universal2",
 }
 
 
@@ -65,13 +66,23 @@ def check_launch(root: Path, *, mac_name="Aether.app") -> None:
     """Launch this build with temporary local storage and external permissions locked."""
     ext = ".exe" if os.name == "nt" else ""
     if sys.platform == "darwin":
+        from scripts.universal_macos import verify_application
+
         contents = root / mac_name / "Contents"
         app = contents / "MacOS" / "Aether"
         internal = contents / "Frameworks"
         subprocess.run(
-            ["/usr/bin/codesign", "--verify", "--deep", "--strict", str(contents.parent)],
+            [
+                "/usr/bin/codesign",
+                "--verify",
+                "--deep",
+                "--strict",
+                "--all-architectures",
+                str(contents.parent),
+            ],
             check=True,
         )
+        verify_application(contents, universal=platform.machine().lower() == "x86_64")
     else:
         app = root / "Aether" / ("Aether" + ext)
         internal = app.parent / "_internal"
@@ -86,6 +97,9 @@ def check_launch(root: Path, *, mac_name="Aether.app") -> None:
             program = internal / folder / (name + ext)
             if not program.is_file():
                 raise ValueError(f"Missing runtime: {program}")
+            if sys.platform == "darwin" and platform.machine().lower() == "x86_64":
+                print(f"Verified {name} for Apple silicon. Skipping its launch on Intel.")
+                continue
             if (
                 folder == "diffusion"
                 and sys.platform == "darwin"

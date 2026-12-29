@@ -72,6 +72,10 @@ ARCHIVES = {
 }
 
 
+def _universal_mac():
+    return platform.system() == "Darwin" and platform.machine().lower() == "x86_64"
+
+
 def _archive(folder, url, digest, download):
     path = folder / url.split("/")[-1]
     if not path.exists() and download:
@@ -212,7 +216,11 @@ def bootstrap(args):
     _check_ocr_target()
     if sys.version_info[:2] != (3, 12) or sys.maxsize < 2**32:
         raise SystemExit("Use 64-bit Python 3.12 for the one-command build.")
-    if not args.ui_only and (platform.system(), platform.machine().lower()) not in ARCHIVES:
+    if _universal_mac():
+        from scripts import universal_macos
+
+        universal_macos.check_interpreter(Path(sys.executable))
+    elif not args.ui_only and (platform.system(), platform.machine().lower()) not in ARCHIVES:
         raise SystemExit("No pinned runtime for this architecture. Try --ui-only.")
     if args.wheels and not args.wheels.is_dir():
         raise SystemExit("The offline wheel folder does not exist.")
@@ -240,6 +248,14 @@ def bootstrap(args):
         if args.wheels:
             pip.extend(["--no-index", "--find-links", str(args.wheels.absolute())])
         subprocess.run(pip, check=True, cwd=ROOT)
+        if _universal_mac():
+            environment = Path(tmp)
+            wheel_dir = args.wheels.absolute() if args.wheels else environment
+            for package, (url, digest) in universal_macos.ARM_WHEELS.items():
+                if package == "tesserocr" and not OCR:
+                    continue
+                wheel = _archive(wheel_dir, url, digest, not args.wheels)
+                universal_macos.merge_wheel(environment, package, wheel)
         cmd = [
             str(python),
             "-I",
@@ -256,7 +272,9 @@ def bootstrap(args):
 
 def build(args):
     system = platform.system()
-    arch = platform.machine().lower()
+    # Both Mac packages include the same pinned Apple silicon engines. Intel
+    # users can connect to external runtimes, including a local ComfyUI server.
+    arch = "arm64" if _universal_mac() else platform.machine().lower()
     dist = args.output.absolute()
     if dist.exists():
         raise SystemExit("Choose a fresh --output directory. Existing builds are preserved.")
@@ -319,6 +337,8 @@ def build(args):
         if system == "Windows":
             cmd.extend(["--icon", str(ROOT / "assets/aether.ico")])
         elif system == "Darwin":
+            if _universal_mac():
+                cmd.extend(["--target-architecture", "universal2"])
             cmd.extend(
                 [
                     "--icon",
@@ -419,6 +439,9 @@ def build(args):
 
 
 if __name__ == "__main__":
+    if _universal_mac():
+        # Explicitly add the trusted export root when invoked with python -I.
+        sys.path.insert(0, str(ROOT))
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--bootstrap",

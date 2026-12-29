@@ -5,7 +5,7 @@ on:
       platform:
         description: Native operating system
         type: choice
-        options: [all, windows-2025, macos-26, macos-15, macos-latest, ubuntu-24.04]
+        options: [all, windows-2025, macos-26, macos-15, macos-latest, macos-15-intel, macos-26-intel, ubuntu-24.04]
         default: all
       edition:
         description: Desktop edition
@@ -28,6 +28,8 @@ jobs:
         os: >-
           ${{ fromJSON(
             inputs.platform == 'windows-2025' && '["windows-2025"]' ||
+            inputs.platform == 'macos-15-intel' && '["macos-15-intel"]' ||
+            inputs.platform == 'macos-26-intel' && '["macos-26-intel"]' ||
             inputs.platform == 'macos-latest' && '["macos-latest"]' ||
             inputs.platform == 'macos-15' && '["macos-15"]' ||
             inputs.platform == 'macos-26' && '["macos-26"]' ||
