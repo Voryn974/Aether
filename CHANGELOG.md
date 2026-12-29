@@ -15,6 +15,8 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Fixed
 
+- Typing during a slow project save or planner update could make the desktop wait for storage. Routine cleanup now retries later. Idle locking, permission resets and approval deadlines still apply.
+- A Standard session now warns you that closing or clearing it removes projects, notes, memories and Studio presets. Export each project first to keep selected records. Save chat text and General memories separately.
 - Closing one phone preview and starting another in Full no longer lets an older request invalidate the newer review. The phone guides explain when to move the file and what to do if the key is lost.
 - When saving a project or note, the approved fields stay read-only until the write completes. A failed save restores editing and focus without losing your work.
 - The Windows installer check now verifies a second launch after reinstalling the same version on a disposable GitHub runner. Local builds still only compile Setup. The offline guide includes the project transfer steps.

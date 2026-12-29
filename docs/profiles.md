@@ -4,9 +4,9 @@ Aether starts in **Standard** on a new installation. It keeps chats in memory an
 
 ## Create a protected workspace
 
-1. Open **Profiles** in either sidebar. Save any drafts you want to keep. Choose **Create, restore or switch** and confirm closing this session.
+1. Before leaving Standard, [export individual projects](project-transfer.md) with the notes, snapshots and project memories you want to keep. Save drafts, chat text and General memories separately. Open **Profiles** in either sidebar, choose **Create, restore or switch** and confirm closing this session.
 2. Choose **Create**. Choose a name you are comfortable showing on the lock screen. Use a unique password between 12 and 256 characters and repeat it. Store a copy in a safe password manager. Aether has no recovery service.
-3. Leave **Copy from Standard** unchecked for an empty profile. Checking it copies current preferences, instructions, Committee groups and the paper journal. Full also copies planner records. Standard keeps the originals unencrypted. Copying never transfers API keys, chats or account connections.
+3. Leave **Copy from Standard** unchecked for an empty profile. Checking it copies current preferences, instructions, Committee groups and the paper journal. Full also copies planner records. Standard keeps the originals unencrypted. Copying excludes API keys, chats, projects, approved memories, Studio presets and account connections. You can open an exported project after creating the profile.
 4. Choose **Create & open**. The next time you start Aether, select your profile and enter its password. Standard is independently accessible to anyone with access to your desktop.
 
 **Upgrading from Full** — To bring existing Standard planner records into a protected profile, create the profile in **Full** and check **Copy from Standard**. Base leaves those records in Standard. If you already created an empty profile in Base, you can still make a separate copy from Standard in Full. The profiles stay separate. Opening an existing protected Full profile in Base preserves its saved planner records.
@@ -17,7 +17,7 @@ Aether starts in **Standard** on a new installation. It keeps chats in memory an
 - In a protected profile, select **Profiles → Lock or switch** to review the warning first. You can choose automatic lock after 1, 5, 15, 30 or 60 minutes without interaction. Default is 15 minutes. The app checks every 15 seconds. Background jobs do not keep the profile unlocked.
 - In **Standard**, open **Profiles → Create, restore or switch** to change workspaces. The profile lock shortcut is unavailable. Use your operating system’s screen lock before stepping away.
 - A switch uses the same installed model library. External permissions start off. An existing offline or isolated lock carries over.
-- **Clear session** removes in-memory information. It keeps saved settings, saved chats and other profile records. Use the removal controls for each type of saved information.
+- **Clear session** removes in-memory information. Standard loses its projects, saved note text, snapshots, approved memories, Studio presets and chats. A protected profile keeps its stored projects, approved memories and retained chats. Use the removal controls for each type of saved information.
 
 ## Keep or delete chats
 

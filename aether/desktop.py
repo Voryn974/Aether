@@ -503,7 +503,7 @@ class Protocol(QWebEngineUrlSchemeHandler):
             if self.session.lock():
                 self.profile_locked.emit()
             return
-        self.app.expire()
+        self.app.expire(wait=False)
         if time.monotonic() - self.last_activity > 1800:
             self.last_activity = time.monotonic()
             self.voice.cancel()

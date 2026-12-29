@@ -153,6 +153,31 @@ class ProfileReview(unittest.TestCase):
 
 
 class DesktopProfileReview(unittest.TestCase):
+    def test_desktop_activity_does_not_wait_for_project_or_planner_writes(self):
+        import time
+        from concurrent.futures import ThreadPoolExecutor
+
+        from aether.desktop import Protocol
+
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        app = Workspace(root / "models", data_root=root / "workspace", offline=True)
+        self.addCleanup(app.close)
+        handler = SimpleNamespace(
+            app=app, session=SimpleNamespace(locked=False), last_activity=time.monotonic()
+        )
+        locks = [app.lock]
+        if FULL:
+            locks.append(app.planner._lock)
+        # Model a slow storage operation. An activity message uses the Qt
+        # thread and must return even before the worker finishes its write.
+        with ThreadPoolExecutor(max_workers=1) as timer:
+            for lock in locks:
+                with self.subTest(lock=lock), lock:
+                    timer.submit(Protocol.maintain, handler).result(timeout=2)
+        with patch.object(app.jobs, "prune", wraps=app.jobs.prune) as prune:
+            Protocol.maintain(handler)
+            prune.assert_called_once_with()
+
     def test_lock_picker_and_idle_activity_are_independent_of_busy_api_workers(self):
         from PySide6.QtCore import QBuffer, QUrl
 

@@ -31,7 +31,7 @@ def check_pending_save(ui, action):
 
     def reject(_request):
         started.set()
-        assert release.wait(20)
+        assert release.wait(45)
         raise ValueError("Synthetic save failure")
 
     focus(ui, "#dialogbody textarea")
@@ -49,9 +49,9 @@ def check_pending_save(ui, action):
             assert ui.js("document.querySelector('#dialogbody textarea').readOnly")
             assert ui.js(other + ".every(el=>el.disabled)")
             assert not ui.js("document.querySelector('#dialogactions button:first-child').disabled")
-            # Exercise Chromium's edit operation while the storage thread is
-            # paused, without waiting for a native key event from Qt.
-            ui.js("document.execCommand('insertText', false, 'x')")
+            # Exercise the same keystroke a user can deliver through the native window.
+            key(ui, Qt.Key_X)
+            assert ui.js("document.querySelector('#dialogbody textarea').readOnly")
             assert ui.js("document.querySelector('#dialogbody textarea').value") == before
         finally:
             release.set()
@@ -60,6 +60,25 @@ def check_pending_save(ui, action):
     assert not ui.js("document.querySelector('#dialogbody input').readOnly")
     assert not ui.js("document.querySelector('#dialogbody textarea').readOnly")
     assert ui.js(other + ".map(el=>el.disabled).join(',')") == states
+
+
+def check_close_notice(ui, *, protected):
+    ui.click("#privacy")
+    ui.by_text("Clear session")
+    ui.wait(
+        "document.querySelector('#dialog[open] #dialogtitle')?.textContent==='Clear this session?'"
+    )
+    text = ui.js("document.querySelector('#dialogbody').textContent")
+    if protected:
+        assert "remain in your protected profile" in text
+        assert "Standard will lose" not in text
+        assert "Erase saved chats in Profiles" in text
+    else:
+        assert "Standard will lose its projects" in text and "Studio presets" in text
+        assert "Erase saved chats in Profiles" not in text
+        assert "Save chat text and General memories separately" in text
+    ui.by_text("Cancel")
+    ui.wait("!document.querySelector('#dialog').open")
 
 
 def exercise(ui):
@@ -189,8 +208,13 @@ def exercise(ui):
 
     # A protected profile stores the approved copy across lock, never the original task.
     ui.window.resize(1380, 900)
+    check_close_notice(ui, protected=False)
+    assert records()[0] == first
     ui.click("#profiles")
     ui.by_text("Create, restore or switch")
+    ui.wait(
+        "document.querySelector('#dialogbody')?.textContent.includes('Export each project first')"
+    )
     ui.by_text("Close & switch")
     ui.wait("document.querySelector('#profile-label')", 15)
     ui.write("#profile-label", "Journal")
@@ -216,6 +240,7 @@ def exercise(ui):
     ui.wait(ready, 20)
     assert records()[0]["sources"][0]["text"] == TASK
     assistant(ui)
+    check_close_notice(ui, protected=True)
     ui.click(AGENTS)
     ui.click(".ag-orb.ag-c0")
     assert not ui.js("document.querySelector('#ag-task').value")

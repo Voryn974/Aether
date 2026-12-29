@@ -1502,8 +1502,15 @@ async function showPrivacy() {
       if (
         !(await confirmAction(
           "Clear this session?",
-          para(
-            "This stops the managed chat model, forgets prompts, chats, session keys, previews, Inbox messages, drafts and vault access, turns off external access and requests cancellation. Already sent prompts, saved chats, saved OS keys, downloaded models and files saved by runtimes are unaffected. Erase saved chats in Profiles.",
+          stack(
+            para(
+              "This stops the managed chat model, requests cancellation and turns off external access. Aether forgets prompts, chats, session keys, previews, Inbox messages, drafts and vault access.",
+            ),
+            para(profiles.closingNotice()),
+            hint(
+              "Sent prompts, saved OS keys, downloaded models and runtime files are unaffected." +
+                (profiles.protected ? " Erase saved chats in Profiles." : ""),
+            ),
           ),
           "Clear session",
           "danger",

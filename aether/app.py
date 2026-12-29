@@ -923,13 +923,19 @@ class Workspace:
                 return True
         return False
 
-    def expire(self):
-        with self.lock:
+    def expire(self, *, wait=True):
+        # Periodic cleanup also runs on the GUI thread. If a writer is busy,
+        # retry at the next tick. Each use still checks its own expiration.
+        if not self.lock.acquire(blocking=wait):
+            return
+        try:
             self.jobs.prune()
             self.reviews.prune()
             self.project_transfers.prune()
             if FULL:
-                self.planner.discard_health(expired_only=True)
+                self.planner.discard_health(expired_only=True, wait=wait)
+        finally:
+            self.lock.release()
 
     def close(self):
         with self.lock:

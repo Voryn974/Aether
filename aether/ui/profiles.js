@@ -89,7 +89,7 @@ function choose() {
           (hasPlanner()
             ? " along with planner records."
             : ". To include planner records, create the profile in Full.") +
-          " Standard keeps the unencrypted originals.",
+          " Standard keeps the unencrypted originals. Chats, projects, memories and Studio presets stay out of this copy.",
       );
       const warning = box("bad");
       warning.id = "profile-problem";
@@ -182,6 +182,11 @@ async function lock() {
   await transcripts.flush();
   await api("profile-lock", { confirm: true });
 }
+function closingNotice() {
+  return state.protected
+    ? "Saved chats, projects and approved memories remain in your protected profile."
+    : "Standard will lose its projects, notes, file snapshots, approved memories and Studio presets. Export each project first to keep selected records. Save chat text and General memories separately.";
+}
 async function switchProfile() {
   const approved = await confirmAction(
     "Close this session?",
@@ -189,7 +194,7 @@ async function switchProfile() {
       para(
         "Aether will stop active jobs and disconnect accounts. Unsent drafts and unsaved replies will be lost.",
       ),
-      hint("Saved profile data stays on this device. You can reopen it from the profile picker."),
+      hint(closingNotice()),
     ),
     "Close & switch",
   );
@@ -273,7 +278,7 @@ async function manage() {
           protectedItems() +
             " can be stored in each protected profile. Your model library is shared across profiles.",
         ),
-        notice("Standard stays unencrypted. Its chats and drafts last for this session."),
+        notice("Standard is unencrypted. Chats, drafts, projects, memories and Studio presets last for this session."),
         transfer,
       ),
       [btn("Done", null, closeModal), commitButton("Create, restore or switch", "lock", switchProfile)],
@@ -426,6 +431,7 @@ export const profiles = {
     return records;
   },
   open,
+  closingNotice,
   get protected() {
     return state.protected;
   },

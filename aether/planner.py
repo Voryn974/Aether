@@ -710,12 +710,16 @@ class Planner:
             self._health_review = None
             return result
 
-    def discard_health(self, token=None, *, expired_only=False):
-        with self._lock:
+    def discard_health(self, token=None, *, expired_only=False, wait=True):
+        if not self._lock.acquire(blocking=wait):
+            return
+        try:
             review = self._health_review
             if review and (token is None or token == review.token):
                 if not expired_only or review.expired():
                     self._health_review = None
+        finally:
+            self._lock.release()
 
     def clear(self) -> int:
         with self._transaction(write=True) as db:
