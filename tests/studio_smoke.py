@@ -11,7 +11,7 @@ from unittest.mock import patch
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QFileDialog
 
-from aether import diffusion, generation, models, render_devices
+from aether import comfy, diffusion, generation, models, render_devices
 from aether.genio import GenerationError
 from tests.desktop_case import desktop_case
 from tests.desktop_smoke import PNG
@@ -26,6 +26,18 @@ CHECKPOINT = {
     "repo": "example/landscapes",
     "local_name": "landscapes.safetensors",
 }
+ADAPTERS = [
+    {
+        "id": str(i) * 64,
+        "kind": "image",
+        "category": "loras",
+        "file": "soft_ink/pytorch_lora_weights.safetensors",
+        "fit": {"reason": "Sample adapter."},
+        "repo": f"publisher-{i}/poster",
+        "local_name": "pytorch_lora_weights-" + str(i) * 16 + ".safetensors",
+    }
+    for i in range(1, 10)
+]
 CPU = {"id": "cpu", "label": "CPU", "gpu": False}
 GPU = {"id": "vulkan0", "label": "GPU · Test renderer (Vulkan0)", "gpu": True}
 PNG_OUTPUT = {"mime": "image/png", "data": PNG}
@@ -207,6 +219,32 @@ def test_cancellation(ui, renders, waiting):
     assert ui.js("document.querySelectorAll('.studio-take').length===4")
 
 
+def test_adapter_search(ui):
+    # A search may hide other options but must preserve the current layer and its metadata.
+    ui.js("document.querySelector('.adapters').open = true")
+    model = "document.querySelector('[name=lora]')"
+    assert ui.js(model + ".options[0].value") == "e" * 64
+    assert "publisher-1/poster · soft ink" in ui.js(model + ".selectedOptions[0].textContent")
+    ui.write("[name=weight]", "0.52")
+    ui.write("[name=loraFilter]", "PUBLISHER-3 ink")
+    assert ui.js(model + ".options.length") == 2
+    assert "publisher-3/poster" in ui.js(model + ".options[1].textContent")
+    assert ui.js(model + ".value") == "e" * 64
+    assert ADAPTERS[0]["local_name"] in ui.js("document.querySelector('.studio-lora').textContent")
+    ui.js("document.querySelector('.studio-lora').scrollIntoView({block:'center'})")
+    ui.capture("search")
+    ui.write("[name=loraFilter]", "no matches")
+    assert ui.js(model + ".options.length") == 1
+    assert ui.js(model + ".value") == "e" * 64
+    assert ui.js("document.querySelector('[name=weight]').value") == "0.52"
+    assert ui.js("document.querySelector('.studio-family').textContent.includes('Unknown')")
+    ui.write("[name=loraFilter]", "pytorch_lora_weights-333")
+    choose(ui, "[name=lora]", "3" * 64)
+    assert ADAPTERS[2]["local_name"] in ui.js("document.querySelector('.studio-lora').textContent")
+    assert ui.js("document.querySelector('[name=weight]').value") == "0.52"
+    ui.write("[name=weight]", "1")
+
+
 def test_other_engines(ui, scanned, sent):
     assert not scanned.called
     choose(ui, ".studioform select", "comfy")
@@ -215,7 +253,16 @@ def test_other_engines(ui, scanned, sent):
     ui.wait("document.querySelector('.scan select').value==='landscapes.safetensors'")
     assert scanned.call_count == 1
     assert not ui.js("document.querySelector('.advancedDevice')")
+    choose(ui, ".scan select", "sd3.safetensors")
+    assert ui.js("document.querySelector('[name=generate]').disabled")
+    assert "SD 3 is unsupported" in ui.js("document.querySelector('.studioform').textContent")
+    choose(ui, ".scan select", "landscapes.safetensors")
+    ui.click("[aria-label='Use 896 × 504']")
     choose(ui, ".scan select", "dev.safetensors")
+    assert ui.js("document.querySelector('[name=height]').value ==='576'")
+    ui.click(".studio-switch button:first-child")
+    assert "guidance at 3.5" in ui.js("document.querySelector('.studio-quality button').title")
+    ui.click(".studio-switch button:nth-child(2)")
     assert ui.js("document.querySelector('[name=fluxGuidance]').value ==='3.5'")
     assert ui.js("document.querySelector('[name=steps]').value ==='20'")
     assert not ui.js(
@@ -231,9 +278,12 @@ def test_other_engines(ui, scanned, sent):
     assert ui.js("document.querySelector('[name=generate]').disabled")
     choose(ui, ".scan select", "landscapes.safetensors")
     assert ui.js("document.querySelector('[name=steps]').value ==='24'")
+    assert ui.js("document.querySelector('[name=height]').value ==='504'")
     choose(ui, "[name=iterations]", "1")
     ui.by_text("Add LoRA")
     assert ui.js("document.querySelector('.studio-family').textContent.includes('Unknown')")
+    test_adapter_search(ui)
+    assert scanned.call_count == 1
     choose(ui, "[name=lora]", "b" * 64)
     assert ui.js("document.querySelector('.studio-family').textContent.includes('Incompatible')")
     assert ui.js("document.querySelector('.studioform button.primary').disabled")
@@ -249,6 +299,8 @@ def test_other_engines(ui, scanned, sent):
     assert ui.js("document.querySelector('#dialogactions .primary').disabled")
     assert ui.js("document.querySelector('.studio-review').textContent.includes('43% denoise')")
     assert ui.js("document.querySelector('.studio-review').textContent.includes('input folder')")
+    review = ui.js("document.querySelector('.studio-review').textContent")
+    assert "publisher-1/poster · soft ink" in review and ADAPTERS[0]["local_name"] in review
     ui.capture("unknown")
     ui.click("[name=confirmUnknown]")
     ui.by_text("Cancel")
@@ -281,13 +333,38 @@ def test_other_engines(ui, scanned, sent):
     ui.js("""{
       const editor=document.querySelector('#dialog textarea');
       const graph=JSON.parse(editor.value);
-      graph['5'].inputs.steps=32;
+      graph['3'].inputs.text='Literal __medium__';
+      Object.assign(graph['4'].inputs, {width: 768, height: 640});
+      Object.assign(graph['5'].inputs, {steps: 32, seed: 123, cfg: 5.5, sampler_name: 'heun'});
       editor.value=JSON.stringify(graph);
     }""")
     ui.by_text("Apply workflow")
     assert ui.js(
         "!document.querySelector('.adapters') && !document.querySelector('[name=iterations]')"
     )
+    ui.write(".studioform textarea", "Custom __medium__")
+    ui.write("[name=seed]", "42")
+    ui.write(".params input[type=text]", "Unused __missing__")
+    ui.by_text("Generate image")
+    ui.wait("document.querySelector('#dialog[open] .studio-review')")
+    reviewed = ui.js("document.querySelector('.studio-review').innerText")
+    assert "768 × 640 · Seed 123 · 32 steps · CFG 5.5" in reviewed
+    assert "Sampler · heun · normal · Denoise 1" in reviewed
+    assert "Custom gouache" in reviewed and "Literal __medium__" in reviewed
+    assert "Unused" not in reviewed and "Starting image" not in reviewed
+    assert sent.call_count == 1
+    ui.by_text("Send to ComfyUI")
+    ui.wait("!document.querySelector('.meter')", 10)
+    assert sent.call_count == 2
+    req = sent.call_args.args[0]
+    assert "initImage" not in req["options"] and "Unused" not in str(req)
+    graph, _, _ = comfy.validate("image", req["model"], req["prompt"], req["options"])
+    assert graph["2"]["inputs"]["text"] == "Custom gouache"
+    assert graph["3"]["inputs"]["text"] == "Literal __medium__"
+    assert graph["4"]["inputs"] == {"width": 768, "height": 640, "batch_size": 1}
+    sample = graph["5"]["inputs"]
+    assert (sample["seed"], sample["steps"], sample["cfg"]) == (123, 32, 5.5)
+    assert ui.js("document.querySelector('[name=seed]').value === '42'")
     ui.by_text("Restore starter")
     assert ui.js("!!document.querySelector('.adapters')")
     ui.click("#privacy")
@@ -305,12 +382,35 @@ def test_other_engines(ui, scanned, sent):
     ui.wait("document.querySelector('#dialog[open] pre')")
     reviewed = ui.js("document.querySelector('#dialog pre').textContent")
     assert reviewed in ("Picture made with ink", "Picture made with gouache")
-    assert sent.call_count == 1
+    assert sent.call_count == 2
     ui.by_text("Send once")
     ui.wait("!document.querySelector('.meter')", 10)
-    assert sent.call_count == 2
+    assert sent.call_count == 3
     req = sent.call_args.args[0]
     assert req["provider"] == "openai" and req["prompt"] == reviewed and req["options"] == {}
+
+
+def test_library_profiles(ui):
+    files = [
+        {**CHECKPOINT, "id": "0" * 64, "family": "sd3"},
+        {**CHECKPOINT, "id": "a" * 64, "family": "split"},
+        {**ADAPTERS[-1], "family": "flux1"},
+    ]
+    with patch.object(models.ModelHub, "inventory", return_value=files):
+        ui.click("#models")
+        ui.by_text("Installed (3)")
+        ui.wait("document.querySelector('#library').textContent.includes('Incomplete checkpoint')")
+        assert "SD 3 is unsupported" in ui.js("document.querySelector('#library').textContent")
+        assert (
+            ui.js("document.querySelector('#library').textContent.split('Use in studio').length")
+            == 2
+        )
+        ui.by_text("Use in studio")
+        ui.wait("document.querySelector('.studioform select')?.value === 'comfy'")
+        ui.wait(
+            "Array.from(document.querySelectorAll('[name=lora]')).some(x => x.value === '9'.repeat(64))"
+        )
+        ui.check_size()
 
 
 def main():
@@ -342,7 +442,7 @@ def main():
 
     with (
         patch.object(models.ModelHub, "hardware", lambda self: {**hw(self), "sd_cli": True}),
-        patch.object(models.ModelHub, "inventory", return_value=[CHECKPOINT]),
+        patch.object(models.ModelHub, "inventory", return_value=[CHECKPOINT, *ADAPTERS]),
         patch.object(models.ModelHub, "image_components", local_components),
         patch.object(models.ModelHub, "image_model", return_value=nullcontext((None, None))),
         patch.object(render_devices, "devices", return_value=devices),
@@ -352,6 +452,7 @@ def main():
             "comfy_components",
             return_value={
                 "checkpoints": [
+                    {"id": "sd3.safetensors", "label": "sd3.safetensors", "family": "sd3"},
                     {
                         "id": "landscapes.safetensors",
                         "label": "landscapes.safetensors",
@@ -378,12 +479,19 @@ def main():
                         "source": "comfy",
                         "family": "sdxl",
                     },
-                    {
-                        "id": "e" * 64,
-                        "label": "Poster.safetensors",
-                        "source": "comfy",
-                        "family": "unknown",
-                    },
+                    *[
+                        {
+                            "id": ("e" if index == 0 else str(index + 1)) * 64,
+                            "label": adapter["local_name"],
+                            "source": "comfy",
+                            "family": "unknown"
+                            if index == 0
+                            else "flux1"
+                            if index == 8
+                            else "sdxl",
+                        }
+                        for index, adapter in enumerate(ADAPTERS)
+                    ],
                 ],
                 "vae": [],
             },
@@ -409,6 +517,7 @@ def main():
         ui.wait("document.querySelector('#toast').textContent.includes('unavailable')")
         assert len(renders) == 5 and not ui.js("document.querySelector('#dialog').open")
         test_other_engines(ui, scanned, sent)
+        test_library_profiles(ui)
         ui.click("#privacy")
         ui.by_text("Lock for session")
         ui.click("#dialogactions .primary")

@@ -88,7 +88,9 @@ export function simplePresets(draft, available, inventory, redraw) {
       },
       "size-option",
     );
-    button.title = "Set " + preset.steps + " steps and guidance " + preset.cfg;
+    button.title =
+      "Set " + preset.steps + (preset.steps === 1 ? " step" : " steps") + " and CFG " + preset.cfg;
+    if (draft.fluxVariant === "dev") button.title += " · Keep guidance at " + draft.fluxGuidance;
     button.setAttribute("aria-pressed", String(active === preset));
     buttons.append(button);
   }
@@ -136,13 +138,13 @@ export function simplePresets(draft, available, inventory, redraw) {
   return section;
 }
 
-export function connectPanel(available, error, connect, browse) {
+export function connectPanel(available, error, connect, browse, service) {
   const scan = commitButton(available ? "Scan again" : "Connect ComfyUI", "link", connect, "secondary");
   const explanation = hint(
     error ||
       (available
         ? "No full checkpoints found. Connect the library to ComfyUI and scan again."
-        : "Start a trusted local ComfyUI server on 127.0.0.1 port 8188. Connect to find checkpoints, LoRAs and VAEs."),
+        : "Start " + service + ". Connect to find checkpoints, LoRAs and VAEs."),
   );
   if (error) explanation.classList.add("warn");
   explanation.setAttribute("role", "status");

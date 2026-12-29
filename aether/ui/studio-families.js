@@ -24,11 +24,43 @@ export function checkpointFamily(available, id) {
 
 export const isFlux = (family) => ["flux", "flux1", "flux2"].includes(family);
 
-export function verifiedFlux(available, id) {
-  const entry = available?.checkpoints?.find((item) => item.id === id);
+function fluxProfile(entry) {
   return entry?.family === "flux1" && ["dev", "schnell"].includes(entry.fluxVariant)
     ? entry.fluxVariant
     : "";
+}
+
+export function verifiedFlux(available, id) {
+  return fluxProfile(available?.checkpoints?.find((item) => item.id === id));
+}
+
+// Keep in step with image_options.SD_CHECKPOINTS and ComfyUI's verified starters.
+export function checkpointProblem(entry, provider = "comfy", custom = false) {
+  const family = entry?.family ?? "unknown";
+  if (["sd15", "sd2", "sdxl", "unknown"].includes(family)) return "";
+  if (family === "split") return "Select a complete checkpoint with text encoders and a VAE.";
+  if (isFlux(family)) {
+    if (provider !== "comfy" || !fluxProfile(entry))
+      return "Choose a verified all-in-one FLUX.1 Schnell or Dev checkpoint from Model library and connect ComfyUI.";
+    return custom ? "Restore the built-in FLUX.1 starter to use this checkpoint." : "";
+  }
+  return (
+    familyLabel(family) + " is unsupported. Choose SD 1.x, SD 2.x, SDXL or a verified FLUX.1 preset."
+  );
+}
+
+function alignFluxSize(draft) {
+  const { width, height } = draft;
+  if ([width, height].every((n) => n >= 256 && n <= 1536 && n % 16 === 0)) return;
+  // Preserve the aspect ratio of the SD 1.x widescreen preset, including a swapped orientation.
+  if (Math.max(width, height) === 896 && Math.min(width, height) === 504) {
+    draft.width = width > height ? 1024 : 576;
+    draft.height = width > height ? 576 : 1024;
+    return;
+  }
+  const align = (value) => Math.min(1536, Math.max(256, 16 * Math.round((value || 512) / 16)));
+  draft.width = align(width);
+  draft.height = align(height);
 }
 
 // Save separate controls for the standard, FLUX.1 Dev and Schnell starters.
@@ -37,9 +69,9 @@ export function selectProfile(draft, available) {
   const variant = draft.provider === "comfy" ? verifiedFlux(available, draft.model) : "";
   const previous = draft.fluxVariant || "";
   if (previous === variant) return;
-  const { steps, cfg, negative, vary, end, fluxGuidance } = draft;
+  const { width, height, steps, cfg, negative, vary, end, fluxGuidance } = draft;
   const profiles = (draft.profiles ??= {});
-  profiles[previous || "standard"] = { steps, cfg, negative, vary, end, fluxGuidance };
+  profiles[previous || "standard"] = { width, height, steps, cfg, negative, vary, end, fluxGuidance };
   Object.assign(
     draft,
     profiles[variant || "standard"] ?? {
@@ -51,6 +83,7 @@ export function selectProfile(draft, available) {
       fluxGuidance: 3.5,
     },
   );
+  if (variant) alignFluxSize(draft);
   draft.fluxVariant = variant;
 }
 
@@ -92,20 +125,56 @@ export function checkLoras(available, model, loras = []) {
   });
 }
 
-export function preferredLora(available, model, selected) {
+function adapterName(file) {
+  const path = file.file.replace(/\.safetensors$/i, "").split("/");
+  if (/^(pytorch_lora_weights|adapter_model|model|lora)$/i.test(path.at(-1))) path.pop();
+  const variant = path.join(" / ").replaceAll("_", " ");
+  return variant ? file.repo + " · " + variant : file.repo;
+}
+
+// Display metadata only. The raw engine ID, filename and family remain authoritative.
+// ComfyUI returns its own IDs, so match only a unique, exact managed filename.
+export function namedLoras(available, inventory) {
+  if (!available.loras.length) return available;
+  const byName = new Map();
+  const byId = new Map();
+  for (const file of inventory) {
+    if (file.category !== "loras" || !file.repo || !file.file || !file.local_name) continue;
+    byName.set(file.local_name, byName.has(file.local_name) ? null : file);
+    byId.set(file.id, file);
+  }
+  const names = new Map();
+  const loras = available.loras.map((entry) => {
+    if (entry.source !== "comfy" && entry.source !== "library") return entry;
+    const file = entry.source === "comfy" ? byName.get(entry.label) : byId.get(entry.id);
+    if (!file || file.local_name !== entry.label) return entry;
+    const display = adapterName(file);
+    names.set(display, (names.get(display) || 0) + 1);
+    return { ...entry, display };
+  });
+  for (const entry of loras) {
+    if (names.get(entry.display) > 1) entry.display += " · " + entry.id.slice(0, 8);
+  }
+  return { ...available, loras };
+}
+
+export function orderedLoras(available, model, selected) {
   const base = checkpointFamily(available, model);
   const used = new Set(selected.map((item) => item.id));
   const peers = available.loras.filter((row) => used.has(row.id));
-  let first, unknown;
+  const groups = { Compatible: [], Unknown: [], Incompatible: [] };
   for (const item of available.loras) {
     if (used.has(item.id)) continue;
-    first ??= item;
-    if (peers.some((row) => compareFamilies(row.family, item.family) === "Incompatible")) continue;
-    const status = compareFamilies(base, item.family);
-    if (status === "Compatible") return item;
-    if (status === "Unknown") unknown ??= item;
+    const conflict = peers.some((row) => compareFamilies(row.family, item.family) === "Incompatible");
+    groups[conflict ? "Incompatible" : compareFamilies(base, item.family)].push(item);
   }
-  return unknown || first;
+  const name = (item) => item.display || item.label || item.id;
+  for (const group of Object.values(groups)) group.sort((a, b) => name(a).localeCompare(name(b)));
+  return [...groups.Compatible, ...groups.Unknown, ...groups.Incompatible];
+}
+
+export function preferredLora(available, model, selected) {
+  return orderedLoras(available, model, selected)[0];
 }
 
 export function imageSizes(base) {

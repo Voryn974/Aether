@@ -56,7 +56,7 @@ export function loraFiles(files) {
 
 // Generate ready-to-copy instructions only. Aether never starts a shell.
 // Keep the config path a single literal even with spaces, quotes or $ signs.
-export function launchCommand(system, config, portable = false) {
+export function launchCommand(system, config, portable = false, desktop = false) {
   if (
     typeof config !== "string" ||
     !config ||
@@ -70,7 +70,9 @@ export function launchCommand(system, config, portable = false) {
     windows && portable ? ".\\python_embeded\\python.exe -s ComfyUI\\main.py" : "python main.py";
   return (
     start +
-    " --listen 127.0.0.1 --port 8188 --disable-auto-launch --disable-all-custom-nodes --disable-api-nodes --disable-metadata --extra-model-paths-config " +
+    " --listen 127.0.0.1 --port " +
+    (desktop ? "8000" : "8188") +
+    " --disable-auto-launch --disable-all-custom-nodes --disable-api-nodes --disable-metadata --extra-model-paths-config " +
     quoted
   );
 }

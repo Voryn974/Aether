@@ -10,6 +10,7 @@ import {
   make,
   modal,
   numberField,
+  options as setOptions,
   para,
   problem,
   row,
@@ -34,6 +35,7 @@ import {
   checkpointFamily,
   familyLabel,
   imageSizes,
+  orderedLoras,
   preferredLora,
 } from "./studio-families.js";
 
@@ -410,14 +412,47 @@ export function imageSettings(draft, base) {
   return [dimensions(draft, custom, base), parameters];
 }
 
-function componentMenu(items, id, change, none = "") {
-  const choices = items.map((item) => [
-    item.id,
-    none ? item.label : familyLabel(item.family) + " · " + item.label,
-  ]);
-  if (none) choices.unshift(["", none]);
-  if (id && !items.some((item) => item.id === id)) choices.push([id, "Unavailable · refresh or remove"]);
-  return menu(choices, id, change);
+const unavailable = "Unavailable · refresh or remove";
+const adapterLabel = (item) => (item.display ? item.display + " · " + item.label : item.label);
+
+function loraPicker(items, id, index, change, remove) {
+  const label = "LoRA " + (index + 1);
+  const selected = items.find((entry) => entry.id === id);
+  const choices = items.map((entry) => {
+    const family = familyLabel(entry.family);
+    return {
+      option: [entry.id, (entry.display || entry.label) + " · " + family],
+      search: [adapterLabel(entry), family, entry.family].join(" ").toLowerCase(),
+    };
+  });
+  const current = choices.find(({ option }) => option[0] === id)?.option || [id, unavailable];
+  const model = menu([], id, change);
+  model.name = "lora";
+  model.title = selected ? adapterLabel(selected) : unavailable;
+  const filter = input("Find by publisher, adapter or file", "", "search");
+  filter.name = "loraFilter";
+  filter.maxLength = 120;
+  filter.setAttribute("aria-label", "Filter installed adapters for " + label);
+  const count = hint();
+  count.setAttribute("role", "status");
+  filter.oninput = () => {
+    const term = filter.value.trim().toLowerCase();
+    const words = term.split(/\s+/);
+    const matches = choices.filter((item) => words.every((word) => item.search.includes(word)));
+    const rows = matches.map(({ option }) => option);
+    count.textContent = term ? matches.length + (matches.length === 1 ? " match" : " matches") : "";
+    // A filter never changes a layer or selects a replacement for a missing file.
+    if (!rows.some(([value]) => value === id))
+      rows.unshift([id, selected ? "Current · " + current[1] : unavailable]);
+    setOptions(model, rows, id);
+  };
+  filter.oninput();
+  return box(
+    "studio-adapter",
+    items.length >= 8 ? box("studio-adapter-filter", filter, count) : null,
+    row(field(label, model), remove),
+    selected?.display ? hint(selected.label) : null,
+  );
 }
 
 export function addLora(draft, id) {
@@ -442,15 +477,14 @@ export function componentsPanel(draft, available, actions) {
     if (next) addLora(draft, next.id);
     update();
   });
-  const vae = componentMenu(
-    available.vae,
-    prefs.vae,
-    (v) => {
-      prefs.vae = v;
-      update();
-    },
-    "From checkpoint",
-  );
+  const decoders = available.vae.map((item) => [item.id, item.label]);
+  decoders.unshift(["", "From checkpoint"]);
+  if (prefs.vae && !available.vae.some((item) => item.id === prefs.vae))
+    decoders.push([prefs.vae, unavailable]);
+  const vae = menu(decoders, prefs.vae, (v) => {
+    prefs.vae = v;
+    update();
+  });
   vae.name = "vae";
   const tiling = input("", "", "checkbox");
   tiling.checked = prefs.vaeTiling;
@@ -481,16 +515,11 @@ export function componentsPanel(draft, available, actions) {
     add.disabled = loras.length >= 3 || available.loras.every((v) => loras.some((l) => l.id === v.id));
     slots.replaceChildren();
     for (const [index, item] of loras.entries()) {
-      const otherIds = loras.filter((l) => l !== item).map((l) => l.id);
-      const model = componentMenu(
-        available.loras.filter((l) => !otherIds.includes(l.id)),
-        item.id,
-        (id) => {
-          item.id = id;
-          update();
-        },
+      const choices = orderedLoras(
+        available,
+        draft.model,
+        loras.filter((l) => l !== item),
       );
-      model.name = "lora";
       const weight = numberField(item.weight, -2, 2, 0.01);
       weight.name = "weight";
       const slider = input("", item.weight, "range");
@@ -517,7 +546,16 @@ export function componentsPanel(draft, available, actions) {
       slots.append(
         box(
           "studio-lora",
-          row(field("LoRA " + (index + 1), model), remove),
+          loraPicker(
+            choices,
+            item.id,
+            index,
+            (id) => {
+              item.id = id;
+              update();
+            },
+            remove,
+          ),
           verdict,
           row(slider, field("Weight", weight)),
         ),
@@ -579,10 +617,13 @@ export function labelsFor(options, available) {
     );
   if (options.device)
     items.push("Render device · " + renderDevices(available).find((v) => v.id === options.device).label);
-  const resolve = (key, id) => available[key].find((v) => v.id === id)?.label || "Unavailable";
-  for (const [index, item] of (options.loras || []).entries())
-    items.push("LoRA " + (index + 1) + " · " + resolve("loras", item.id) + " × " + item.weight);
-  if (options.vae) items.push("VAE · " + resolve("vae", options.vae));
+  for (const [index, item] of (options.loras || []).entries()) {
+    const adapter = available.loras.find((v) => v.id === item.id);
+    const file = adapter ? adapterLabel(adapter) : "Unavailable";
+    items.push("LoRA " + (index + 1) + " · " + file + " × " + item.weight);
+  }
+  if (options.vae)
+    items.push("VAE · " + (available.vae.find((v) => v.id === options.vae)?.label || "Unavailable"));
   const controls = [
     samplers.find(([key]) => key === options.sampler)?.[1],
     schedulers.find(([key]) => key === options.scheduler)?.[1],

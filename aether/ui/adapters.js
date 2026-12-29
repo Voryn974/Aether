@@ -38,7 +38,7 @@ export function loraCatalog({ family, choose, blocked, lookup }) {
   );
 }
 
-export function comfyGuide(hardware, copy) {
+export function comfyGuide(hardware, copy, desktop = false) {
   const { os, comfy_config: config } = hardware;
   const portable = os === "Windows";
   const guide = stack(
@@ -52,7 +52,7 @@ export function comfyGuide(hardware, copy) {
       ),
     ),
     hint(
-      "For an existing Desktop install, set the server to 127.0.0.1 on port 8188. If your files are already in its model folders, skip to step 3.",
+      "In Studio, choose Desktop for port 8000 or Standard for 8188. Use only a trusted service on 127.0.0.1. If your files are already in its model folders, skip to step 3.",
     ),
     row(
       heading("2. Share Aether’s model library"),
@@ -64,7 +64,7 @@ export function comfyGuide(hardware, copy) {
     ),
   );
   function command(label, portableBuild) {
-    const text = launchCommand(os, config, portableBuild);
+    const text = launchCommand(os, config, portableBuild, desktop);
     if (!text) return;
     guide.append(
       row(

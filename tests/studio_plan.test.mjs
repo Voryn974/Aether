@@ -14,9 +14,12 @@ import {
 } from "../aether/ui/studio-plan.js";
 import {
   checkLoras,
+  checkpointProblem,
   compareFamilies,
   findLcm,
   imageSizes,
+  namedLoras,
+  orderedLoras,
   preferredLora,
   qualityPresets,
   selectProfile,
@@ -28,6 +31,33 @@ const devices = [
 ];
 const available = { loras: [{ id: "a" }, { id: "b" }, { id: "c" }], vae: [{ id: "v" }], devices };
 const starter = { example: { seed: "{{seed}}" } };
+// Deliberately use node IDs different from Aether's built-in workflow.
+const customWorkflow = {
+  10: { class_type: "CheckpointLoaderSimple", inputs: { ckpt_name: "{{model}}" } },
+  11: { class_type: "CLIPTextEncode", inputs: { text: "{{prompt}}", clip: ["10", 1] } },
+  12: { class_type: "CLIPTextEncode", inputs: { text: "{{negative}}", clip: ["10", 1] } },
+  13: {
+    class_type: "EmptyLatentImage",
+    inputs: { width: 768, height: "{{height}}", batch_size: 1 },
+  },
+  14: {
+    class_type: "KSampler",
+    inputs: {
+      model: ["10", 0],
+      positive: ["11", 0],
+      negative: ["12", 0],
+      latent_image: ["13", 0],
+      seed: 0,
+      steps: 32,
+      cfg: 5.5,
+      sampler_name: "heun",
+      scheduler: "karras",
+      denoise: 0.8,
+    },
+  },
+  15: { class_type: "VAEDecode", inputs: { samples: ["14", 0], vae: ["10", 2] } },
+  16: { class_type: "SaveImage", inputs: { images: ["15", 0], filename_prefix: "example" } },
+};
 const draft = (overrides = {}) => ({
   provider: "diffusion",
   prompt: "__medium__ in __light__",
@@ -55,6 +85,8 @@ test("verified FLUX.1 starters keep standard settings separate and require a sup
     ],
   };
   const d = draft({ provider: "comfy", model: "normal", iterations: 2, vary: "cfg", end: 12 });
+  d.width = 896;
+  d.height = 504;
   Object.assign(samplerSettings(d), {
     vae: "v",
     sampler: "lcm",
@@ -67,6 +99,7 @@ test("verified FLUX.1 starters keep standard settings separate and require a sup
   d.model = "dev";
   selectProfile(d, catalog);
   const dev = render();
+  assert.deepEqual([dev.width, dev.height], [1024, 576]);
   assert.equal(dev.steps, 20);
   assert.equal(dev.cfg, 1);
   assert.equal(dev.fluxVariant, "dev");
@@ -102,6 +135,46 @@ test("verified FLUX.1 starters keep standard settings separate and require a sup
   d.model = "unverified";
   selectProfile(d, catalog);
   assert.throws(render, /verified/);
+});
+
+test("library and Studio allow the same checkpoint profiles as local renderers", () => {
+  for (const family of ["sd15", "sd2", "sdxl", "unknown"]) {
+    assert.equal(checkpointProblem({ family }), "");
+    assert.equal(checkpointProblem({ family }, "diffusion"), "");
+  }
+  for (const family of ["split", "conflict", "sd3", "sd35", "sdxl-refiner", "wan", "flux", "flux2"]) {
+    const checkpoint = { id: "x", family };
+    const files = { ...available, checkpoints: [checkpoint] };
+    assert.ok(checkpointProblem(checkpoint));
+    for (const provider of ["diffusion", "comfy"])
+      assert.throws(
+        () => imagePlan(draft({ model: "x", provider }), {}, files, prepare, starter),
+        /complete checkpoint|unsupported|verified/,
+      );
+  }
+  const preset = { family: "flux1", fluxVariant: "schnell" };
+  assert.equal(checkpointProblem(preset), "");
+  assert.ok(checkpointProblem(preset, "diffusion"));
+  assert.ok(checkpointProblem(preset, "comfy", true));
+});
+
+test("valid FLUX dimensions carry over while the standard profile retains its original size", () => {
+  const catalog = { checkpoints: [{ id: "x", family: "flux1", fluxVariant: "dev" }] };
+  for (const [width, height] of [
+    [504, 896],
+    [640, 768],
+    [848, 632],
+  ]) {
+    const d = draft({ width, height, provider: "comfy", model: "x" });
+    selectProfile(d, catalog);
+    assert.equal(d.width % 16, 0);
+    assert.equal(d.height % 16, 0);
+    if (height === 896) assert.equal(d.width / d.height, width / height);
+    if (height === 768) assert.deepEqual([d.width, d.height], [width, height]);
+    d.model = "standard";
+    selectProfile(d, catalog);
+    assert.deepEqual([d.width, d.height], [width, height]);
+  }
 });
 
 test("checkpoint checks distinguish unknown, versionless and conflicting model families", () => {
@@ -148,6 +221,67 @@ test("adapter menus prefer a match, unknown base cannot hide conflicting adapter
   assert.throws(() => advancedOptions(d, files), /Incompatible/);
 });
 
+test("picker names distinguish generic LoRAs while retaining local or ComfyUI identity", () => {
+  const file = "pytorch_lora_weights.safetensors";
+  const inventory = ["sky", "ink", "ink"].map((publisher, i) => ({
+    id: "i" + i,
+    category: "loras",
+    repo: publisher + "/style",
+    local_name: "pytorch_lora_weights-" + i + ".safetensors",
+    file: i === 2 ? "soft_lines/" + file : file,
+  }));
+  const rows = inventory.map((item, i) =>
+    Object.freeze({
+      id: i === 0 ? item.id : "comfy" + i,
+      label: item.local_name,
+      family: i === 0 ? "sdxl" : "sd15",
+      source: i === 0 ? "library" : "comfy",
+    }),
+  );
+  const files = namedLoras({ loras: rows, checkpoints: [{ id: "x", family: "sdxl" }] }, inventory);
+  assert.deepEqual(
+    files.loras.map((item) => item.display),
+    ["sky/style", "ink/style", "ink/style · soft lines"],
+  );
+  assert.deepEqual(
+    files.loras.map(({ display, ...raw }) => raw),
+    rows,
+  );
+  assert.deepEqual(
+    orderedLoras(files, "x", []).map((item) => item.id),
+    ["i0", "comfy1", "comfy2"],
+  );
+  assert.deepEqual(
+    orderedLoras(files, "x", [{ id: "comfy1" }]).map((item) => item.id),
+    ["comfy2", "i0"],
+  );
+  const ambiguous = namedLoras(
+    {
+      loras: [
+        { ...rows[0], source: "folder" },
+        rows[1],
+        { ...rows[2], label: "other/" + rows[2].label },
+      ],
+    },
+    [...inventory, { ...inventory[1], id: "new", repo: "other/style" }],
+  );
+  assert.ok(ambiguous.loras.every((item) => !item.display));
+});
+
+test("separate revisions with the same adapter name remain distinguishable", () => {
+  const inventory = ["one", "two"].map((id) => ({
+    id,
+    category: "loras",
+    repo: "ink/style",
+    file: "pastel_4step.safetensors",
+    local_name: id + ".safetensors",
+  }));
+  const rows = inventory.map((v) => ({ id: v.id, label: v.local_name, source: "library" }));
+  const { loras } = namedLoras({ loras: rows }, inventory);
+  assert.match(loras[0].display, /pastel 4step/);
+  assert.notEqual(loras[0].display, loras[1].display);
+});
+
 test("LCM fast setup requires both matching family and exact library provenance", () => {
   const item = {
     id: "a",
@@ -188,7 +322,7 @@ test("starting images use an opaque handle and explicit strength on local starte
   for (const other of [
     { provider: "openai" },
     { provider: "gemini" },
-    { provider: "comfy", workflow: "{}" },
+    { provider: "comfy", workflow: JSON.stringify(customWorkflow) },
   ]) {
     const [{ options }] = plan({ ...d, ...other });
     assert.equal(options.initImage, undefined);
@@ -210,6 +344,53 @@ test("ComfyUI review cannot present a misleading model name for a literal workfl
   assert.throws(() => workflowModel({ ...one, 2: node("other.safetensors") }, ""));
   assert.throws(() => workflowModel({ 1: node("{{model}}") }, ""));
   assert.equal(workflowModel({ 1: node("{{model}}") }, "chosen.safetensors"), "chosen.safetensors");
+});
+
+test("custom graphs use the actual sampler seed for both prompts and review literal settings", () => {
+  const d = draft({ provider: "comfy", workflow: JSON.stringify(customWorkflow), seed: -1 });
+  const [run] = plan(d);
+  assert.equal(run.raw, expand(d.prompt, starterLists(), 0));
+  assert.equal(run.workflowReview.negative, expand(d.negative, starterLists(), 0));
+  assert.equal(run.options.negative, run.workflowReview.negative);
+  assert.deepEqual(run.workflowReview.labels, ["Sampler · heun · karras · Denoise 0.8"]);
+  const { seed, width, height, steps, cfg } = run.options;
+  assert.deepEqual([seed, width, height, steps, cfg], [0, 768, 512, 32, 5.5]);
+  assert.deepEqual(run.options.workflow, customWorkflow);
+  assert.deepEqual(plan({ ...d, seed: 21 }), [run]);
+  assert.deepEqual([d.seed, d.width, d.steps, d.cfg], [-1, 512, 24, 7]);
+});
+
+test("literal workflow negatives stay literal and unused form text stays out of the request", () => {
+  const graph = structuredClone(customWorkflow);
+  graph[12].inputs.text = "avoid __light__";
+  graph[14].inputs.seed = "{{seed}}";
+  const d = draft({ provider: "comfy", negative: "private __missing__" });
+  const run = () => plan({ ...d, workflow: JSON.stringify(graph) })[0];
+  const result = run();
+  assert.equal(result.options.seed, d.seed);
+  assert.equal(result.workflowReview.negative, "avoid __light__");
+  assert.ok(!JSON.stringify(result).includes("private"));
+  graph[12].inputs.text = "";
+  assert.equal(run().workflowReview.negative, "");
+  graph[14].inputs.seed = -1;
+  assert.throws(run, /seed/);
+  graph[14].inputs.seed = 123;
+  graph[17] = graph[14];
+  assert.throws(run, /one KSampler/);
+});
+
+test("custom review follows shared text and explicitly loaded decoders", () => {
+  const graph = structuredClone(customWorkflow);
+  graph[14].inputs.negative = ["11", 0];
+  delete graph[12];
+  graph[17] = { class_type: "VAELoader", inputs: { vae_name: "decoder.safetensors" } };
+  graph[15].inputs.vae = ["17", 0];
+  const run = () => plan(draft({ provider: "comfy", workflow: JSON.stringify(graph) }))[0];
+  const result = run();
+  assert.equal(result.workflowReview.negative, result.prompt);
+  assert.ok(result.workflowReview.labels.includes("VAE · decoder.safetensors"));
+  delete graph[14].inputs.scheduler;
+  assert.throws(run, /scheduler/);
 });
 
 test("wildcard libraries round-trip and single-list text files use their basename", () => {
@@ -370,10 +551,10 @@ test("switching to ComfyUI keeps local device and component selections out of it
     assert.equal(options.sampler, "euler");
     assert.deepEqual(options.workflow, starter);
   }
-  d.workflow = '{"custom":true}';
+  d.workflow = JSON.stringify(customWorkflow);
   const one = plan(d);
   assert.equal(one.length, 1);
-  assert.deepEqual(one[0].options.workflow, { custom: true });
+  assert.deepEqual(one[0].options.workflow, customWorkflow);
   assert.equal(one[0].options.vae, undefined);
   assert.equal(one[0].options.sampler, undefined);
 });

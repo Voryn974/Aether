@@ -142,6 +142,27 @@ class Components(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.hub.import_image_component(file, "loras")
 
+    def test_installed_adapter_family_comes_from_weights(self):
+        data = weights(
+            [
+                ("lora_unet_double_blocks_11_img_attn_qkv.lora_down.weight", [2, 3072]),
+                ("lora_unet_double_blocks_11_img_attn_qkv.lora_up.weight", [4, 2]),
+            ]
+        )
+        item = models._Artifact(
+            "Example/illustration-lora",
+            "f" * 40,
+            "pytorch_lora_weights.safetensors",
+            len(data),
+            hashlib.sha256(data).hexdigest(),
+            "image",
+            "Check model card",
+        )
+        self.hub._path(item).write_bytes(data)
+        self.hub._manifest(item.id).write_text(json.dumps(asdict(item)))
+        self.assertEqual(self.hub.inventory()[0]["family"], "flux1")
+        self.assertEqual(self.hub.image_components()["loras"][0]["family"], "flux1")
+
     def test_managed_hash_rechecked_and_damaged_manifest_never_becomes_an_unverified_file(self):
         item = models._Artifact(
             "Example/illustration-lora",

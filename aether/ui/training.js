@@ -33,7 +33,6 @@ const defaults = {
   seed: 7,
   precision: "bf16",
 };
-const localService = "ComfyUI · 127.0.0.1:8188";
 
 function overview(plan) {
   const details = [
@@ -63,6 +62,7 @@ function overview(plan) {
 // Training is an explicit local workflow. Opening or restoring a draft never
 // contacts ComfyUI. Re-open the dialog to follow a hidden job.
 export function initTraining(ctx) {
+  const { localService, comfyDesktop } = ctx;
   let form = { ...defaults },
     inputs = null,
     task = null,
@@ -297,7 +297,10 @@ export function initTraining(ctx) {
     try {
       const response = await ctx.job(
         plan ? "training-run" : "training-scan",
-        plan ? { confirm: true, settings: plan } : { confirm: true },
+        {
+          ...(comfyDesktop ? { confirm: "comfy-desktop", comfyDesktop: true } : { confirm: true }),
+          ...(plan ? { settings: plan } : {}),
+        },
         work.control,
         ({ progress, message }) => {
           work.fraction = progress;
@@ -341,7 +344,7 @@ export function initTraining(ctx) {
           hint(
             plan
               ? "Review the ComfyUI queue before submitting another run. Aether does not retry jobs automatically."
-              : "Start ComfyUI on 127.0.0.1:8188 with the built-in training nodes enabled.",
+              : "Start " + localService + " with the built-in training nodes enabled.",
           ),
         ),
         [btn("Close", null, closeModal), btn(plan ? "Edit settings" : "Setup guide", "back", edit)],
@@ -397,6 +400,7 @@ export function initTraining(ctx) {
   }
 
   return {
+    busy: () => !!task,
     open(modelId) {
       if (!task && !outcome) {
         const checkpoint = ctx.library()?.inventory.find((m) => m.id === modelId);

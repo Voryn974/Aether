@@ -1,6 +1,7 @@
 import { comfyGuide, loraCatalog, publicResults } from "./adapters.js";
 import { loraFiles } from "./adapter-options.js";
 import { initStudio } from "./studio.js";
+import { checkpointProblem, familyLabel } from "./studio-families.js";
 import { promptLimit } from "./members.js";
 import { initInstructions } from "./instructions.js";
 import { makeEffort } from "./effort.js";
@@ -1458,12 +1459,15 @@ function fileCard(item, installed = false) {
           "primary",
         );
         footer.append(launch);
+      } else if (item.kind === "image" && item.category === "checkpoints" && checkpointProblem(item)) {
+        footer.append(chip(familyLabel(item.family), "warn"), hint(checkpointProblem(item)));
       } else if (
         (["loras", "vae"].includes(item.category) && ["image", "other"].includes(item.kind)) ||
         (item.kind === "image" && item.category === "checkpoints") ||
         (["audio", "video"].includes(item.kind) &&
           !["loras", "vae", "controlnet", "clip_vision", "text_encoders"].includes(item.category))
       ) {
+        if (item.family) footer.append(chip(familyLabel(item.family)));
         footer.append(btn("Use in studio", "shapes", () => studio.use(item)));
       } else {
         const part = chip("ComfyUI component");
@@ -1737,8 +1741,8 @@ const studio = initStudio({
   library: () => library,
   hardware,
   meter,
-  comfySetup() {
-    return comfyGuide(library.hardware, copy);
+  comfySetup(desktop) {
+    return comfyGuide(library.hardware, copy, desktop);
   },
   browseLoras() {
     libTab = "loras";

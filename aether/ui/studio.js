@@ -45,7 +45,14 @@ import {
   workflowModel,
 } from "./studio-plan.js";
 import { advancedDevice, describeCompute } from "./studio-device.js";
-import { checkLoras, checkpointFamily, isFlux, selectProfile, verifiedFlux } from "./studio-families.js";
+import {
+  checkLoras,
+  checkpointProblem,
+  isFlux,
+  namedLoras,
+  selectProfile,
+  verifiedFlux,
+} from "./studio-families.js";
 import { connectPanel, simplePresets, viewSwitch } from "./studio-presets.js";
 import { pickedSource, sourceLabel, sourcePanel, sourceReview } from "./studio-source.js";
 import { pickSource, prepareSource } from "./studio-raster.js";
@@ -147,11 +154,12 @@ async function review(target, runs, note, source) {
     );
   if (note.custom)
     detail.append(
-      hint("Custom workflow. Literal values in the graph override these inputs."),
+      hint("Custom workflow. The settings below include overrides from the graph."),
+      ...runs[0].workflowReview.labels.map((text) => hint(text)),
       make(
         "details",
         "",
-        make("summary", "", "Review workflow JSON"),
+        make("summary", "", "Review original workflow JSON"),
         make("pre", "", JSON.stringify(runs[0].options.workflow, null, 2)),
       ),
     );
@@ -161,7 +169,8 @@ async function review(target, runs, note, source) {
       hint((runs.length > 1 ? "Image " + (index + 1) + " · " : "") + summary(options)),
       make("pre", "", run.prompt),
     );
-    if (options.negative) detail.append(hint("Negative prompt"), make("pre", "", options.negative));
+    const negative = run.workflowReview?.negative ?? options.negative;
+    if (negative) detail.append(hint("Negative prompt"), make("pre", "", negative));
   }
   const direct = target.provider === "diffusion";
   detail.append(
@@ -203,6 +212,50 @@ export function initStudio(ctx) {
   let sourceEpoch = 0;
   let changingSource = false;
   let connectionError = "";
+  let comfyDesktop = false;
+  let serviceVersion = 0;
+
+  function serviceLabel() {
+    return "ComfyUI · 127.0.0.1:" + (comfyDesktop ? "8000" : "8188");
+  }
+
+  function route(engine) {
+    return engine === "comfy" && comfyDesktop ? { comfyDesktop: true } : {};
+  }
+
+  function selectService(value) {
+    if (mediaJob || training?.busy()) {
+      toast("Finish the active render or training job before switching services.");
+      draw();
+      return;
+    }
+    comfyDesktop = value === "desktop" && !state.isolated;
+    serviceVersion++;
+    connectionError = "";
+    delete components.comfy;
+    training?.clearSession();
+    training = undefined;
+    for (const draft of Object.values(drafts)) {
+      if (draft.provider === "comfy") draft.model = "";
+      if (draft.previousModels) delete draft.previousModels.comfy;
+      // File handles refer to a single server. Keep the user's prompt and
+      // pending library choice, but never reuse another server's selections.
+      if (draft.comfy) {
+        draft.comfy.loras = [];
+        draft.comfy.vae = "";
+      }
+    }
+    draw();
+  }
+
+  function serviceField() {
+    const options = [["standard", "Standard · 127.0.0.1:8188"]];
+    if (!state.isolated) options.push(["desktop", "Desktop · 127.0.0.1:8000"]);
+    const choice = menu(options, comfyDesktop ? "desktop" : "standard", selectService);
+    choice.name = "comfyService";
+    choice.disabled = !!mediaJob || state.isolated;
+    return field("Local ComfyUI service", choice);
+  }
 
   function clearSource() {
     sourceEpoch++;
@@ -256,9 +309,12 @@ export function initStudio(ctx) {
   function clearSession() {
     session++;
     opening++;
+    comfyDesktop = false;
+    serviceVersion++;
     connectionError = "";
     clearSource();
     training?.clearSession();
+    training = undefined;
     if (mediaJob) ctx.stop(mediaJob);
     mediaJob = null;
     for (const item of results) URL.revokeObjectURL(item.url);
@@ -274,8 +330,10 @@ export function initStudio(ctx) {
 
   async function refreshComponents(engine) {
     const epoch = session;
-    const data = await api("image-components", { provider: engine });
-    if (epoch === session) components[engine] = data;
+    const version = serviceVersion;
+    const data = await api("image-components", { provider: engine, ...route(engine) });
+    if (epoch === session && (engine !== "comfy" || version === serviceVersion))
+      components[engine] = data;
   }
 
   async function open(which) {
@@ -361,6 +419,8 @@ export function initStudio(ctx) {
     if (session !== epoch || active() !== "studio") return;
     training ??= initTraining({
       ...ctx,
+      comfyDesktop,
+      localService: serviceLabel(),
       refreshStudio: async (item) => {
         const started = session;
         await hardware();
@@ -389,20 +449,22 @@ export function initStudio(ctx) {
   async function refresh(draft) {
     const epoch = session;
     const engine = draft.provider;
+    const version = serviceVersion;
     if (engine === "diffusion") await hardware();
     if (epoch !== session) return;
     try {
       await refreshComponents(engine);
+      if (engine === "comfy" && version !== serviceVersion) return;
       if (epoch !== session || active() !== "studio" || draft.provider !== engine) return;
       if (engine === "comfy") {
         connectionError = "";
         matchDownload(draft);
       }
     } catch (error) {
-      if (epoch !== session) return;
+      if (epoch !== session || (engine === "comfy" && version !== serviceVersion)) return;
       delete components[engine];
       if (engine === "comfy")
-        connectionError = error.message + " Start ComfyUI on 127.0.0.1 port 8188 and reconnect.";
+        connectionError = error.message + " Start " + serviceLabel() + " and reconnect.";
       else problem(error);
     }
     if (epoch === session && active() === "studio") draw();
@@ -485,6 +547,8 @@ export function initStudio(ctx) {
     if (mediaJob) return toast("Wait for the current render before reusing settings.");
     if (item.provider === "diffusion" && !library().inventory.some((i) => i.id === item.model))
       return toast("That checkpoint is no longer installed.");
+    if (item.provider === "comfy" && item.comfyDesktop !== comfyDesktop)
+      return toast("Switch to the original ComfyUI service and scan it before reusing settings.");
     if (item.provider === "comfy" && !components.comfy?.checkpoints?.some((x) => x.id === item.model))
       return toast("Scan ComfyUI for that checkpoint first.");
     if (
@@ -690,6 +754,7 @@ export function initStudio(ctx) {
     results.unshift({
       mode: kind,
       provider: target.provider,
+      comfyDesktop: !!target.comfyDesktop,
       take,
       model: target.model,
       settings: note && !note.custom && provider(target.provider).local ? request.options : null,
@@ -714,8 +779,11 @@ export function initStudio(ctx) {
       if (engine === "comfy") {
         const workflow = draft.workflow ? JSON.parse(draft.workflow) : templates.image.workflow;
         target.model = workflowModel(workflow, target.model);
-        if (draft.workflow && isFlux(checkpointFamily(components.comfy, target.model)))
-          throw Error("Use the built-in FLUX.1 starter for this checkpoint.");
+        if (draft.workflow) {
+          const checkpoint = components.comfy?.checkpoints?.find((entry) => entry.id === target.model);
+          const issue = checkpointProblem(checkpoint, engine, true);
+          if (issue) throw Error(issue);
+        }
       }
       const installed = components[engine] || emptyComponents;
       const runs = imagePlan(
@@ -734,7 +802,7 @@ export function initStudio(ctx) {
       const note = {
         model: chosen?.file || (target.model === "workflow" ? "Custom workflow" : target.model),
         labels: [
-          ...labelsFor(options, installed),
+          ...labelsFor(options, namedLoras(installed, library().inventory)),
           ...matches.map((pair) => pair.summary),
           ...describeCompute(options.compute, installed),
         ],
@@ -747,7 +815,7 @@ export function initStudio(ctx) {
           : "",
       };
       if (options.initImage) note.labels.push(sourceLabel(draft.source, options.strength));
-      if (engine === "comfy") note.labels.unshift("Device managed by ComfyUI");
+      if (engine === "comfy") note.labels.unshift("Device managed by " + serviceLabel());
       return { runs, note };
     }
     const prompt = prepare(raw, mode, !provider(engine).local);
@@ -774,7 +842,7 @@ export function initStudio(ctx) {
     const epoch = session,
       requestedMode = mode;
     const p = provider(draft.provider);
-    const target = { provider: p.id, model: draft.model, prepared: true };
+    const target = { provider: p.id, model: draft.model, prepared: true, ...route(p.id) };
     let batch;
     try {
       batch = plan(draft, target);
@@ -789,6 +857,7 @@ export function initStudio(ctx) {
         try {
           const checked = await api("image-compatibility", {
             provider: "comfy",
+            ...route("comfy"),
             model: target.model,
             loras: batch.runs[0].options.loras.map((v) => v.id),
           });
@@ -811,6 +880,29 @@ export function initStudio(ctx) {
     }
     const { runs, note } = batch;
     if (p.local && note && !(await review(target, runs, note, draft.source))) return;
+    if (p.id === "comfy" && !note) {
+      const request = runs[0];
+      if (
+        !(await confirmAction(
+          "Send " + mediaNames[requestedMode].toLowerCase() + " workflow?",
+          stack(
+            heading(serviceLabel()),
+            para("ComfyUI keeps its own history and saved outputs."),
+            make("pre", "", request.prompt),
+            request.options.negative ? para("Negative prompt · " + request.options.negative) : null,
+            make(
+              "details",
+              "meta",
+              make("summary", "", "Workflow and settings"),
+              make("pre", "", JSON.stringify(request.options, null, 2)),
+            ),
+          ),
+          "Send to ComfyUI",
+        ))
+      )
+        return;
+    }
+    if (p.id === "comfy" && !!target.comfyDesktop !== comfyDesktop) return;
     if (!p.local && !(await authorize([target], runs[0].prompt, requestedMode, runs[0].options.voice)))
       return;
     if (session !== epoch || mediaJob || active() !== "studio" || mode !== requestedMode) return;
@@ -836,7 +928,7 @@ export function initStudio(ctx) {
             mode: requestedMode,
             prompt: request.prompt,
             options: request.options,
-            confirm: p.id === "diffusion" ? target.model : p.id,
+            confirm: p.id === "diffusion" ? target.model : target.comfyDesktop ? "comfy-desktop" : p.id,
           },
           ctrl,
           report,
@@ -900,14 +992,15 @@ export function initStudio(ctx) {
               i.kind === "image" &&
               i.category === "checkpoints" &&
               !i.comfy_only &&
-              !isFlux(i.family) &&
-              i.family !== "split",
+              !checkpointProblem(i, "diffusion"),
           )
           .map((i) => [i.id, i.file])
       : comfy && image
         ? (available.checkpoints || [])
             .filter((entry) => entry.family !== "split")
-            .map((entry) => entry.id)
+            .map((entry) => ({ ...entry, unsupported: !!checkpointProblem(entry) }))
+            .sort((a, b) => Number(a.unsupported) - Number(b.unsupported))
+            .map(({ id, label, unsupported }) => [id, unsupported ? label + " · Unsupported" : label])
         : p.modes[mode].length
           ? p.modes[mode]
           : ctx.knownModels(p.id);
@@ -923,14 +1016,16 @@ export function initStudio(ctx) {
     });
     draft.model = model.value;
     if (image) selectProfile(draft, available);
-    const base = checkpointFamily(available, draft.model);
+    const selectedCheckpoint = available.checkpoints?.find((entry) => entry.id === draft.model);
+    const base = selectedCheckpoint?.family;
     const flux = image && isFlux(base);
-    const unsupportedFlux = flux && (!draft.fluxVariant || custom);
+    const issue = image && p.local && checkpointProblem(selectedCheckpoint, p.id, custom);
     const cloudLocked = !p.local && (!state.cloud || !state.keys.includes(p.id));
     const fields = box("studio-source", field("Provider", engine));
     const form = box("stack studioform");
     if (image && p.local) form.append(viewSwitch(draft, base, draw));
     form.append(fields);
+    if (comfy) form.append(serviceField());
     if (comfy && image) {
       const scan = tool("Scan ComfyUI for checkpoints, LoRAs and VAEs", "refresh", async () => {
         scan.disabled = true;
@@ -943,7 +1038,13 @@ export function initStudio(ctx) {
       fields.append(box("row scan", field("Checkpoint", model), scan));
       if (!models.length || connectionError) {
         form.append(
-          connectPanel(components.comfy, connectionError, () => refresh(draft), ctx.browseImages),
+          connectPanel(
+            components.comfy,
+            connectionError,
+            () => refresh(draft),
+            ctx.browseImages,
+            serviceLabel(),
+          ),
         );
       } else
         form.append(
@@ -953,7 +1054,7 @@ export function initStudio(ctx) {
               (models.length === 1 ? " checkpoint" : " checkpoints"),
           ),
         );
-      if (ctx.comfySetup) form.append(ctx.comfySetup());
+      if (ctx.comfySetup) form.append(ctx.comfySetup(comfyDesktop));
       if (draft.pending) {
         const pending = draft.pending;
         form.append(
@@ -994,16 +1095,7 @@ export function initStudio(ctx) {
     } else if (!comfy) fields.append(field(direct ? "Checkpoint" : "Model", model));
     if (stale && (comfy || models.length))
       form.append(hint("The selected checkpoint is unavailable. Refresh or choose another checkpoint."));
-    if (unsupportedFlux) {
-      form.append(
-        notice(
-          custom
-            ? "Choose Restore starter below to use a supported all-in-one FLUX.1 checkpoint."
-            : "Choose a verified all-in-one FLUX.1 Schnell or Dev checkpoint from Model library and connect ComfyUI.",
-          "cube",
-        ),
-      );
-    }
+    if (issue) form.append(notice(issue, "cube"));
     const compute = direct ? advancedDevice(draft, components.diffusion, library().hardware) : null;
     if (direct)
       form.append(
@@ -1024,7 +1116,7 @@ export function initStudio(ctx) {
     submit.name = "generate";
     const disabled =
       !!mediaJob ||
-      unsupportedFlux ||
+      !!issue ||
       cloudLocked ||
       !!stale ||
       (direct && (!library().hardware.sd_cli || !models.length)) ||
@@ -1098,7 +1190,7 @@ export function initStudio(ctx) {
       form.append(...imageSettings(draft, base));
       if (!custom)
         form.append(
-          componentsPanel(draft, components[p.id] || emptyComponents, {
+          componentsPanel(draft, namedLoras(available, library().inventory), {
             path: library().hardware.root,
             browseLoras: ctx.browseLoras || ctx.browseImages,
             compatibility(conflict) {

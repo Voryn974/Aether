@@ -1,6 +1,6 @@
 // Build immutable requests before asking for consent. This module has no access to files,
 // providers or the desktop bridge. Wildcards select literal text, never a path or a script.
-import { checkLoras, checkpointFamily, isFlux, verifiedFlux } from "./studio-families.js";
+import { checkLoras, checkpointProblem, isFlux, verifiedFlux } from "./studio-families.js";
 
 export const MAX_TAKES = 6;
 export const LIST_BYTES = 64 * 1024;
@@ -302,24 +302,71 @@ function variations(draft, count) {
   });
 }
 
+// ComfyUI fills only exact placeholders. Follow the sampler's actual links,
+// since imported graphs can use different node IDs from the starter. Python
+// still validates the entire original graph before it can reach the renderer.
+function workflowInputs(draft, graph) {
+  const nodes = Object.values(graph);
+  const samplers = nodes.filter((node) => node?.class_type === "KSampler");
+  const sampler = samplers[0]?.inputs;
+  if (samplers.length !== 1 || !sampler) throw Error("Use one KSampler in the image workflow.");
+  if (
+    typeof sampler.sampler_name !== "string" ||
+    typeof sampler.scheduler !== "string" ||
+    !Number.isFinite(sampler.denoise)
+  )
+    throw Error("Check the sampler name, scheduler and denoise settings in the workflow.");
+  function linked(field, kind) {
+    const edge = sampler[field];
+    const node = Array.isArray(edge) && graph[edge[0]];
+    if (node?.class_type !== kind || !node.inputs)
+      throw Error("Connect the KSampler " + field + " input to " + kind + ".");
+    return node.inputs;
+  }
+  const latent = linked("latent_image", "EmptyLatentImage");
+  const negative = linked("negative", "CLIPTextEncode").text;
+  if (linked("positive", "CLIPTextEncode").text !== "{{prompt}}" || typeof negative !== "string")
+    throw Error("Use {{prompt}} for the positive text and a string for the negative text.");
+  const settings = { ...draft };
+  for (const key of ["width", "height", "steps", "cfg", "seed"]) {
+    const value = ["width", "height"].includes(key) ? latent[key] : sampler[key];
+    if (value === "{{" + key + "}}") continue;
+    if (!Number.isFinite(value) || (key === "seed" && value < 0))
+      throw Error("Check the workflow " + key + " value or use {{" + key + "}}.");
+    settings[key] = value;
+  }
+  const labels = [
+    "Sampler · " + sampler.sampler_name + " · " + sampler.scheduler + " · Denoise " + sampler.denoise,
+  ];
+  for (const node of nodes) {
+    const fields = node?.inputs;
+    if (node?.class_type === "UNETLoader") labels.push("Model · " + fields?.unet_name);
+    if (node?.class_type === "CLIPLoader") labels.push("CLIP · " + fields?.clip_name);
+    if (node?.class_type === "VAELoader") labels.push("VAE · " + fields?.vae_name);
+    if (node?.class_type === "ModelSamplingSD3") labels.push("Sampling shift · " + fields?.shift);
+  }
+  return { settings, negative, labels };
+}
+
 export function imagePlan(draft, lists, available, prepare, starter) {
   const { provider, prompt, negative, iterations } = draft;
   const comfy = provider === "comfy";
   const local = comfy || provider === "diffusion";
   const custom = comfy && !!draft.workflow;
-  if (local && checkpointFamily(available, draft.model) === "split")
-    throw Error("Select a complete checkpoint with text encoders and a VAE.");
-  if (local && isFlux(checkpointFamily(available, draft.model))) {
-    if (custom) throw Error("Use the built-in FLUX.1 starter instead of a custom workflow.");
-    if (!comfy || !draft.fluxVariant)
-      throw Error("Choose a verified all-in-one FLUX.1 checkpoint in ComfyUI.");
+  if (local) {
+    const checkpoint = available.checkpoints?.find((entry) => entry.id === draft.model);
+    const problem = checkpointProblem(checkpoint, provider, custom);
+    if (problem) throw Error(problem);
+    if (isFlux(checkpoint?.family) && !draft.fluxVariant)
+      throw Error("Reconnect ComfyUI and select a verified all-in-one FLUX.1 checkpoint.");
   }
   const count = local && !custom ? iterations : 1;
   if (!Number.isInteger(count) || count < 1 || count > MAX_TAKES)
     throw Error("Choose between 1 and " + MAX_TAKES + " iterations.");
   const advanced = local && !custom ? advancedOptions(draft, available) : {};
-  const runs = local ? variations(draft, count) : [{ seed: randomSeed() }];
   const workflow = comfy ? (custom ? JSON.parse(draft.workflow) : starter) : null;
+  const inputs = custom ? workflowInputs(draft, workflow) : null;
+  const runs = local ? variations(inputs?.settings ?? draft, count) : [{ seed: randomSeed() }];
   const limit = provider === "diffusion" ? 4096 : 32768;
   return runs.map((settings) => {
     const raw = expand(prompt.trim(), lists, settings.seed);
@@ -333,11 +380,22 @@ export function imagePlan(draft, lists, available, prepare, starter) {
       );
     const options = {};
     if (local) {
-      const avoid = draft.fluxVariant ? "" : expand(negative, lists, settings.seed);
+      // A literal negative is already in the graph. Never expand it, or send
+      // the unused contents of the negative prompt field in its place.
+      const useNegative = !draft.fluxVariant && (!inputs || inputs.negative === "{{negative}}");
+      const avoid = useNegative ? expand(negative, lists, settings.seed) : "";
       if (avoid.length > 4096) throw Error("Shorten the expanded negative prompt to 4,096 characters.");
       Object.assign(options, settings, advanced, { negative: avoid });
       if (comfy) options.workflow = workflow;
     }
-    return { raw, prompt: prepared, options };
+    const run = { raw, prompt: prepared, options };
+    if (inputs) {
+      const text = inputs.negative;
+      run.workflowReview = {
+        labels: inputs.labels,
+        negative: text === "{{negative}}" ? options.negative : text === "{{prompt}}" ? prepared : text,
+      };
+    }
+    return run;
   });
 }

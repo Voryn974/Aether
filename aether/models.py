@@ -35,7 +35,7 @@ import psutil
 
 from .genio import COMMITTEE_LIMIT, GenerationError, tls_context
 from .image_components import Component
-from .image_family import checkpoint_family
+from .image_family import checkpoint_family, inspect_file
 from .image_options import SD_CHECKPOINTS, ImageOptions
 from .model_files import COMFY_FOLDERS, MANAGED_NAME, UNAVAILABLE_ATTRIBUTES, safetensors_category
 
@@ -680,6 +680,8 @@ class _Artifact:
             details["comfy_only"] = bool(self.flux_variant) or family not in SD_CHECKPOINTS
             if self.flux_variant and family == "flux1":
                 details["fluxVariant"] = self.flux_variant
+        elif path is not None and self.category == "loras":
+            details["family"] = inspect_file(path)
         return {
             **asdict(self),
             **details,
