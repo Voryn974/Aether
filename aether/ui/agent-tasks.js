@@ -161,8 +161,8 @@ export function agentTasks({ activity, spaces, status, badge, cancel, open, prov
           (!groups.value || groups.value === String(index)) &&
           (!filter.value || kind === filter.value) &&
           (!needle ||
-            [role.name, group.name, role.task, role.note, role.target?.label].some((s) =>
-              s?.toLocaleLowerCase().includes(needle),
+            [role.name, group.name, role.task.trim() || role.brief, role.note, role.target?.label].some(
+              (s) => s?.toLocaleLowerCase().includes(needle),
             )),
       )
       .sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));

@@ -3,7 +3,9 @@
 import argparse
 import json
 import secrets
+import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
@@ -13,6 +15,71 @@ from PySide6.QtWidgets import QFileDialog
 from aether import generation
 from tests.appearance_smoke import assistant, open_appearance, save, verify_window
 from tests.desktop_case import desktop_case
+
+
+def check_delayed_move(ui, app, uid):
+    """Moving an existing saved chat cannot navigate away from a newer editor."""
+    pending = threading.Event()
+    release = threading.Event()
+    handle = app.history.handle
+
+    def delayed(action, payload):
+        if action == "chat-associate":
+            pending.set()
+            assert release.wait(30)
+        return handle(action, payload)
+
+    @contextmanager
+    def move_to_general():
+        pending.clear()
+        release.clear()
+        with patch.object(app.history, "handle", side_effect=delayed):
+            try:
+                ui.by_text("Move chat")
+                ui.wait_event(pending, 10)
+                yield
+            finally:
+                release.set()
+            ui.wait("!document.querySelector('#sessions .current .chat-project')", 10)
+        assert app.dispatch("chat-history", {})["chats"][0]["project"] == ""
+        assert ui.js("document.body.dataset.page==='projects'")
+        assert (
+            ui.js("document.querySelector('.project-link[aria-pressed=true]').textContent")
+            == "Trail map"
+        )
+
+    def move_back():
+        # A fresh, uninterrupted move should still reopen the right conversation.
+        ui.by_text("Move current chat here")
+        ui.by_text("Move chat")
+        ui.wait("document.body.dataset.page==='chat'")
+        assert app.dispatch("chat-history", {})["chats"][0]["project"] == uid
+        assert ui.js("document.getElementById('prompt').value") == "Unsent first draft"
+
+    ui.click("#sidebar [data-screen=projects]")
+    ui.by_text("General")
+    ui.by_text("Move current chat here")
+    with move_to_general():
+        ui.click(".project-link[aria-current=true]")
+        ui.click('button[title="Edit project"]')
+        ui.write("#dialogbody input", "Keep this edit")
+    assert (
+        ui.js("document.querySelector('#dialog[open] #dialogbody input').value") == "Keep this edit"
+    )
+    ui.click("#close")
+    move_back()
+
+    # The sidebar can also start a move before Projects has even opened.
+    ui.click("#sessions .current .session-move")
+    ui.js("""{
+      const menu=document.querySelector('#dialogbody select');
+      menu.value=""; menu.dispatchEvent(new Event('change'));
+    }""")
+    with move_to_general():
+        ui.click("#close")
+        ui.click("#sidebar [data-screen=projects]")
+        ui.click(".project-link[aria-current=true]")
+    move_back()
 
 
 def main():
@@ -108,6 +175,7 @@ def main():
         uid = handler.app.dispatch("projects", {})["projects"][0]["id"]
         assert handler.app.dispatch("chat-history", {})["chats"][0]["project"] == uid
         assert ui.js("document.getElementById('prompt').value") == "Unsent first draft"
+        check_delayed_move(ui, handler.app, uid)
         backup = ui.root / "copy.aether"
         with patch.object(QFileDialog, "getSaveFileName", return_value=(str(backup), "")):
             ui.click("#profiles")

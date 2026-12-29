@@ -68,6 +68,9 @@ def exercise(ui, screenshots=False):
             ui.write("#act-note", NOTE)
             ui.click("#act-note-save")
             ui.wait("document.querySelector('.act-memo')")
+            ui.write("#act-search", "PRESERVE THE SUPPLIED FACTS")
+            assert ui.js("document.querySelectorAll('.act-role').length") == 1
+            assert "Writer" in ui.js("document.querySelector('.act-role').innerText")
             ui.write("#act-search", "lighting")
             assert ui.js("document.querySelectorAll('.act-role').length") == 1
             ui.write("#act-search", "")

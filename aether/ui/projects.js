@@ -52,6 +52,7 @@ export function initProjects(ctx) {
   const project = (id) => data.projects.find((entry) => entry.id === id);
   const titleFor = (id) => project(id)?.title || "No project";
   const chatScope = (chat) => project(chat.project)?.id || "";
+  const selectedLink = ".project-link[aria-pressed=true]";
   const storage = () =>
     hint(
       data.protected
@@ -218,7 +219,6 @@ export function initProjects(ctx) {
     if (removed || request.op === "save-project") ctx.refreshSessions();
     if (ctx.active() === "projects") {
       const restore = owner || (root.contains(prior) && prior === document.activeElement);
-      const selectedLink = ".project-link[aria-pressed=true]";
       const keepSelection = root.querySelector(selectedLink) === document.activeElement;
       draw();
       if ((restore || keepSelection) && !$("dialog").open) {
@@ -284,11 +284,16 @@ export function initProjects(ctx) {
     )
       return;
     if (chat !== ctx.current() || (id && !project(id))) return;
-    if (chat) await move(chat, id);
-    else {
-      ctx.disableHistory();
-      selectProject(id);
+    if (chat) {
+      try {
+        await move(chat, id, { openChat: true });
+      } catch (error) {
+        toast(error.message);
+      }
+      return;
     }
+    ctx.disableHistory();
+    selectProject(id);
     ctx.go("chat");
   }
 
@@ -302,9 +307,10 @@ export function initProjects(ctx) {
     return label;
   }
 
-  async function move(chat, id) {
+  async function move(chat, id, { openChat = false } = {}) {
     if (moving) throw new Error("Wait for the current move to finish.");
     const ticket = session;
+    const origin = root.querySelector(".project-overview");
     moving = true;
     try {
       await moveConversation(
@@ -314,12 +320,24 @@ export function initProjects(ctx) {
         (scope) => ticket === session && (!scope || !!project(scope)),
       );
       if (ticket !== session) return;
-      if (ctx.current() === chat) {
+      // Protected history may finish saving after another page or editor opens.
+      // Keep the approved move without taking over the newer selection.
+      const samePage = ctx.active() === "projects" && origin?.isConnected;
+      const current = ctx.current() === chat;
+      if (current) {
+        const browsing = view;
         ctx.disableHistory();
         selectProject(id);
+        if (!samePage && ctx.active() === "projects") view = browsing;
       }
       ctx.refreshSessions();
-      if (ctx.active() === "projects") draw();
+      if (openChat && current && samePage && !document.querySelector("dialog[open]")) {
+        ctx.go("chat");
+      } else if (ctx.active() === "projects") {
+        const keepSelection = root.querySelector(selectedLink) === document.activeElement;
+        draw();
+        if (keepSelection) root.querySelector(selectedLink)?.focus();
+      }
     } finally {
       if (ticket === session) moving = false;
     }
@@ -332,7 +350,7 @@ export function initProjects(ctx) {
     const page = ctx.active();
     function restoreFocus() {
       if ($("dialog").open || ctx.active() !== page) return;
-      if (fromProject) root.querySelector(".project-link[aria-pressed=true]")?.focus();
+      if (fromProject) root.querySelector(selectedLink)?.focus();
       else {
         const index = ctx.chats().indexOf(chat);
         $("sessions").querySelectorAll(".session-move")[index]?.focus();

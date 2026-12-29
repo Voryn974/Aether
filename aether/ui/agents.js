@@ -170,6 +170,7 @@ export function initAgents(ctx) {
 
   const promptFor = (role) =>
     ctx.prepare(rolePrompt(role), "chat", ctx.provider(role.target?.provider)?.local === false);
+  const draftReady = "Draft ready";
   const status = (role) =>
     role.job
       ? "Working"
@@ -178,7 +179,7 @@ export function initAgents(ctx) {
         : role.stopped
           ? "Stopped"
           : role.response && role.submitted === promptFor(role)
-            ? "Draft ready"
+            ? draftReady
             : role.task.trim()
               ? "Task ready"
               : "Idle";
@@ -391,8 +392,13 @@ export function initAgents(ctx) {
         if (!name.reportValidity() || !brief.reportValidity()) return;
         if (space.roles.some((r) => r !== item && r.name.toLowerCase() === name.value.toLowerCase()))
           return toast("Give each agent a unique name in this workspace.");
-        if (item) Object.assign(item, { name: name.value, brief: brief.value, tone });
-        else {
+        if (item) {
+          if (item.name !== name.value || item.brief !== brief.value) {
+            item.error = "";
+            item.stopped = false;
+          }
+          Object.assign(item, { name: name.value, brief: brief.value, tone });
+        } else {
           item = makeRole(name.value, brief.value, tone);
           // Find a free spot without moving the user's arranged cards.
           const positions = Array.from({ length: 25 }, (_, i) => ({
@@ -514,8 +520,11 @@ export function initAgents(ctx) {
           item.target?.model !== choice.model ||
           item.target?.localId !== choice.localId ||
           item.effort !== level
-        )
+        ) {
           item.submitted = "";
+          item.error = "";
+          item.stopped = false;
+        }
         item.target = { ...choice, label: label(choice) };
         item.effort = level;
         closeModal();
@@ -939,10 +948,13 @@ export function initAgents(ctx) {
       item.job ? "danger" : "primary",
     );
     submit.id = "ag-generate";
+    const draftTitle = title("");
+    draftTitle.id = "ag-draft-title";
     function validate() {
       over.hidden = exact.textContent.length <= max;
       submit.disabled = !item.job && (!item.task.trim() || !allowed || !over.hidden);
       state.textContent = status(item);
+      draftTitle.textContent = state.textContent === draftReady ? "Last draft" : "Earlier draft";
     }
     validate();
     task.oninput = () => {
@@ -966,7 +978,9 @@ export function initAgents(ctx) {
       const answer = editArea(item.response, "", 64000, 7);
       answer.readOnly = true;
       answer.id = "ag-reply";
-      answer.setAttribute("aria-label", "Last reply from " + item.name);
+      answer.setAttribute("aria-labelledby", draftTitle.id + " ag-draft-source");
+      const source = hint(item.responseModel + (item.edited ? " · Used edited cloud text" : ""));
+      source.id = "ag-draft-source";
       const copy = tool("Copy draft", "copy", () => ctx.copy(passage(answer)));
       const pass = btn("Hand off", "arrow", () => handoff(item, answer), "secondary");
       pass.id = "ag-handoff";
@@ -982,8 +996,8 @@ export function initAgents(ctx) {
       note.id = "ag-note";
       content.append(
         make("hr"),
-        row(title("Last draft"), copy),
-        hint(item.responseModel + (item.edited ? " · Used edited cloud text" : "")),
+        row(draftTitle, copy),
+        source,
         answer,
         hint(
           item.shortened
@@ -1062,19 +1076,20 @@ export function initAgents(ctx) {
       },
       (map ? "ag-orb" : "ag-card") + " ag-c" + item.tone,
     );
+    const phase = status(item);
     button.dataset.agent = String(item.id);
-    button.setAttribute("aria-label", item.name + " · " + status(item));
+    button.setAttribute("aria-label", item.name + " · " + phase);
     button.setAttribute("aria-pressed", String(selected === item));
     button.classList.toggle("working", !!item.job);
     button.title = item.name + " · " + item.brief;
-    const state = make("span", "ag-status", status(item));
+    const state = make("span", "ag-status", phase);
     const name = make("strong", "truncate", item.name);
     if (map) {
       button.append(badge(item), box("ag-orb-label", name, state));
     } else {
       button.append(
         box("ag-card-header", badge(item), box("grow", name, state), icon("menu", 15)),
-        box("ag-card-text", item.response || item.task || item.brief),
+        box("ag-card-text", phase === draftReady ? item.response : item.task.trim() || item.brief),
         box(
           "ag-card-base",
           icon(item.target && !ctx.provider(item.target.provider)?.local ? "cloud" : "cube", 15),
@@ -1213,13 +1228,13 @@ export function initAgents(ctx) {
   // covered controls. Keep any exposed cards available for switching roles.
   function profileOverlap() {
     if (!scene?.pane) return;
-    const { stage, pane, footer } = scene;
+    const { stage, pane } = scene;
     const overlaid = pane.offsetLeft < stage.clientWidth;
     if (!overlaid && !scene.overlaid) return;
     scene.overlaid = overlaid;
     stage.tabIndex = overlaid ? -1 : 0;
     const edge = pane.getBoundingClientRect().left;
-    const buttons = [...stage.querySelectorAll("button"), ...footer.querySelectorAll("button")];
+    const buttons = [...stage.querySelectorAll("button"), ...scene.footer.querySelectorAll("button")];
     const covered = buttons.filter((button) => {
       if (!overlaid) return false;
       const rect = button.getBoundingClientRect();

@@ -21,7 +21,9 @@ In **Projects → Chats** select the folder beside a conversation. You can also 
 
 For keyboard navigation, **Expand sidebar** returns focus to the sidebar. Use **Tab** to reach the folder for the chat you want to move. **Escape** closes the destination picker without moving it. After a sidebar move, focus returns to that chat’s folder.
 
-Moving a different conversation keeps the open chat, its draft and chosen references in place. Moving the active chat turns off local conversation context and clears pending references. Earlier replies and the draft stay with the moved chat. You can also open a destination in Projects and choose **Move current chat here**. Wait for an in-progress reply to finish before moving its chat.
+If you already have a chat open, select the destination project and choose **Move current chat here**. Review the destination and choose **Move chat**. The chat reopens with its unsent draft. If you switch projects or open another editor before the move finishes, Aether leaves that new view open.
+
+Moving a different conversation keeps the open chat, its draft and chosen references in place. Moving the active chat turns off local conversation context and clears pending references. Earlier replies and the draft stay with the moved chat. Wait for an in-progress reply to finish before moving its chat.
 
 ## Add references
 

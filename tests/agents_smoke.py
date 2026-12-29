@@ -79,6 +79,32 @@ def check_draft_actions(ui, nav):
     ui.wait("document.querySelector('#ag-reply')")
 
 
+def check_draft_identity(ui):
+    """The current assignment owns the Canvas. Only its matching draft can replace it."""
+    preview = "document.querySelector('.ag-card.ag-c0 .ag-card-text').textContent"
+    title = "document.querySelector('#ag-draft-title').textContent"
+    draft = ui.js("document.querySelector('#ag-reply').value")
+    assert ui.js(preview) == draft
+    ui.write("#ag-task", "Find a different route.")
+    assert ui.js(preview) == "Find a different route."
+    assert ui.js(title) == "Earlier draft"
+    ui.write("#ag-task", " ")
+    assert ui.js(preview) == ui.js("document.querySelector('.ag-brief').textContent")
+    ui.write("#ag-task", "Plan a short walk.")
+    assert ui.js(preview) == draft and ui.js(title) == "Last draft"
+    # Switching models with the same task must not attribute the old reply to the new one.
+    ui.click("#ag-choose")
+    select_model(ui, "sample-two")
+    ui.click("#dialogactions .primary")
+    assert (
+        ui.js("document.querySelector('.ag-card.ag-c0 .ag-card-base').textContent") == "sample-two"
+    )
+    assert ui.js(preview) == "Plan a short walk."
+    assert ui.js(title) == "Earlier draft"
+    assert "sample-model" in ui.js("document.querySelector('#ag-draft-source').textContent")
+    assert ui.js("document.querySelector('#ag-reply').value") == draft
+
+
 def check_downloads(ui):
     """Different roles retain different GGUFs even when the active model changes."""
     ui.by_text("Done")
@@ -286,6 +312,7 @@ def exercise(ui, generate):
     assert not ui.js("!!document.querySelector('#agents b')")
     ui.capture("agents-profile")
     check_draft_actions(ui, nav)
+    check_draft_identity(ui)
     assert generate.call_count == 1
     ui.js("document.querySelector('#ag-reply').setSelectionRange(0,4)")
     ui.click("#ag-handoff")
@@ -433,7 +460,7 @@ def main():
     parser.add_argument("--capture", type=Path)
     args = parser.parse_args()
     with (
-        patch.object(generation, "discover", return_value=["sample-model"]),
+        patch.object(generation, "discover", return_value=["sample-model", "sample-two"]),
         patch.object(
             generation,
             "generate",
