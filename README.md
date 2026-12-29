@@ -480,8 +480,12 @@ See the [Studio walkthrough](docs/studio.md), [queue and gallery](docs/studio.md
 <summary>Compare and refine answers</summary>
 
 1. Open the model count dropdown, select participants and choose Done. Set effort where supported. Groups save reusable selections.
-2. Enter one question and choose Ask committee. If memory is tight, review the warning and choose Run consecutively.
-3. Choose one answer or tick Include on several replies. Combine & refine lets you select the writer and review the synthesis.
+2. Use Budget to enter provider prices, optional model overrides and a round limit. Expand the estimate to review planned cloud calls.
+3. Enter one question and choose Ask committee. If memory is tight, review the warning and choose Run consecutively.
+4. Choose Review on a reply to rate it, weight its model or write private feedback. The Review board ranks included replies and works before revealing names.
+5. Choose Add claim to link exact passages. Mark support or disagreement and check an independent source yourself. Consensus does not verify a claim.
+6. Choose Debate to assign roles and edit the context. Add review summary includes ratings and source references. Every pass requires a new approval.
+7. Choose one answer or tick Include on several replies. Combine & refine lets you select the writer and review the synthesis.
 
 </details>
 

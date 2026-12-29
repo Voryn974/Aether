@@ -26,7 +26,10 @@ import { getMembers, planText, approveMembers, createRun, promptLimit } from "./
 import { releaseApprovals } from "./sharing.js";
 
 import { initBudget } from "./budget.js";
+import { initReview } from "./committee-review.js";
+import { maxDebates } from "./committee-plan.js";
 import {
+  addReview,
   blindOrder,
   groupEditor,
   analysisInstruction,
@@ -38,6 +41,7 @@ import {
 
 export function initCommittee(ctx) {
   const budget = initBudget(ctx);
+  const review = initReview(ctx);
   const efforts = new Map();
   let blind = false,
     conceal = false,
@@ -61,6 +65,7 @@ export function initCommittee(ctx) {
     generation++;
     revision++;
     budget.clearSession();
+    review.clear();
     efforts.clear();
     blind = conceal = false;
     summary = analysisSource = "";
@@ -198,6 +203,7 @@ export function initCommittee(ctx) {
     return { toggle, drop };
   }
   function draw() {
+    const reviewing = busy && !run;
     const chips = box("cm-chips");
     const details = box("cm-plan hint");
     const prompt = editArea(question, "Ask the same question across models…", 32768, 4);
@@ -219,6 +225,7 @@ export function initCommittee(ctx) {
     };
     const runBtn = btn("Ask committee", "send", () => launch(selected(), question.trim()), "primary");
     runBtn.id = "cm-start";
+    if (reviewing) runBtn.textContent = "Reviewing request…";
     const stop = btn(
       "Stop",
       "stop",
@@ -236,12 +243,14 @@ export function initCommittee(ctx) {
       },
       "danger",
     );
+    stop.id = "cm-stop";
     const { toggle, drop } = modelMenu(update);
     const effortPanel = make("details", "cm-effort");
     const effortTitle = make("summary", "", "Reasoning effort by model");
     const levels = box("cm-efforts");
     effortPanel.append(effortTitle, levels);
     const lengthWarning = hint("");
+    const estimate = box("cm-cost");
     lengthWarning.classList.add("warn");
     function enable() {
       const targets = selected(),
@@ -258,6 +267,17 @@ export function initCommittee(ctx) {
           " characters."
         : "";
       runBtn.disabled = busy || !text || !targets.length || !!over;
+      const expanded = estimate.querySelector("details")?.open;
+      estimate.hidden = busy || !text || !targets.some((m) => !m.local);
+      if (!estimate.hidden) {
+        const prompt = ctx.prepare(text, "chat", true);
+        const quote = budget.preview(
+          targets.map((member) => ({ member, prompt })),
+          true,
+        );
+        estimate.replaceChildren(quote.node);
+        if (expanded) estimate.querySelector("details").open = true;
+      } else estimate.replaceChildren();
     }
     prompt.oninput = () => {
       question = prompt.value;
@@ -340,6 +360,7 @@ export function initCommittee(ctx) {
       () => {
         if (busy) return;
         cards = [];
+        review.clear();
         question = asked = chosen = finalText = summary = analysisSource = "";
         conceal = false;
         draw();
@@ -379,8 +400,9 @@ export function initCommittee(ctx) {
       effortPanel,
       prompt,
       lengthWarning,
+      estimate,
       box("row wrap", blindLabel, noteButton, spacer(), hint(budget.summary())),
-      box("row wrap", details, busy ? stop : runBtn),
+      box("row wrap", details, run ? stop : runBtn, reviewing ? stop : null),
     );
     const content = box(
       "page stack cm-page",
@@ -420,15 +442,39 @@ export function initCommittee(ctx) {
     function answers() {
       area.replaceChildren();
       if (!cards.length) return;
+      const board = review.view(cards, conceal, busy, answers);
       const included = () => cards.filter((c) => c.text && c.include);
-      const refine = btn("Combine & refine", "sparkle", () => combine(included(), false), "primary");
+      const refine = btn(
+        "Combine & refine",
+        "sparkle",
+        () => combine(included(), false, board.reviewText),
+        "primary",
+      );
       refine.id = "cm-combine";
-      const compare = btn("Agreements & differences", "compare", () => combine(included(), true));
+      const compare = btn("Agreements & differences", "compare", () =>
+        combine(included(), true, board.reviewText),
+      );
       compare.id = "cm-analyze";
       const second = btn("Second round", "committee", () =>
-        secondRound(ctx, members, picks, asked, included(), finalText, launch),
+        secondRound(ctx, members, picks, asked, included(), finalText, launch, {
+          budget,
+          reviewText: board.reviewText,
+        }),
       );
       second.id = "cm-second";
+      const passCount = new Set(cards.filter((c) => c.phase === "debate").map((c) => c.round)).size;
+      const debate = btn(
+        passCount === maxDebates ? "Debate complete" : passCount ? "Debate again" : "Debate",
+        "bubble",
+        () =>
+          secondRound(ctx, members, picks, asked, included(), finalText, launch, {
+            budget,
+            reviewText: board.reviewText,
+            debate: passCount + 1,
+          }),
+      );
+      debate.id = "cm-debate";
+      debate.title = passCount + " of " + maxDebates + " debate passes used for this question.";
       const reveal = btn("Reveal models", "stack", () => {
         conceal = false;
         answers();
@@ -440,6 +486,8 @@ export function initCommittee(ctx) {
         refine.disabled = busy || !included().length || !members.some((m) => m.ready);
         compare.disabled = refine.disabled || included().length < 2;
         second.disabled = refine.disabled || cards.some((item) => item.role);
+        debate.disabled = refine.disabled || passCount >= maxDebates;
+        board.update();
       }
       const grid = box("cm-grid");
       for (const [index, item] of cards.entries()) {
@@ -472,11 +520,16 @@ export function initCommittee(ctx) {
               "grow",
               heading(m.name),
               hint(
-                item.role
-                  ? "Round 2 · " + item.role
-                  : m.local
-                    ? "Downloaded · Local"
-                    : m.detail + " · Cloud",
+                "Response " +
+                  item.number +
+                  " · " +
+                  (item.role
+                    ? (item.debate ? "Debate pass " + item.debate : "Round " + item.round) +
+                      " · " +
+                      item.role
+                    : m.local
+                      ? "Downloaded · Local"
+                      : m.detail + " · Cloud"),
               ),
             );
         if (!conceal) name.title = m.title;
@@ -496,7 +549,15 @@ export function initCommittee(ctx) {
             item.text ? tool("Copy response", "copy", () => ctx.copy(item.text)) : null,
           ),
           text,
-          item.text ? row(make("label", "cm-include", check, "Include"), use) : null,
+          item.text
+            ? box(
+                "row wrap cm-card-actions",
+                make("label", "cm-include", check, "Include"),
+                spacer(),
+                ...board.controls(item),
+                use,
+              )
+            : null,
         );
         card.classList.toggle("cm-selected", chosen === item.key);
         grid.append(card);
@@ -510,9 +571,10 @@ export function initCommittee(ctx) {
       );
       if (asked !== question.trim()) area.append(promptDetail);
       const controls = conceal
-        ? [hint("Shuffled · Choose to reveal identities"), reveal]
-        : [count, compare, second, refine];
+        ? [hint("Shuffled · A reply may identify its author"), reveal]
+        : [count, compare, second, debate, refine];
       area.append(box("row wrap", heading("Responses"), spacer(), ...controls));
+      area.append(board.board);
       if (summary) {
         const comparison = box("cm-answer", summary);
         area.append(
@@ -558,25 +620,21 @@ export function initCommittee(ctx) {
           box(
             "card stack cm-result",
             field(chosen === "combined" ? "Refined answer" : "Chosen answer", final),
-            box(
-              "row wrap",
-              hint("Editable · Session only"),
-              spacer(),
-              linked,
-              email,
-              note,
-              copy,
-              draft,
-            ),
+            box("row wrap", hint("Editable · Session only"), spacer(), linked, email, note, copy, draft),
           ),
         );
       }
     }
     answers();
     update();
+    if (reviewing) {
+      content.setAttribute("aria-busy", "true");
+      for (const control of content.querySelectorAll("button, input, select, textarea"))
+        if (control !== stop) control.disabled = true;
+    }
   }
 
-  function combine(selection, analysis) {
+  function combine(selection, analysis, reviewText) {
     const text = [
       analysis ? analysisInstruction : synthesisInstruction,
       evidenceRule,
@@ -589,6 +647,7 @@ export function initCommittee(ctx) {
       ready.find((m) => m.local)?.key,
     );
     const meta = hint("");
+    const estimate = box("cm-cost");
     const effort = makeEffort(ctx, {});
     const chosenModel = () => ready.find((m) => m.key === choice.value);
     const go = btn(
@@ -609,7 +668,9 @@ export function initCommittee(ctx) {
     const update = () => {
       const m = chosenModel();
       const max = promptLimit(m.provider);
-      const size = ctx.prepare(editor.value, "chat", !m.local).length;
+      const prompt = ctx.prepare(editor.value.trim(), "chat", !m.local);
+      const size = prompt.length;
+      estimate.replaceChildren(budget.preview([{ member: m, prompt }], false).node);
       go.disabled = !editor.value.trim() || size > max;
       meta.textContent =
         size.toLocaleString() +
@@ -638,7 +699,9 @@ export function initCommittee(ctx) {
           field(analysis ? "Compare with" : "Refine with", choice),
           effort.root,
           field("Edit context", editor),
+          addReview(reviewText, editor, update),
           meta,
+          estimate,
         ),
         [btn("Cancel", null, closeModal), go],
         "wide",
@@ -655,13 +718,20 @@ export function initCommittee(ctx) {
     if (busy) return;
     busy = true;
     const mine = ++generation;
+    const priceEpoch = budget.priceEpoch;
     const valid = () =>
-      mine === generation && ctx.active() === "committee" && !document.querySelector("dialog[open]");
+      mine === generation &&
+      ctx.active() === "committee" &&
+      priceEpoch === budget.priceEpoch &&
+      !document.querySelector("dialog[open]");
     let approved = false;
     let held = [];
     try {
-      // Freeze the chosen models and rates before opening the first review.
+      // Freeze selection, rates and all editors before an asynchronous plan or
+      // grant request. A newer dialog always takes priority over this review.
       draw();
+      if (new Set(targets.map((m) => m.key)).size !== targets.length)
+        throw Error("Choose each model once per round.");
       const costs = targets.map((member) => ({
         member,
         prompt: ctx.prepare(prompts?.get(member.key) || prompt, "chat", !member.local),
@@ -669,6 +739,7 @@ export function initCommittee(ctx) {
       if (!(await budget.approve(costs, start)) || !valid()) return;
       const request = await approveMembers(ctx, targets, prompt, mode, valid, prompts, {
         allowRemoval: start,
+        estimate: (calls) => budget.preview(calls, start),
       });
       if (request?.reviews) held = [...request.reviews.values()];
       if (!request || !valid()) return;
@@ -686,20 +757,27 @@ export function initCommittee(ctx) {
       }
       budget.commit(start);
       approved = true;
+      const round = start ? 1 : cards.at(-1).round + 1;
+      const debate = action === "debate" ? (cards.at(-1)?.debate || 0) + 1 : 0;
       const next = targets.map((m) => ({
         m,
         include: false,
-        key: action + "/" + m.key,
+        phase: action,
+        round,
+        debate,
+        key: round + "/" + m.key,
         role: roles?.get(m.key),
       }));
       if (start) {
+        review.clear();
         conceal = blind;
         cards = conceal ? blindOrder(next.slice()) : next;
         asked = prompt;
         chosen = finalText = summary = analysisSource = "";
-      } else if (action === "second") {
+      } else if (action === "second" || action === "debate") {
         cards.push(...next);
       }
+      cards.forEach((card, index) => (card.number = index + 1));
       run = createRun(ctx);
       draw();
       await run.execute(
@@ -734,6 +812,9 @@ export function initCommittee(ctx) {
           }
         },
       );
+      // Each submitted call consumed its grant. On Stop the runner released
+      // the queued grants. Keep the fallback below for interrupted approval.
+      held = [];
     } catch (e) {
       if (mine === generation) problem(e);
     } finally {
@@ -752,5 +833,10 @@ export function initCommittee(ctx) {
       }
     }
   }
-  return { open, clearSession, draftInfo: () => ({ text: question, busy }) };
+  return {
+    open,
+    clearSession,
+    clearPrices: budget.clearPrices,
+    draftInfo: () => ({ text: question, busy }),
+  };
 }

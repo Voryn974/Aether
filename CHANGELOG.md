@@ -2,6 +2,17 @@
 
 This file tracks user-visible changes and known issues. Both editions include each change unless a section names an edition. In the app, open **Getting started → What’s new** to read the notes for your installation.
 
+## 0.6.0 · In development
+
+### Added
+
+- In Committee, rate replies, give each model a weight and leave private feedback. The review board links exact passages to your claims, marks disagreements and keeps source checks separate from the vote. Select the participants and role instructions for up to three debate passes.
+- Committee now shows a cost breakdown per request. Set different input and output rates for each model, review edited prompts and check each round against the limit you chose.
+
+### Fixed
+
+- Committee locks the model roster, spending limits and rate editor during approval. A late review cannot replace another open dialog or reuse an outdated price estimate.
+
 ## 0.5.0 · 2026-12-29
 
 ### Added

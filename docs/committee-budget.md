@@ -1,17 +1,22 @@
 # Committee round budget
 
-Open **Committee → Budget**. Enable **Limit cloud spending per round**, enter a USD limit, and choose **Save budget**. Enter both the input and output prices in USD per million tokens for each cloud provider you plan to use. The guard is optional and starts off each session. A zero-dollar limit leaves local runs available.
+Type a question in **Committee**. Expand the cloud estimate to see how many calls are planned, each input allowance, the output limit and the price used. Local calls add no cloud charges. Missing prices appear as **Unpriced**. A priced subtotal leaves out those calls.
 
-One rate pair applies to every chat model from that provider, including models used elsewhere in Aether. Use the highest prices that apply to your selection. Aether does not retrieve provider pricing. Check current rates and set account-level limits with each provider where available.
+1. Open **Committee → Budget**. Enter both input and output prices in USD per million tokens. Provider prices are shared with **Usage**. Use the highest applicable prices if the provider has multiple tiers.
+2. For a model with different prices, expand **Model-specific prices**, choose an exact model ID, choose **Add prices** and fill in both positive prices. Up to 64 model overrides take precedence in Committee only. Usage continues to show provider-wide estimates.
+3. To enforce a round limit, enable **Limit cloud spending per round** and enter the USD limit. Choose **Save budget**. The guard starts off each session. A zero-dollar limit leaves local runs available. Estimates work with or without a limit.
+
+Aether does not retrieve provider pricing. Check current rates and set account-level limits with each provider where available.
 
 ## What the guard checks
 
 Before a capped cloud run, **Review round budget** shows the amount reserved for each call, prior reservations and the remaining balance. Continuing this review does not send anything. You must still approve the actual prompt. Declining a confirmation before execution leaves the previous balance unchanged.
 
-- Each new primary question starts a fresh round after all approvals. Follow-up critiques and synthesis count toward the current round. Each separate cloud model counts, including models at the same provider.
+- Each new primary question starts a fresh round after all approvals. Critiques, debate passes, comparisons and synthesis count toward the current round. Each separate cloud model counts, including models at the same provider.
+- Editing or redacting an outgoing cloud prompt recalculates the estimate before **Send once**. If the edited copy exceeds your limit, shorten the text or restore it. A changed prompt goes through the budget check again before any calls start. Declining that review sends nothing and releases any one-use approvals.
 - If the estimated total exceeds your limit or a selected provider lacks positive, valid prices, Aether blocks the proposed batch. Choose fewer models, run only local models or adjust the settings. A mixed batch needs approval for the entire selection.
 - Reservations remain in place after failures, cancellation and short responses. Changing rates affects future reservations. Lowering a limit never erases earlier reservations. If you enable the guard after an uncapped cloud request, begin a new round before making another capped cloud request.
-- **Usage** shares the same rates and estimates costs from reported or approximate token counts. Clearing Usage removes rates, which blocks future capped cloud calls until prices are supplied again. **Clear session** removes the guard, reservations and rates.
+- **Usage** estimates costs from reported or approximate token counts. Clearing Usage removes provider prices and model overrides, while earlier reservations remain. Future capped cloud calls need prices again. **Clear session** removes the guard, reservations and rates.
 
 ## Estimate and limitations
 

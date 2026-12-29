@@ -67,7 +67,7 @@ export async function approveMembers(
   strategy,
   valid = () => true,
   prompts = null,
-  { allowRemoval = false, feature = ctx.root?.id } = {},
+  { allowRemoval = false, feature = ctx.root?.id, estimate } = {},
 ) {
   if (!members.length || !prompt.trim()) throw Error("Choose a model and enter a prompt.");
   if (prompt.length > 32768 || members.some((m) => prompts?.get(m.key)?.length > 32768))
@@ -109,7 +109,11 @@ export async function approveMembers(
       await ctx.api("stop", { expected: plan.release });
       await ctx.refresh();
       return valid()
-        ? approveMembers(ctx, members, prompt, strategy, valid, prompts, { allowRemoval, feature })
+        ? approveMembers(ctx, members, prompt, strategy, valid, prompts, {
+            allowRemoval,
+            feature,
+            estimate,
+          })
         : null;
     }
     if (tooLarge.length) {
@@ -189,7 +193,14 @@ export async function approveMembers(
   if (!valid()) return null;
   const reviews = new Map();
   if (cloud.length) {
-    const approved = await ctx.authorize(cloud, prepared.get(cloud[0].key), "chat", feature);
+    const approved = await ctx.authorize(
+      cloud,
+      prepared.get(cloud[0].key),
+      "chat",
+      feature,
+      undefined,
+      estimate ? { estimate, valid } : undefined,
+    );
     if (!approved) return null;
     if (!valid()) {
       await releaseApprovals(ctx, approved);

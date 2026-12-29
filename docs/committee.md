@@ -20,14 +20,33 @@ Choose **Together if possible** or **Consecutively**, then **Ask committee**. Fo
 - Review whether the current local model will be stopped. A single matching tested model can be reused. Other local workers are temporary. Cloud calls use their own schedule and approval.
 - Review the exact prompt and cloud destinations before approving. A refusal cancels the proposed batch. **Stop** requests cancellation after the run has started. External services can still receive or charge for calls already made.
 
+## Rank answers and check claims
+
+The **Review board** works locally in both editions. Opening it, rating an answer and checking a claim make no model or network requests. You can do all three before revealing identities in a blind comparison. The cards and ranking use shuffled response numbers. Approvals always name the actual recipients, and a reply can identify its author.
+
+1. Choose **Review** on a response. Give it a rating from 1 to 5, set a model weight from 1× to 5× and optionally add **Private feedback**. Choose **Save review**. Use the same button to edit your feedback or return the rating to **Unrated**.
+2. Expand **Review board**. A response rated 4 with weight 2× has a priority of 8. Ties share a rank. The rating applies to one answer. A model’s weight applies across all its replies to this question. Choose a ranked response to find the original. Clearing **Include** takes it out of the ranking and future drafts. The board never picks a winner or calls a model for you.
+3. Select text in an answer and use its book icon, or choose **Add claim**. State one point to check. Link an exact passage of up to 500 characters from each relevant response. Choose **Supports**, **Challenges**, **Unclear** or **Quoted only**. Aether checks that the quoted words occur in that reply.
+4. Leave **Your source check** at **Unverified** until you have checked a source yourself. Suggested HTTPS references come from the replies and can be wrong. Aether never opens them. Enter a document or URL and the relevant quotation before recording support, a contradiction or an inconclusive result. Editing the claim or reference resets that check.
+5. Choose **Save claim**. **Linked passages** shows the source and the supporting or conflicting quotations. Choose a response number to highlight the words in the original. **Review claim** lets you change or remove a claim. You can track up to 24 per question.
+
+The board counts only the **latest included reply per model** for each claim. A new unclassified reply leaves that model unmarked until you review it. Earlier quotations stay available. Weighted totals show how much priority you gave each side. Any support and opposition is a disagreement, even if one answer has far more weight. Consensus needs at least two models and everyone on the same side. Agreement alone never changes an unverified claim.
+
+## Run a debate
+
+1. Choose **Reveal models** if needed. Use **Include** to choose the source replies, then **Debate**. Choose the participating models separately. Assign a Critic, Advocate, Mediator or Evidence reviewer and set individual effort where supported.
+2. Edit the shared context and instructions. **Use latest pass** limits context to replies from the most recent included pass. **Use edited answer** switches to your draft. **Preview review summary** shows which ratings, positions, source references and quotations could be shared. Only **Add review summary** appends these to the editable draft. Private feedback is always excluded. Remove sensitive information before approving.
+3. Review the [cost estimate](committee-budget.md) and expand **Exact prompts by model**. Choose **Review debate pass**. Confirm any budget reservation, local scheduling and cloud prompt review. Each selected model gets one request with its role and the shared material. A one-send edit or redaction changes only the reviewed cloud copy. Review future prompts separately.
+4. Read the new responses, update the claim positions and choose **Debate again** if another pass would help. Up to three debate passes are available per question, each with its own selection and approval. No pass starts automatically. **Second round** remains an alternative first follow-up with Researcher, Skeptic, Editor and Planner roles.
+
 ## Decide what to keep
 
 - **Choose** copies one answer into the editable final draft and reveals identities. **Reveal models** shows names without choosing a winner.
 - Check the answers to use. **Agreements & differences** asks a selected model to compare at least two included responses. Shared claims still need independent verification.
-- **Second round** lets you edit the context, choose reviewers and assign Researcher, Skeptic, Editor or Planner to each. Those names describe text roles. They grant no browsing, code execution or device access.
+- Review and debate roles are text instructions. They grant no browsing, code execution or device access.
 - **Combine & refine** sends the reviewed excerpts to one selected model. Read its proposal and edit the result. A cloud reviewer or synthesizer can see a local answer if you include it. These calls draw from the same round budget.
 - Copy your final text, open it as a chat or email draft, or review a new Obsidian file. The handoff alone never sends a message.
 
-**New round** clears the question and answers. Closing the app or clearing the session removes in-memory discussions. Saved groups, notes and the rules you explicitly saved persist. Use **Usage** to inspect the session’s requests and estimated costs.
+**New round** clears the question, answers, ratings, private feedback, weights and claim records. Closing the app or clearing the session also removes these. Saved groups, exported notes and rules you explicitly saved persist. Use **Usage** to inspect the session’s requests and estimated costs.
 
-For a repeatable check with synthetic providers, run `python -m tests.committee_smoke`, `python -m tests.committee_rounds_smoke` and `python -m tests.committee_budget_smoke`.
+For repeatable checks in a development checkout, run `python -m tests.committee_smoke`, `python -m tests.committee_rounds_smoke`, `python -m tests.committee_budget_smoke` and `python -m tests.committee_review_smoke`. They use simulated providers.

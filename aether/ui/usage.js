@@ -604,6 +604,7 @@ export function initUsage(ctx) {
     local = 0;
     byProvider.clear();
     rates.clear();
+    ctx.clearCommitteeRates?.();
     events.length = 0;
     tab = "session";
     metric = "duration";

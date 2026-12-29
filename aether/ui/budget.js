@@ -14,12 +14,14 @@ import {
   para,
   requireValid,
   row,
+  select,
   stack,
   title,
   toast,
+  tool,
 } from "./kit.js";
+import { cloudEstimate, formatting, outputLimit, positiveRate } from "./committee-cost.js";
 
-const million = 1_000_000n;
 const currency = new Intl.NumberFormat("en-US", {
   style: "currency",
   currency: "USD",
@@ -27,16 +29,13 @@ const currency = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 6,
 });
 const dollars = (value) => currency.format(Number(value) / 1e6);
-const valid = (quotedRate) => Number.isFinite(quotedRate) && quotedRate > 0 && quotedRate <= 1e6;
-const microRate = (quotedRate) => BigInt(Math.ceil(quotedRate * 1e6));
-
-function estimate(prompt, rate) {
-  // A conservative input proxy plus room for provider chat formatting.
-  // The chat adapters request a maximum of 4,096 output tokens per call.
-  const tokens = BigInt(new TextEncoder().encode(prompt).length + 1024);
-  const cost = tokens * microRate(rate.input) + 4096n * microRate(rate.output);
-  return (cost + million - 1n) / million;
-}
+const rateKey = (m) => m.provider + "/" + m.model;
+const rule =
+  "Counts one input token per UTF-8 byte plus " +
+  formatting.toLocaleString("en-US") +
+  " for formatting and up to " +
+  outputLimit.toLocaleString("en-US") +
+  " output tokens per cloud call. Actual billing can differ.";
 
 function price(value, id) {
   return Object.assign(input("USD", value ?? "", "number"), {
@@ -47,18 +46,86 @@ function price(value, id) {
   });
 }
 
+function modelPrices(providers, current) {
+  const choices = new Map(
+    providers.flatMap((p) => p.modes.chat.map((model) => [p.id + "/" + model, p.name + " · " + model])),
+  );
+  const picker = select([...choices]);
+  picker.id = "cm-price-model";
+  const lines = stack();
+  const fields = new Map();
+  const panel = make(
+    "details",
+    "cm-prices",
+    make("summary", "", "Model-specific prices"),
+    hint(
+      "Optional USD per million tokens. These prices take precedence in Committee only. Usage shows provider-wide prices. Clear Usage also clears these overrides.",
+    ),
+  );
+  function add(key, rate) {
+    if (fields.has(key)) return fields.get(key).incoming.focus();
+    if (fields.size >= 64) return toast("Use up to 64 model prices.");
+    const name = choices.get(key) || key;
+    const incoming = price(rate?.input, "");
+    const outgoing = price(rate?.output, "");
+    const line = stack(
+      row(
+        box("grow filename", name),
+        tool("Remove prices for " + name, "trash", () => {
+          fields.delete(key);
+          line.remove();
+          picker.focus();
+        }),
+      ),
+      box("pair", field("Model input", incoming), field("Model output", outgoing)),
+    );
+    line.classList.add("cm-price-entry");
+    fields.set(key, { incoming, outgoing });
+    lines.append(line);
+    if (!rate) incoming.focus();
+  }
+  for (const [key, rate] of current) add(key, rate);
+  const include = btn("Add prices", "plus", () => add(picker.value), "secondary");
+  include.disabled = !choices.size;
+  panel.append(row(box("grow", field("Model", picker)), include), lines);
+  function read() {
+    const result = new Map();
+    for (const [key, { incoming, outgoing }] of fields) {
+      for (const field of [incoming, outgoing]) {
+        if (!positiveRate(field.valueAsNumber)) {
+          panel.open = true;
+          field.focus();
+          toast("Enter two positive prices for each model or remove that override.");
+          return null;
+        }
+      }
+      result.set(key, { input: incoming.valueAsNumber, output: outgoing.valueAsNumber });
+    }
+    return result;
+  }
+  return { panel, read };
+}
+
 export function initBudget(ctx) {
   let cap = null,
     reserved = 0n,
     unpriced = false,
     pending = null,
-    revision = 0;
+    revision = 0,
+    priceEpoch = 0,
+    overrides = new Map();
 
+  function clearPrices() {
+    priceEpoch++;
+    overrides.clear();
+    pending = null;
+    revision++;
+  }
   function clearSession() {
-    cap = pending = null;
+    cap = null;
     unpriced = false;
     reserved = 0n;
-    revision++;
+    clearPrices();
   }
 
   function summary() {
@@ -68,6 +135,7 @@ export function initBudget(ctx) {
   }
 
   function settings(rerender) {
+    const mine = revision;
     const enabled = Object.assign(input("", "", "checkbox"), {
       id: "cm-budget-enabled",
       checked: cap !== null,
@@ -81,6 +149,7 @@ export function initBudget(ctx) {
       if (enabled.checked) amount.focus();
     };
     const providers = ctx.state.providers.filter((p) => !p.local && p.modes.chat);
+    const models = modelPrices(providers, overrides);
     const fields = providers.map((p) => {
       const rate = ctx.usage.getRate(p.name);
       const incoming = price(rate?.input, "cm-budget-in-" + p.id);
@@ -96,6 +165,7 @@ export function initBudget(ctx) {
       "Save budget",
       "check",
       () => {
+        if (mine !== revision || !save.isConnected) return;
         if (!requireValid(amount, ...fields.flatMap((p) => [p.incoming, p.outgoing]))) return;
         if (enabled.checked && !/^(?:\d{1,7}(?:\.\d{0,6})?|\.\d{1,6})$/.test(amount.value)) {
           amount.focus();
@@ -113,7 +183,10 @@ export function initBudget(ctx) {
           }
           updates.push([name, { input: incoming.valueAsNumber, output: outgoing.valueAsNumber }]);
         }
+        const changes = models.read();
+        if (!changes) return;
         for (const [name, rate] of updates) ctx.usage.setRate(name, rate);
+        overrides = changes;
         cap = enabled.checked ? BigInt(Math.round(amount.valueAsNumber * 1e6)) : null;
         pending = null;
         revision++;
@@ -131,13 +204,14 @@ export function initBudget(ctx) {
           field("Round limit · USD", amount),
         ),
         hint(
-          "Zero allows only local runs. Each new question gets a fresh limit. Follow-up critiques and synthesis share the same round.",
+          "Zero allows only local runs. Each new question gets a fresh limit. Reviews, debate and synthesis share that limit.",
         ),
         title("USD per million chat tokens"),
         hint(
           "These session rates are shared with Usage. Use your highest applicable rate for each provider. Capped cloud calls require both prices to be positive.",
         ),
         ...fields.map((p) => p.line),
+        models.panel,
         notice(
           "This guard estimates costs. Set account limits with your providers for billing protection.",
           "shield",
@@ -156,6 +230,102 @@ export function initBudget(ctx) {
     return action;
   }
 
+  function rateFor(member) {
+    const model = overrides.get(rateKey(member));
+    if (model) return { ...model, override: true };
+    const provider = ctx.provider(member.provider);
+    return provider ? ctx.usage.getRate(provider.name) : null;
+  }
+
+  function calculate(calls, isNewRound) {
+    const quote = cloudEstimate(calls, rateFor);
+    const prior = isNewRound ? 0n : reserved;
+    const total = prior + quote.amount;
+    const missing = quote.lines.find((item) => item.cost === null);
+    let issue = "";
+    if (cap !== null && quote.lines.length) {
+      if (!isNewRound && unpriced)
+        issue = "This round includes uncapped requests. Start a new round for capped cloud calls.";
+      else if (missing)
+        issue =
+          "Set positive input and output prices for " +
+          (ctx.provider(missing.member.provider)?.name || "this provider") +
+          " in Budget before running.";
+      else if (total > cap)
+        issue =
+          "Round estimate " +
+          dollars(total) +
+          " exceeds " +
+          dollars(cap) +
+          ". Choose fewer cloud models or change Budget.";
+    }
+    return { ...quote, prior, total, issue };
+  }
+
+  function costs(quote) {
+    return stack(
+      ...quote.lines.map(({ member, input, cost, rate }) =>
+        row(
+          box(
+            "grow filename",
+            (ctx.provider(member.provider)?.name || member.provider) + " · " + member.model,
+            hint(
+              input.toLocaleString() +
+                " input allowance · " +
+                outputLimit.toLocaleString() +
+                " output" +
+                (cost === null
+                  ? ""
+                  : " · " +
+                    (rate.override ? "Model" : "Provider") +
+                    " prices $" +
+                    rate.input +
+                    " / $" +
+                    rate.output +
+                    " per million"),
+            ),
+          ),
+          make("strong", "", cost === null ? "Unpriced" : dollars(cost)),
+        ),
+      ),
+    );
+  }
+
+  function preview(calls, isNewRound) {
+    const quote = calculate(calls, isNewRound);
+    const count = quote.lines.length;
+    if (!count) return { node: hint("Local only · No cloud requests"), blocked: false };
+    const amount = quote.unknown
+      ? quote.unknown +
+        " unpriced" +
+        (quote.unknown === count ? "" : " · " + dollars(quote.amount) + " priced subtotal")
+      : dollars(quote.amount) + " estimate";
+    const balance = !quote.issue && cap !== null ? " · " + dollars(cap - quote.total) + " left" : "";
+    const details = make(
+      "details",
+      "cm-estimate",
+      make(
+        "summary",
+        "",
+        (isNewRound ? "New question · " : "") +
+          count +
+          (count === 1 ? " cloud call · " : " cloud calls · ") +
+          amount +
+          balance,
+      ),
+      costs(quote),
+      hint(rule),
+      quote.unknown ? hint("Set prices in Budget for a complete estimate.") : null,
+      cap !== null
+        ? hint(dollars(quote.prior) + " previously reserved · " + dollars(cap) + " limit")
+        : null,
+    );
+    return {
+      node: stack(details, quote.issue ? box("warn cm-price-warning", quote.issue) : null),
+      blocked: !!quote.issue,
+    };
+  }
+
   async function approve(calls, isNewRound) {
     pending = null;
     const mine = ++revision;
@@ -167,55 +337,19 @@ export function initBudget(ctx) {
       }, 0);
       return false;
     }
-    const cloud = calls.filter(({ member }) => !member.local);
-    const rates = new Map();
-    let amount = 0n;
-    if (cap !== null && cloud.length) {
-      if (!isNewRound && unpriced) {
-        return decline(
-          "This round includes uncapped requests. Start a new round for capped cloud calls.",
-        );
-      }
-      const prior = isNewRound ? 0n : reserved;
-      const breakdown = stack();
-      for (const { member, prompt } of cloud) {
-        const provider = ctx.provider(member.provider);
-        const rate = provider && ctx.usage.getRate(provider.name);
-        if (!valid(rate?.input) || !valid(rate?.output)) {
-          return decline(
-            "Set positive input and output prices for " +
-              (provider?.name || "this provider") +
-              " in Budget before running.",
-          );
-        }
-        rates.set(provider.name, rate);
-        const cost = estimate(prompt, rate);
-        amount += cost;
-        breakdown.append(
-          row(box("grow", provider.name + " · " + member.model), make("strong", "", dollars(cost))),
-        );
-      }
-      const total = prior + amount;
-      if (total > cap) {
-        return decline(
-          "Round estimate " +
-            dollars(total) +
-            " exceeds " +
-            dollars(cap) +
-            ". Choose fewer cloud models or change Budget.",
-        );
-      }
+    const quote = calculate(calls, isNewRound);
+    const { lines, prior, total, amount, issue } = quote;
+    if (issue) return decline(issue);
+    if (cap !== null && lines.length) {
       const ok = await confirmAction(
         "Review round budget",
         stack(
-          breakdown,
+          costs(quote),
           make("hr"),
           row(hint("Already reserved"), dollars(prior)),
           row(hint("This request"), dollars(amount)),
           row(make("strong", "", "Remaining after approval"), make("strong", "", dollars(cap - total))),
-          para(
-            "Each call reserves one input token per UTF-8 byte plus 1,024 tokens for formatting and up to 4,096 output tokens.",
-          ),
+          para(rule),
           hint(
             "No refunds for stopped or failed calls. Provider charges can differ. Check the exact prompt before sending.",
           ),
@@ -224,7 +358,12 @@ export function initBudget(ctx) {
       );
       if (!ok || mine !== revision) return false;
     }
-    pending = { isNewRound, amount, rates, uncapped: cap === null && cloud.length > 0 };
+    pending = {
+      isNewRound,
+      amount: cap === null ? 0n : amount,
+      lines,
+      uncapped: cap === null && lines.length > 0,
+    };
     return true;
   }
 
@@ -232,14 +371,25 @@ export function initBudget(ctx) {
     const next = pending;
     pending = null;
     if (!next || next.isNewRound !== isNewRound) throw Error("Review the round budget again.");
-    for (const [name, rate] of next.rates) {
-      const current = ctx.usage.getRate(name);
-      if (current?.input !== rate.input || current?.output !== rate.output)
+    for (const { member, rate } of next.lines) {
+      const current = rateFor(member);
+      if (current?.input !== rate?.input || current?.output !== rate?.output)
         throw Error("Rates changed. Review the round budget again.");
     }
     reserved = (isNewRound ? 0n : reserved) + next.amount;
     unpriced = (!isNewRound && unpriced) || next.uncapped;
   }
 
-  return { button, summary, approve, commit, clearSession };
+  return {
+    button,
+    summary,
+    preview,
+    approve,
+    commit,
+    clearSession,
+    clearPrices,
+    get priceEpoch() {
+      return priceEpoch;
+    },
+  };
 }

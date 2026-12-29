@@ -126,7 +126,15 @@ export function permission(ctx, feature) {
   return item.label;
 }
 
-export async function reviewCloud(ctx, targets, prompt, mode, feature, voice) {
+export async function reviewCloud(
+  ctx,
+  targets,
+  prompt,
+  mode,
+  feature,
+  voice,
+  { estimate, valid = () => true } = {},
+) {
   const cloud = targets.filter((t) => !ctx.provider(t.provider)?.local);
   if (!cloud.length) return [];
   try {
@@ -156,6 +164,7 @@ export async function reviewCloud(ctx, targets, prompt, mode, feature, voice) {
       );
       return { model, review: group.review };
     });
+    const preview = feature === "committee" && estimate ? box("shared-estimate") : null;
     const detail = box(
       "stack sharing-review",
       para(
@@ -164,6 +173,7 @@ export async function reviewCloud(ctx, targets, prompt, mode, feature, voice) {
       ),
       hint("Edits affect this send only. Review details yourself even after a local check."),
       ...[...grouped.values()].map(({ labels, review }) => stack(...labels, review.root)),
+      preview,
       mode === "video" ? para("One 3-second, 360p landscape video with generated audio.") : null,
       notice(
         "Provider charges and retention policies apply. Stopping a request may not prevent billing or remove data already sent.",
@@ -174,14 +184,34 @@ export async function reviewCloud(ctx, targets, prompt, mode, feature, voice) {
     function ready() {
       if (!detail.isConnected) return;
       const accept = $("dialogactions").querySelector(".primary");
-      if (accept) accept.disabled = entries.some(({ review }) => !review.ready());
+      if (!accept) return;
+      accept.disabled = true;
+      if (entries.some(({ review }) => !review.ready())) {
+        preview?.replaceChildren(hint("Review your edits to recalculate the estimate."));
+        return;
+      }
+      if (preview) {
+        const price = estimate(
+          entries.map(({ review }, index) => ({
+            member: cloud[index],
+            prompt: review.read(),
+          })),
+        );
+        preview.replaceChildren(price.node);
+        if (price.blocked) return;
+      }
+      accept.disabled = false;
     }
     const accepted = confirmAction("Send to cloud?", detail, "Send once");
     ready();
-    if (!(await accepted) || entries.some(({ review }) => !review.ready())) return null;
+    if (!(await accepted) || !valid() || entries.some(({ review }) => !review.ready())) return null;
     const issued = [];
     try {
       for (const { model, review } of entries) {
+        if (!valid()) {
+          await releaseApprovals(ctx, issued);
+          return null;
+        }
         const prompt = review.read();
         const { approvals } = await ctx.api("cloud-approve", {
           feature,
@@ -198,7 +228,7 @@ export async function reviewCloud(ctx, targets, prompt, mode, feature, voice) {
     }
   } catch (error) {
     // A caller may be restoring its editor after a declined or blocked review.
-    setTimeout(() => problem(error), 0);
+    if (valid()) setTimeout(() => problem(error), 0);
     return null;
   }
 }
@@ -219,10 +249,7 @@ export async function approveRound(ctx, assignments) {
     confirm: true,
   });
   return new Map(
-    recipients.map(({ role }, index) => [
-      role,
-      { feature: "market", role, approval: approvals[index] },
-    ]),
+    recipients.map(({ role }, index) => [role, { feature: "market", role, approval: approvals[index] }]),
   );
 }
 

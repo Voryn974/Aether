@@ -15,13 +15,13 @@ Each generation appears when it finishes, fails or is cancelled. Choosing severa
 
 Once a cloud provider has recorded chat tokens, choose **Set rates** beside it. Enter your input and output prices in US dollars per million tokens. For example, 100,000 input tokens at $2 per million and 50,000 output tokens at $6 per million give a $0.50 estimate. **Edit rates** changes or removes these prices.
 
-These prices apply to all chat models for this provider during this session, including earlier requests. The estimate combines reported and approximate token counts. Only providers with rates and available counts contribute to the amount shown. Aether does not check your account or fetch prices. [Committee’s optional round budget](committee-budget.md) shares these rates and checks an estimate before cloud calls in that feature. Media charges, discounts, cached token pricing, taxes and fees may change the actual bill. A provider may charge for a request that failed or was cancelled. Check your provider’s billing records for actual charges.
+These prices apply to all chat models for this provider during this session, including earlier requests. The estimate combines reported and approximate token counts. Only providers with rates and available counts contribute to the amount shown. Aether does not check your account or fetch prices. [Committee’s optional round budget](committee-budget.md) uses these prices by default. Model-specific overrides apply only to Committee estimates and reservations. The Usage dashboard always uses provider-wide prices. Media charges, discounts, cached token pricing, taxes and fees may change the actual bill. A provider may charge for a request that failed or was cancelled. Check your provider’s billing records for actual charges.
 
 ### Privacy and clearing
 
 The dashboard keeps session totals, optional rates and recent activity in renderer memory. Recent activity contains a display model label, provider name, local or cloud selection, format, completion time, duration, status and token counts. The dashboard does not store prompts, outputs, API keys, request identifiers, attachments or file paths. Model names themselves can be sensitive if you choose to share a screenshot.
 
-**Clear usage** removes the dashboard’s activity and rates. Existing conversations and generated media stay available. A request already running can add a new entry when it finishes. **Privacy & keys → Clear session** also clears usage. Closing Aether discards the session. These actions cannot erase a provider’s billing history or a separate runtime’s records.
+**Clear usage** removes the dashboard’s activity and rates, including Committee price overrides. Existing Committee reservations, conversations and generated media stay available. A request already running can add a new entry when it finishes. **Privacy & keys → Clear session** also clears usage. Closing Aether discards the session. These actions cannot erase a provider’s billing history or a separate runtime’s records.
 
 ## Machine
 

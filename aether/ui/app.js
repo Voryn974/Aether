@@ -401,6 +401,7 @@ const projects = initProjects({
 });
 const usage = initUsage({
   root: $("usage"),
+  clearCommitteeRates: () => committee?.clearPrices(),
   state,
   api,
   active: () => screen,
@@ -1067,8 +1068,8 @@ $("send").onclick = () => {
   if (current?.pending.length) current.pending.forEach(stop);
   else send();
 };
-function authorize(targets, prompt, mode, feature, voice) {
-  return reviewCloud(workspaceTools, targets, prompt, mode, feature, voice);
+function authorize(targets, prompt, mode, feature, voice, review) {
+  return reviewCloud(workspaceTools, targets, prompt, mode, feature, voice, review);
 }
 function history(chat, t, length) {
   if (!context || !local(t.provider)) return [];

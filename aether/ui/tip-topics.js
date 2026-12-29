@@ -192,7 +192,11 @@ export const topics = {
   committee: [
     "Compare and refine answers",
     "Open the model count dropdown, select participants and choose Done. Set effort where supported. Groups save reusable selections.",
+    "Use Budget to enter provider prices, optional model overrides and a round limit. Expand the estimate to review planned cloud calls.",
     "Enter one question and choose Ask committee. If memory is tight, review the warning and choose Run consecutively.",
+    "Choose Review on a reply to rate it, weight its model or write private feedback. The Review board ranks included replies and works before revealing names.",
+    "Choose Add claim to link exact passages. Mark support or disagreement and check an independent source yourself. Consensus does not verify a claim.",
+    "Choose Debate to assign roles and edit the context. Add review summary includes ratings and source references. Every pass requires a new approval.",
     "Choose one answer or tick Include on several replies. Combine & refine lets you select the writer and review the synthesis.",
   ],
   agents: [

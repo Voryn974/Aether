@@ -225,3 +225,141 @@
   gap: 5px;
   overflow-wrap: anywhere;
 }
+
+.cm-estimate,
+.cm-prices,
+.cm-price-warning,
+.cm-attachment,
+.cm-original {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.cm-estimate summary,
+.cm-prices summary,
+.cm-evidence summary {
+  font-weight: 650;
+  color: var(--selected-text);
+}
+.cm-estimate > .stack,
+.cm-price-entry,
+.cm-link-row,
+.cm-attachment {
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--field);
+  gap: 9px;
+  margin-block: 7px;
+}
+.cm-prices > .row {
+  align-items: end;
+  margin-block: 10px;
+}
+.cm-add-review {
+  align-self: start;
+}
+.cm-board {
+  padding: 14px 18px;
+}
+.cm-board > summary {
+  font-size: 14px;
+  font-weight: 650;
+}
+.cm-board > summary .hint,
+.cm-board > summary .chip {
+  margin-inline-start: 12px;
+}
+.cm-board-body {
+  padding-top: 7px;
+  border-top: 1px solid var(--edge);
+}
+.cm-rank {
+  font-size: 13px;
+}
+.cm-rank .cm-jump {
+  white-space: normal;
+  text-align: start;
+  overflow-wrap: anywhere;
+  padding: 1px;
+}
+.cm-rank meter {
+  display: block;
+  width: 100%;
+  height: 8px;
+  margin-top: 6px;
+}
+.cm-rank meter::-webkit-meter-bar {
+  border: none;
+  background: var(--lift);
+}
+.cm-rank meter::-webkit-meter-optimum-value {
+  background: var(--accent);
+}
+.cm-claim-card {
+  border: 1px solid var(--edge);
+  padding: 14px;
+  border-radius: 13px;
+  background: var(--field);
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.cm-claim-card .stack {
+  gap: 7px;
+}
+.cm-votes {
+  display: flex;
+  height: 7px;
+  gap: 2px;
+  border-radius: 5px;
+  overflow: hidden;
+}
+.cm-vote-supports {
+  background: var(--mint);
+}
+.cm-vote-challenges {
+  background: var(--warn);
+}
+.cm-vote-unclear {
+  background: var(--accent);
+}
+.cm-vote-unmarked {
+  background: var(--line-hi);
+}
+.cm-evidence blockquote {
+  white-space: pre-wrap;
+  padding: 3px 12px;
+  border-left: 2px solid var(--selected-line);
+  color: var(--soft);
+  margin: 0;
+}
+.cm-evidence .subtle {
+  white-space: normal;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.cm-answer mark {
+  color: var(--text);
+  background: var(--selected);
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+}
+.cm-link-row .cm-stance {
+  width: auto;
+  max-width: 100%;
+}
+.cm-quote-preview {
+  max-height: 160px;
+  overflow: auto;
+  white-space: pre-wrap;
+  line-height: 1.6;
+  color: var(--soft);
+}
+.cm-card .cm-card-actions {
+  gap: 6px;
+}
+.cm-card-actions .subtle {
+  padding: 6px;
+}
+.cm-card-actions .secondary,
+.cm-card-actions .primary {
+  padding: 8px 11px;
+}
