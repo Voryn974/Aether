@@ -28,6 +28,11 @@ body.quick-mini #activity-toggle {
   overflow: auto;
   scrollbar-gutter: stable both-edges;
 }
+/* Leave space for the focus ring when a note changes the row height. */
+.act-board button,
+.act-board input[type="search"] {
+  scroll-margin: 6px;
+}
 .act-content {
   margin: auto;
   max-width: 1100px;

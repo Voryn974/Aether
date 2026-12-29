@@ -15,6 +15,9 @@ Python counts exclude a Windows-only drive test skipped on Linux and one planner
 
 ## Checks added for 0.7.0
 
+- At 720 × 580, edited a personal Activity note with the keyboard, filtered the agent out and refreshed the list during Save and Escape. Checked that focus remained visible at 1× and at 1.5× with 18 px minimum text. The offscreen test simulated a roster refresh without running a model.
+- Rehearsed Linux package upgrades from 0.5 to 0.6 with both public Debian packages in separate temporary roots. Checked paths, links, contents and removal while keeping a synthetic profile. This used unprivileged ownership mapping and did not configure system dependencies.
+
 - Used a narrow Base window to move an agent excerpt through a project, an encrypted file and a one-message reference. The private Activity note stayed out of the project. Saving, retrying or canceling left unrelated drafts and references intact.
 - Confirmed that an approved chat move survives a delayed write and a profile restart. During a move, manual and spoken sends wait. Moving away and back or changing references during a simulated cloud approval canceled the pending request without losing the draft.
 - Created synthetic profiles in both editions, upgraded directly and through successive 0.3.1, 0.4, 0.5, 0.6 and 0.7 development revisions, changed passwords and restored eight older backups on Linux. The Full planner survived edits from Base. A private paper journal survived recovery and stayed out of project transfers.

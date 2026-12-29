@@ -16,7 +16,7 @@ import {
 } from "./kit.js";
 import { icon } from "./icons.js";
 
-function editNote(role, repaint) {
+function editNote(role, repaint, restoreFocus) {
   const note = editArea(role.note || "", "Remember to check…", 600, 5);
   note.id = "act-note";
   const save = btn(
@@ -40,6 +40,15 @@ function editNote(role, repaint) {
     ),
     [btn("Cancel", null, closeModal), save],
   );
+  // A task can finish and replace the opener while the dialog is open.
+  // Check ownership before the shared dialog clears its contents on close.
+  const dialog = note.closest("dialog");
+  function returnToNote() {
+    if (dialog.open && note.isConnected) return; // Late close from a previous dialog.
+    dialog.removeEventListener("close", returnToNote, true);
+    if (!dialog.open && note.isConnected) restoreFocus(dialog);
+  }
+  dialog.addEventListener("close", returnToNote, true);
   note.focus();
 }
 
@@ -92,6 +101,17 @@ export function agentTasks({ activity, spaces, status, badge, cancel, open, prov
   );
   body.append(content);
 
+  function restoreControl(key, reveal) {
+    if (!body.getClientRects().length || document.querySelector("dialog[open]")) return;
+    // Editing a note can remove the last match for the current search.
+    const target =
+      Array.from(result.querySelectorAll("[data-focus]")).find(
+        (button) => button.dataset.focus === key,
+      ) ?? search;
+    target.focus({ preventScroll: true });
+    if (reveal || target === search) target.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+
   function card({ role, group, state, kind, current }) {
     const model = role.target,
       source = model && provider(model.provider);
@@ -99,7 +119,15 @@ export function agentTasks({ activity, spaces, status, badge, cancel, open, prov
     jump.dataset.focus = "open-" + role.id;
     jump.setAttribute("aria-label", "Open " + role.name + " in " + group.name);
     const note = tool((role.note ? "Edit" : "Add") + " note for " + role.name, "edit", () =>
-      editNote(role, paint),
+      editNote(role, paint, (dialog) => {
+        const active = document.activeElement;
+        if (
+          active === document.body ||
+          dialog.contains(active) ||
+          active?.dataset.focus === note.dataset.focus
+        )
+          restoreControl(note.dataset.focus, true);
+      }),
     );
     note.classList.add("act-note");
     note.dataset.focus = "note-" + role.id;
@@ -137,7 +165,12 @@ export function agentTasks({ activity, spaces, status, badge, cancel, open, prov
   }
 
   function paint() {
-    const focus = document.activeElement?.dataset.focus;
+    const active = document.activeElement;
+    const focus = result.contains(active) && active.dataset.focus;
+    // Preserve an intentional scroll away from the focused row during background updates.
+    const bounds = focus && active.getBoundingClientRect();
+    const viewport = focus && body.getBoundingClientRect();
+    const visibleFocus = focus && bounds.bottom > viewport.top && bounds.top < viewport.bottom;
     const running = activity.log.running(),
       byRole = new Map(running.map((item) => [item.roleId, item]));
     const roster = spaces.flatMap((group, index) =>
@@ -194,10 +227,7 @@ export function agentTasks({ activity, spaces, status, badge, cancel, open, prov
     archive.replaceChildren();
     const recent = activity.recent((id) => lookup.get(id));
     if (recent) archive.append(recent);
-    if (focus)
-      Array.from(result.querySelectorAll("[data-focus]"))
-        .find((b) => b.dataset.focus === focus)
-        ?.focus({ preventScroll: true });
+    if (focus) restoreControl(focus, visibleFocus);
     activity.tick();
   }
   search.oninput = groups.onchange = filter.onchange = paint;

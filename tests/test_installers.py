@@ -191,5 +191,6 @@ class InstallerTests(unittest.TestCase):
             app = f"/opt/aether-{edition.lower()}/Aether/Aether"
             entry = installers._desktop_entry(edition)
             self.assertIn("Name=Aether " + edition, entry)
+            self.assertIn("Categories=Utility;\n", entry)
             self.assertIn(f"Exec={app}\n", entry)
             self.assertIn(f"Exec={app} --offline\n", entry)

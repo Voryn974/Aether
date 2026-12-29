@@ -155,7 +155,7 @@ Comment=Local AI assistant and creative studio
 Exec=/opt/{name}/Aether/Aether
 Icon={name}
 Terminal=false
-Categories=Utility;Graphics;
+Categories=Utility;
 StartupNotify=true
 Actions=Offline;
 

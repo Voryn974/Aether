@@ -169,8 +169,59 @@ def projects_and_drafts(ui):
     ui.check_size()
 
 
+def note_focus(ui):
+    """Keep the edited row reachable when it grows, disappears or is replaced."""
+    button = ".act-role[data-role='1'] .act-note"
+    ui.wait("document.querySelector('.act-board')")
+    # Start at the bottom edge. A new line of text pushes the button down.
+    focus(ui, button)
+    ui.js("document.activeElement.scrollIntoView({block:'end'})")
+    key(ui, Qt.Key_Return)
+    focused(ui, "#act-note")
+    ui.write("#act-note", "Evening task\nCheck framing\nChoose a print")
+    enter(ui, "#act-note-save")
+    focused(ui, button)
+    ui.wait("""(() => {
+        const note = document.activeElement.getBoundingClientRect();
+        const board = document.querySelector('.act-board').getBoundingClientRect();
+        return note.top >= board.top && note.bottom <= board.bottom;
+    })()""")
+    # The note is the only reason this row matches. Do not lose keyboard
+    # focus when editing it removes the card from the current results.
+    focus(ui, "#act-search")
+    ui.write("#act-search", "Check framing")
+    ui.wait("document.querySelectorAll('.act-role').length === 1")
+    enter(ui, button)
+    ui.write("#act-note", "Choose a print")
+    enter(ui, "#act-note-save")
+    ui.wait("!document.querySelector('.act-role')")
+    focused(ui, "#act-search")
+    ui.write("#act-search", "")
+    # Repaint just as a task completing would, without running a model.
+    for cancel in (True, False):
+        enter(ui, button)
+        focused(ui, "#act-note")
+        ui.write("#act-note", "Choose a second print")
+        ui.js("""{
+            const previous = document.querySelector('.act-role .act-note');
+            document.querySelector('#act-search').dispatchEvent(new Event('input'));
+            window.noteReplaced = !previous.isConnected;
+        }""")
+        assert ui.js("window.noteReplaced")
+        focused(ui, "#act-note")
+        if cancel:
+            key(ui, Qt.Key_Escape)
+        else:
+            enter(ui, "#act-note-save")
+        focused(ui, button)
+        expected = "Choose a print" if cancel else "Choose a second print"
+        assert ui.js("document.querySelector('.act-memo').textContent") == expected
+
+
 def agent_profiles(ui):
     enter(ui, "#sidebar [data-screen=agents]")
+    enter(ui, "#ag-activity")
+    note_focus(ui)
     for mode in ("canvas", "activity", "map"):
         enter(ui, "#ag-" + mode)
         focused(ui, "#ag-" + mode + "[aria-pressed=true]")

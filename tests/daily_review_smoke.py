@@ -92,7 +92,7 @@ def closed(ui):
 
 
 def save(ui):
-    ui.click("#dialogactions .primary")
+    ui.click("#dialog[open] #dialogactions .primary")
     closed(ui)
 
 
@@ -177,21 +177,41 @@ def briefing(ui):
 
 
 def calendar(ui):
+    checkbox = "#dialog[open] .event-form #keep-overlaps"
+    checked = f"document.querySelector({json.dumps(checkbox)}).checked"
+
+    def review_standup():
+        # A cancelled dialog keeps its title and may retain its controls until
+        # the queued close event. Only inspect the newly opened review.
+        includes(ui, "#dialog[open] #dialogtitle", "Reopen event")
+        includes(ui, "#dialog[open] .busy-review", "Review <em>notes</em>")
+        ui.wait(f"document.querySelector({json.dumps(checkbox)})")
+        assert not ui.js(checked)
+
     # Completing the event frees a time slot. Reopening it from either
     # checkbox must review any overlap, and cancellation leaves it completed.
     toggle = '.schedule-block [aria-label="Team standup"]'
     ui.click(toggle)
     ui.wait(f"document.querySelector({json.dumps(toggle)})?.getAttribute('aria-checked')==='true'")
     ui.click(toggle)
-    includes(ui, "#dialogtitle", "Reopen event")
-    includes(ui, ".busy-review", "Review <em>notes</em>")
+    review_standup()
+    ui.js(f"document.querySelector({json.dumps(checkbox)}).dataset.cancelled = 'true'")
     ui.by_text("Cancel")
     closed(ui)
     assert records(ui, "event")[1]["done"]
     ui.click("#rail [data-screen=calendar]")
     ui.click('.agenda [aria-label="Complete Team standup"]')
-    includes(ui, "#dialogtitle", "Reopen event")
-    ui.click("#keep-overlaps")
+    review_standup()
+    assert not ui.js("!!document.querySelector('#dialog[open] #keep-overlaps[data-cancelled]')")
+    # Save alone cannot approve even an unchanged overlap. Wait for the
+    # calendar recheck to replace the original unchecked control.
+    ui.js(f"document.querySelector({json.dumps(checkbox)}).dataset.unapproved = 'true'")
+    ui.click("#dialog[open] #dialogactions .primary")
+    ui.wait("document.querySelector('#dialog[open] #keep-overlaps:not([data-unapproved])')", 12)
+    review_standup()
+    assert records(ui, "event")[1]["done"]
+    ui.click(checkbox)
+    assert ui.js(checked)
     save(ui)
     assert not records(ui, "event")[1]["done"]
     ui.click(".agenda .busy-launch")
@@ -209,16 +229,18 @@ def calendar(ui):
     fill(ui, ".event-form [type=time]", "13:30")
     fill(ui, ".event-form select", "7")
     fill(ui, ".event-form [type=number]", 8)
-    ui.click("#dialogactions .primary")
-    includes(ui, ".busy-review", "Later event")
+    ui.click("#dialog[open] #dialogactions .primary")
+    includes(ui, "#dialog[open] .busy-review", "Later event")
     assert len(records(ui, "event")) == 3
-    ui.click("#keep-overlaps")
+    ui.click(checkbox)
+    assert ui.js(checked)
     fill(ui, ".event-form [type=time]", "13:45")
     assert ui.js("document.querySelector('.busy-review').hidden")
-    ui.click("#dialogactions .primary")
-    ui.wait("document.querySelector('#keep-overlaps')")
-    assert not ui.js("document.querySelector('#keep-overlaps').checked")
-    ui.click("#keep-overlaps")
+    ui.click("#dialog[open] #dialogactions .primary")
+    ui.wait(f"document.querySelector({json.dumps(checkbox)})")
+    assert not ui.js(checked)
+    ui.click(checkbox)
+    assert ui.js(checked)
     save(ui)
     assert len(records(ui, "event")) == 11
 

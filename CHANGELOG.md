@@ -16,6 +16,8 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Fixed
 
+- Saving or canceling a private Activity note now brings its button back into view, even when a task finishes during the edit. If the note stops matching your search, focus returns to the search field.
+- Linux launchers now use a single menu category to avoid duplicate entries on some desktops.
 - A chat now stays in its new project after a quick reply, even if you close the move dialog during a slow save. Other chats remain usable. Moving a chat away and back or changing one-time references cancels pending cloud approval without losing the draft.
 - Typing during a slow project save or planner update could make the desktop wait for storage. Routine cleanup now retries later. Idle locking, permission resets and approval deadlines still apply.
 - A Standard session now warns you that closing or clearing it removes projects, notes, memories and Studio presets. Export each project first to keep selected records. Save chat text and General memories separately.
