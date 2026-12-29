@@ -113,9 +113,39 @@ def check_launch(root: Path, *, mac_name="Aether.app") -> None:
                     print("Vulkan runtime included. This Windows machine has no Vulkan loader.")
                     continue
             subprocess.run([str(program), "--version"], check=True, env=env, cwd=tmp, timeout=60)
-        subprocess.run(
-            [str(app), "--offline", "--check"], check=True, env=env, cwd=tmp, timeout=120
-        )
+        _launch_desktop(app, env, tmp)
+
+
+def _launch_desktop(app: Path, env: dict, tmp: str) -> None:
+    """Check the normal GUI path and give build operators actionable timeout details."""
+    command = [str(app), "--offline", "--check"]
+    if sys.platform != "darwin":
+        subprocess.run(command, check=True, env=env, cwd=tmp, timeout=120)
+        return
+    # On macOS a stuck Qt helper or a native startup dialog may never reach
+    # the in-app timer. Only sample the just-built program in its empty home.
+    with subprocess.Popen(command, env=env, cwd=tmp) as desktop:
+        try:
+            result = desktop.wait(timeout=75)
+        except subprocess.TimeoutExpired:
+            trace = Path(tmp) / "sample.txt"
+            try:
+                subprocess.run(
+                    ["/usr/bin/sample", str(desktop.pid), "1", "-file", str(trace)],
+                    check=False,
+                    timeout=15,
+                )
+                if trace.is_file():
+                    callgraph = trace.read_text("utf-8", errors="replace").partition("Call graph:")[
+                        2
+                    ]
+                    print(callgraph.split("Binary Images:")[0][:8000], flush=True)
+            finally:
+                if desktop.poll() is None:
+                    desktop.kill()
+            raise
+        if result:
+            raise subprocess.CalledProcessError(result, command)
 
 
 def main() -> None:
