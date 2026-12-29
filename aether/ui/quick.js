@@ -63,6 +63,7 @@ export function quickAI(ctx, value = "", purpose = "events") {
         type.value === "water" ? "I drank two 12 fl oz glasses of water" : "Lunch on Tuesday at 12:30";
   };
   modelForm(ctx, {
+    feature: () => (type.value === "water" ? "nutrition" : "planner"),
     title: "Plan with AI",
     body: stack(
       field("Create", type),

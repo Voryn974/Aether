@@ -12,6 +12,7 @@ from xml.parsers import expat
 from .direct_https import DirectError, DirectHTTPS, check
 from .market_transport import NEWS as _HOST
 from .market_transport import MarketProxyHTTPS, ProxyError
+from .network_monitor import destination
 
 _PATH = "/arc/outboundfeeds/rss/"
 _MAX_BYTES = 2 << 20
@@ -98,6 +99,7 @@ def read_headlines(cancelled, *, proxy: bool = False):
     conn = response = None
     try:
         conn = transport(_HOST, cancelled, deadline)
+        destination(_HOST, proxy=proxy)
         conn.connect()
         check(cancelled, deadline)
         conn.request(

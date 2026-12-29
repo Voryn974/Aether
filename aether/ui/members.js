@@ -1,5 +1,6 @@
 // Chat-capable models only. No automatic discovery of local HTTP services.
 import { make, box, row, stack, para, hint, chip, format, notice, confirmAction } from "./kit.js";
+import { releaseApprovals } from "./sharing.js";
 
 // The managed llama.cpp worker has a 2,048-token context. Keep an approximate
 // text allowance after adding instructions. Other runtimes set their own limits.
@@ -66,7 +67,7 @@ export async function approveMembers(
   strategy,
   valid = () => true,
   prompts = null,
-  { allowRemoval = false } = {},
+  { allowRemoval = false, feature = ctx.root?.id } = {},
 ) {
   if (!members.length || !prompt.trim()) throw Error("Choose a model and enter a prompt.");
   if (prompt.length > 32768 || members.some((m) => prompts?.get(m.key)?.length > 32768))
@@ -108,7 +109,7 @@ export async function approveMembers(
       await ctx.api("stop", { expected: plan.release });
       await ctx.refresh();
       return valid()
-        ? approveMembers(ctx, members, prompt, strategy, valid, prompts, { allowRemoval })
+        ? approveMembers(ctx, members, prompt, strategy, valid, prompts, { allowRemoval, feature })
         : null;
     }
     if (tooLarge.length) {
@@ -185,13 +186,22 @@ export async function approveMembers(
     if (prompts)
       ticket.memberPrompts = Object.fromEntries(locals.map((m) => [m.id, prepared.get(m.key)]));
   }
-  if (
-    !valid() ||
-    (cloud.length && !(await ctx.authorize(cloud, prepared.get(cloud[0].key), "chat"))) ||
-    !valid()
-  )
-    return null;
-  return { members, ticket, prompt, prompts: prepared };
+  if (!valid()) return null;
+  const reviews = new Map();
+  if (cloud.length) {
+    const approved = await ctx.authorize(cloud, prepared.get(cloud[0].key), "chat", feature);
+    if (!approved) return null;
+    if (!valid()) {
+      await releaseApprovals(ctx, approved);
+      return null;
+    }
+    cloud.forEach(({ key }, index) => {
+      const { prompt, ...grant } = approved[index];
+      prepared.set(key, prompt);
+      reviews.set(key, grant);
+    });
+  }
+  return { members, ticket, prompt, prompts: prepared, reviews };
 }
 
 export function createRun(ctx) {
@@ -203,7 +213,7 @@ export function createRun(ctx) {
     cleared = forget === true;
     for (const control of controls) ctx.stop(control);
   }
-  async function execute({ members, ticket, prompt, prompts }, finished, progress) {
+  async function execute({ members, ticket, prompt, prompts, reviews }, finished, progress) {
     const queue = members.filter((m) => !m.id),
       downloaded = members.filter((m) => m.id);
     async function local() {
@@ -254,6 +264,7 @@ export function createRun(ctx) {
               provider: m.provider,
               model: m.model,
               prompt: prompts?.get(m.key) || prompt,
+              ...reviews?.get(m.key),
               prepared: true,
               effort: m.effort,
               confirm: m.provider,
@@ -273,6 +284,7 @@ export function createRun(ctx) {
     const count = Math.min(4, queue.length);
     for (let i = 0; i < count; i++) work.push(worker());
     await Promise.all(work);
+    if (stopped && reviews?.size) await releaseApprovals(ctx, [...reviews.values()]);
   }
   return {
     stop,

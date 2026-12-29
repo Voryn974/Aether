@@ -59,6 +59,8 @@ ASSETS = {
     "/project-forms.js": ("project-forms.js", "text/javascript"),
     "/quick-search.js": ("quick-search.js", "text/javascript"),
     "/quick-layout.js": ("quick-layout.js", "text/javascript"),
+    "/sharing.js": ("sharing.js", "text/javascript"),
+    "/redact.js": ("redact.js", "text/javascript"),
     "/studio-raster.js": ("studio-raster.js", "text/javascript"),
     "/studio-source.js": ("studio-source.js", "text/javascript"),
     "/studio-families.js": ("studio-families.js", "text/javascript"),
@@ -100,6 +102,7 @@ ASSETS = {
 }
 for stem in (
     "quick-access",
+    "privacy",
     "studio",
     "projects",
     "voice",

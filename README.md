@@ -105,7 +105,7 @@ Keep **Model downloads** off after installation if you want to stay local. The [
 1. In Privacy & keys, turn on Cloud APIs. Add your own key for the provider you want.
 2. Expand its chat models. Refresh from provider or add the exact API model ID available to your account.
 3. In Assistant, open Select model and choose the provider and model. Adjust reasoning effort when supported.
-4. Review the text before Send once. The provider can retain data and charge for requests.
+4. Use Check sensitive data to preview possible redactions locally. Apply them or edit the text yourself. Review the final copy before Send once. Providers can retain data and charge for requests.
 
 </details>
 
@@ -548,8 +548,9 @@ See the [Studio walkthrough](docs/studio.md), [CPU and GPU settings](docs/render
 <summary>Control external access</summary>
 
 1. Enable only what you need. Cloud APIs, downloads, Inbox connections and market data have separate switches.
-2. Add provider keys only in the key fields. Aether keeps them in memory for the session.
-3. Lock for session blocks new external requests in Aether until restart. Use OS isolation to restrict separate services too.
+2. In Cloud access by feature, choose Block to keep a feature local. Ask first still requires your approval.
+3. Add key connects for this session. Where available, expand the OS store under a provider to save, load or delete a key for this profile.
+4. Open Request monitor to see which hosts Aether tried to contact. Lock for session blocks new external requests until restart. Use OS isolation to restrict separate services too.
 
 </details>
 
@@ -695,7 +696,7 @@ Choose up to six notes to ask a question. The crystal control in Assistant and *
 
 Open **[Custom instructions](docs/instructions.md)** once. Choose **Professional** and **No emojis** or write your own rules. After saving, every eligible text request gets your style automatically. Switch off **Apply to cloud models too** for local-only preferences.
 
-For cloud use, enable **Cloud APIs** under **Privacy & keys** and enter your own session key. Use **Refresh from provider** or add a documented API model ID. [Reasoning effort](docs/cloud-models.md) appears where the selected model supports it. Provider access and billing are separate from consumer subscriptions. Review prompts and destinations before approving a request. Market research also offers a one-round approval for future evidence and AI handoffs.
+For cloud use, enable **Cloud APIs** under [Privacy & keys](docs/privacy.md) and enter your own session key. You can save a copy in a supported OS credential store, block cloud use by feature, edit a prompt before sending and check recent destinations. Use **Refresh from provider** or add a documented API model ID. [Reasoning effort](docs/cloud-models.md) appears where the selected model supports it. Provider access and billing are separate from consumer subscriptions. Review prompts and destinations before approving a request. Market research also offers a one-round approval for future evidence and AI handoffs.
 
 | Tool | How to use it |
 | --- | --- |

@@ -8,6 +8,7 @@ from threading import Event
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QFileDialog
 
 from aether import generation, headlines, market, models
@@ -166,9 +167,15 @@ def use_committee(ui, calls):
     assert field(ui, "#prompt") == "Keep this draft."
     ui.click("#sessions .session-open")
     assert field(ui, "#prompt") == "Unsent chat message."
+    ui.click("#quick-toggle")
+    ui.wait("document.body.classList.contains('quick-mini')")
     start(ui, "#messages .linked-action", "inbox")
+    ui.click("#quick-toggle")
+    assert ui.js("document.body.classList.contains('quick-mini')")
     assert field(ui, "#linked-text") == ANSWER
     apply(ui, "inbox")
+    ui.wait("!document.body.classList.contains('quick-mini') && innerWidth >= 720")
+    assert not ui.window.windowFlags() & Qt.WindowType.WindowStaysOnTopHint
     assert field(ui, "#in-draft") == ANSWER
     assert ui.js("document.querySelectorAll('.in-message').length") == 2
     ui.click(".in-message")

@@ -1,11 +1,13 @@
 // A user approves a single frozen plan. Only its fixed list of roles can run.
 // Feed content and AI output never choose a route, invoke tools or start a new round.
 import { createRun, promptLimit } from "./members.js";
+import { approveRound, releaseApprovals } from "./sharing.js";
 import { chooseHeadlines } from "./research-plan.js";
 import {
   observations,
   evidenceText,
   roleFacts,
+  rolePreamble,
   rolePrompt,
   responseRoom,
   late,
@@ -107,6 +109,25 @@ export function researchJob(ctx, round, current, repaint) {
   }
   async function start() {
     ensure();
+    const approvals =
+      !plan.reviewCloud && cloud.length
+        ? await approveRound(
+            ctx,
+            cloud.map(({ role, model }) => ({
+              role,
+              model,
+              prefix: ctx.prepare(rolePreamble(role, plan), "chat", true),
+            })),
+          )
+        : new Map();
+    try {
+      await run(approvals);
+    } finally {
+      await releaseApprovals(ctx, [...approvals.values()]);
+    }
+  }
+  async function run(approvals) {
+    ensure();
     round.evidence = await gather();
     ensure();
     const anchor = round.evidence.snapshots[0];
@@ -140,11 +161,14 @@ export function researchJob(ctx, round, current, repaint) {
       round.status = role[0] + " is reviewing the evidence · " + (i + 1) + " of " + steps.length;
       round.active = role[0];
       repaint();
-      const prompt = step.prompt(round.posts);
+      let prompt = step.prompt(round.posts);
+      let grant = approvals.get(role[0]);
       if (!model.local && plan.reviewCloud) {
-        const accepted = await ctx.authorize([{ ...model, prepared: true }], prompt, "chat");
+        const accepted = await ctx.authorize([{ ...model, prepared: true }], prompt, "chat", "market");
         ensure();
         if (!accepted) throw Error("Cloud request declined. Remaining roles were stopped.");
+        grant = accepted[0];
+        prompt = grant.prompt;
       }
       const local = await ticket(model, prompt);
       ensure();
@@ -153,6 +177,7 @@ export function researchJob(ctx, round, current, repaint) {
         ticket: local,
         prompt,
         prompts: new Map([[model.key, prompt]]),
+        reviews: grant ? new Map([[model.key, grant]]) : null,
       };
       let answer;
       await runner.execute(request, (_, value) => {

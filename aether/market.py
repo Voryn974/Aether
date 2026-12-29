@@ -19,6 +19,7 @@ from .direct_https import DirectError, DirectHTTPS, check
 from .market_transport import EXCHANGE as _EXCHANGE
 from .market_transport import SENTIMENT as _SENTIMENT
 from .market_transport import MarketProxyHTTPS, ProxyError
+from .network_monitor import destination
 
 SYMBOLS = ("BTC", "ETH", "SOL", "ADA", "AVAX", "DOGE", "LINK", "LTC", "XRP", "BCH")
 _STEPS = {"1h": 3600, "1d": 86400}
@@ -269,6 +270,7 @@ def _public_json(host: str, path: str, cancelled: Cancelled, *, proxy: bool = Fa
         transport = MarketProxyHTTPS if proxy else DirectHTTPS
         connection = transport(host, cancelled, deadline)
         try:
+            destination(host, proxy=proxy)
             connection.connect()
             check(cancelled, deadline)
             connection.request(

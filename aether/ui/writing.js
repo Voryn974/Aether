@@ -2,6 +2,7 @@ import { makeEffort } from "./effort.js";
 // A single-use, context-free writing request shared by Inbox and Obsidian.
 // Prompts are ordinary text. There are no model actions or implicit attachments.
 import {
+  $,
   make,
   box,
   stack,
@@ -162,10 +163,11 @@ export function initWriting(ctx) {
         );
         if (!current()) return;
         if (!request || request.remove) {
-          present();
+          if (ctx.active() === ctx.root.id && !$("dialog").open) present();
           return;
         }
-        closeModal();
+        // Cloud review closes before native approval returns. A newer dialog may now be open.
+        if (body.isConnected) closeModal();
         lastKey = model.key;
         const run = createRun(ctx);
         pending = run;

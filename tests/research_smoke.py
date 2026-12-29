@@ -230,15 +230,23 @@ def exercise(ui):
         high = ui.app.providers["openai"]["effort"][name].index("high") + 1
         write(".desk-picker > .stack:last-child .effort-slider", str(high))
         click("#dialogactions .primary")
-        write("#mr-question", "Run a practice comparison for SOL.")
+        write("#mr-question", "Run a practice comparison for SOL. Contact test@example.test.")
         review()
         assert js("document.querySelector('#mr-source').value==='demo'")
+        ui.by_text("Check sensitive data")
+        assert js("document.querySelector('#mr-approve').disabled") and len(requests) == 7
+        ui.by_text("Apply redactions")
+        assert "[Email]" in js("document.querySelector('.shared-exact').textContent")
         click("#mr-approve")
         assert js("document.querySelector('#dialog').open") and len(requests) == 7
         click("#mr-share")
         approve()
         finished()
         assert feed.call_count == 2 and news.call_count == 1 and len(requests) == 13
+        assert all(
+            "[Email]" in r["prompt"] and "test@example.test" not in r["prompt"]
+            for r in requests[-6:]
+        )
         assert requests[-1]["provider"] == "openai" and requests[-1]["options"]["effort"] == "high"
         assert all(r["provider"] == "ollama" for r in requests[:-1])
         assert "Skeptic synthetic reply" in requests[-1]["prompt"]

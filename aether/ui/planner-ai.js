@@ -27,7 +27,16 @@ import { slots, capitalize, pretty, shift, round } from "./dates.js";
 
 export function modelForm(
   ctx,
-  { title, body, prompt, review, structured = true, action = "Generate draft", onCancel = closeModal },
+  {
+    title,
+    body,
+    prompt,
+    review,
+    feature,
+    structured = true,
+    action = "Generate draft",
+    onCancel = closeModal,
+  },
 ) {
   const providers = ctx.state.providers.filter((p) => p.modes.chat);
   const initial = ctx.selected().find((t) => ctx.provider(t.provider)?.local);
@@ -112,9 +121,15 @@ export function modelForm(
       approvedLocal.ticket.structured = structured;
     }
     if (!p.local) {
-      const approved = await ctx.authorize([target], text, "chat");
+      const approved = await ctx.authorize(
+        [target],
+        text,
+        "chat",
+        typeof feature === "function" ? feature() : feature,
+      );
       if (ctx.root.hidden || d.open) return;
       if (!approved) return present();
+      Object.assign(target, approved[0]);
     }
     const controller = {};
     const temporary = approvedLocal ? createRun(ctx) : null;
@@ -155,7 +170,7 @@ export function modelForm(
       } else {
         answer = await ctx.job(
           "generate",
-          { ...target, mode: "chat", prompt: text, confirm: id, structured },
+          { prompt: text, ...target, mode: "chat", confirm: id, structured },
           controller,
         );
       }
@@ -384,6 +399,7 @@ export function suggestMeals(ctx, { day, slot }) {
   };
   modelForm(ctx, {
     title: "Plan with AI",
+    feature: "nutrition",
     body,
     structured: "meal",
     prompt: () => {

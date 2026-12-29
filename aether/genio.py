@@ -20,6 +20,8 @@ from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 
+from .network_monitor import destination
+
 MIB = 1 << 20
 MEDIA_LIMIT = 64 * MIB
 CLOUD_HOSTS = {
@@ -273,6 +275,7 @@ class Call:
                     timeout=min(timeout, 10),
                     context=tls_context(),
                 )
+                destination(CLOUD_HOSTS[self.provider])
             else:
                 raise GenerationError("Unknown generation service.")
             try:

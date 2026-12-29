@@ -287,6 +287,7 @@ export function foodAI(ctx, initial, back) {
     maxLength: 1000,
   });
   modelForm(ctx, {
+    feature: "nutrition",
     title: "Estimate food with AI",
     body: stack(
       field("Food and portion", description),

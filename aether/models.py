@@ -48,6 +48,7 @@ from .model_files import (
     local_checkpoint_name,
     safetensors_category,
 )
+from .network_monitor import destination
 
 _MIB = 1024**2
 _GIB = 1024**3
@@ -832,6 +833,14 @@ def _check_url(url):
         raise RuntimeError("The model host redirected outside the approved HTTPS origins.")
 
 
+class _ModelTLS(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        # urllib uses this handler for each hop, including approved delivery hosts.
+        _check_url(req.full_url)
+        destination(urllib.parse.urlsplit(req.full_url).hostname, proxy=None)
+        return super().https_open(req)
+
+
 class _Redirect(urllib.request.HTTPRedirectHandler):
     def __init__(self, cancelled):
         self.cancelled = cancelled
@@ -851,7 +860,7 @@ def _open(url, cancelled=lambda: False, *, offset=0):
     if offset:
         request.add_header("Range", f"bytes={offset}-")
     try:
-        https = urllib.request.HTTPSHandler(context=tls_context())
+        https = _ModelTLS(context=tls_context())
         response = urllib.request.build_opener(https, _Redirect(cancelled)).open(
             request, timeout=20
         )

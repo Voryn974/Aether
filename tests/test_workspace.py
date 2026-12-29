@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from aether import generation
 from aether.app import Workspace
+from tests.privacy_support import reviewed
 
 
 class WorkspaceTests(unittest.TestCase):
@@ -95,7 +96,7 @@ class WorkspaceTests(unittest.TestCase):
                 "history": [{"role": "user", "content": "earlier text"}],
                 "options": {"workflow": "private workflow", "negative": "local text"},
             }
-            ticket = self.api("generate", msg)
+            ticket = self.api("generate", reviewed(self.api, msg))
             self.assertEqual(self.outcome(ticket)["result"], {"text": "Answer"})
             self.assertEqual(provider.call_args.kwargs["api_key"], "example-session-key")
             body = provider.call_args.args[0]
@@ -146,7 +147,7 @@ class WorkspaceTests(unittest.TestCase):
         with patch.object(
             generation, "generate", return_value={"mime": "image/png", "data": b"image"}
         ) as send:
-            ticket = self.api("generate", payload)
+            ticket = self.api("generate", reviewed(self.api, payload, "studio-image"))
             self.assertEqual(self.outcome(ticket)["status"], "media")
             self.assertEqual(send.call_args.args[0]["options"], {})
             self.assertEqual(self.api("media", ticket), ("image/png", b"image"))
@@ -258,7 +259,7 @@ class WorkspaceTests(unittest.TestCase):
             return {"text": "uncollected"}
 
         with patch.object(generation, "generate", side_effect=wait):
-            ticket = self.api("generate", self.cloud)
+            ticket = self.api("generate", reviewed(self.api, self.cloud))
             self.assertTrue(ready.wait(2))
             self.enable(False, False)
             self.assertEqual(self.outcome(ticket)["status"], "error")

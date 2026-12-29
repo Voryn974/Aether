@@ -20,6 +20,7 @@ import {
 import { disclosure } from "./desk.js";
 import { rolePrompt, followContext } from "./research-data.js";
 import { proposePlan } from "./research-plan.js";
+import { permission, reviewText } from "./sharing.js";
 
 function tick(label, checked, id) {
   const control = input("", "", "checkbox");
@@ -56,6 +57,7 @@ export function reviewResearch(
   // Keep edits when the model picker is reopened. Cloud consent always resets.
   if (editing) Object.assign(suggestion, editing);
   const cloud = assignments.filter((a) => !a.model.local);
+  if (cloud.length) permission(ctx, "market");
   if (suggestion.offline && cloud.length)
     return toast("Your question asks for offline research. Assign local models to these roles.");
   const preference =
@@ -121,7 +123,18 @@ export function reviewResearch(
     editing?.include ?? true,
     "mr-context",
   );
-  const context = discussion ? stack(include.root, make("pre", "mr-quoted", discussion)) : null;
+  const questionReview = cloud.length
+    ? reviewText(question, { label: "Research question", limit: 1400, changed: update })
+    : null;
+  const priorReview =
+    cloud.length && discussion
+      ? reviewText(discussion, { label: "Discussion excerpts", limit: 2400, changed: update })
+      : null;
+  const context = discussion
+    ? stack(include.root, priorReview?.root ?? make("pre", "mr-quoted", discussion))
+    : null;
+  const reviewedQuestion = () => questionReview?.read() ?? question;
+  const reviewedContext = () => (include.control.checked ? (priorReview?.read() ?? discussion) : "");
   const manual = tick(
     "Show the exact prompt before each cloud call",
     editing?.manual ?? false,
@@ -137,7 +150,11 @@ export function reviewResearch(
     const effort = model.effort !== "default" ? " · " + model.effort + " effort" : "";
     review.append(
       heading(role[0]),
-      box("mr-model", model.title + effort),
+      box(
+        "mr-model",
+        model.title + effort,
+        model.local ? null : hint(ctx.state.cloudHosts[model.provider]),
+      ),
       chip(model.local ? "Local" : "Cloud", model.local ? "" : "warn"),
     );
   });
@@ -176,9 +193,9 @@ export function reviewResearch(
       if (cloud.some((a) => !ctx.state.cloud || !ctx.state.keys.includes(a.model.provider)))
         return toast("Cloud permissions changed. Reconnect the chosen models.");
       const plan = {
-        question,
+        question: reviewedQuestion(),
         options: settings,
-        context: include.control.checked ? discussion : "",
+        context: reviewedContext(),
         symbols,
         interval: interval.value,
         threshold: threshold.valueAsNumber,
@@ -199,6 +216,11 @@ export function reviewResearch(
   action.id = "mr-approve";
   function update() {
     const demo = source.value === "demo";
+    if (priorReview) priorReview.root.hidden = !include.control.checked;
+    action.disabled = !!(
+      (questionReview && !questionReview.ready()) ||
+      (priorReview && include.control.checked && !priorReview.ready())
+    );
     network.hidden = demo;
     notes.replaceChildren(
       demo
@@ -227,7 +249,7 @@ export function reviewResearch(
             ctx.prepare(
               rolePrompt(
                 role,
-                { question, context: include.control.checked ? discussion : "" },
+                { question: reviewedQuestion(), context: reviewedContext() },
                 demo ? "[Practice observations]" : "[Approved public observations]",
               ),
               "chat",
@@ -250,7 +272,15 @@ export function reviewResearch(
     "subtle",
   );
   const body = stack(
-    make("p", "mr-question-copy", question),
+    questionReview
+      ? stack(
+          heading("Question for this round"),
+          questionReview.root,
+          hint(
+            "Edits change this round’s text for every role. Check the markets and data sources below separately.",
+          ),
+        )
+      : make("p", "mr-question-copy", question),
     box(
       "row wrap",
       chip(assignments.length + (assignments.length === 1 ? " role" : " roles")),
@@ -313,6 +343,9 @@ export function reviewResearch(
               " may be billed. The listed providers receive your question, approved context, applicable custom instructions, market evidence and prior role excerpts. Providers may retain requests.",
             "cloud",
             "warn",
+          ),
+          hint(
+            "With one-round approval, the Skeptic and Chief receive up to 480 characters per earlier reply, including local replies. Review each call to edit the final prompt, instructions and new excerpts.",
           ),
           manual.root,
           share.root,

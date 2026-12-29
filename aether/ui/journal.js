@@ -116,6 +116,7 @@ function ask(ctx, entries) {
   const list = box("journal-sharing");
   for (const n of notes) list.append(box("journal-shared", hint(n.date), make("strong", "", n.title)));
   modelForm(ctx, {
+    feature: "journal",
     title: "Ask about selected notes",
     body: stack(
       hint("Review your question, selected notes and any active custom instructions below."),

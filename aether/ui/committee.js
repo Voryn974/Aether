@@ -23,6 +23,7 @@ import {
 } from "./kit.js";
 import { icon } from "./icons.js";
 import { getMembers, planText, approveMembers, createRun, promptLimit } from "./members.js";
+import { releaseApprovals } from "./sharing.js";
 
 import { initBudget } from "./budget.js";
 import {
@@ -662,6 +663,15 @@ export function initCommittee(ctx) {
       if (!request || !valid()) return;
       if (request.remove) {
         request.remove.forEach((id) => picks.delete(id));
+        return;
+      }
+      // A one-send edit can change the estimated token cost after the first check.
+      const edited = costs.map(({ member }) => ({ member, prompt: request.prompts.get(member.key) }));
+      if (
+        edited.some((item, i) => item.prompt !== costs[i].prompt) &&
+        (!(await budget.approve(edited, start)) || !valid())
+      ) {
+        await releaseApprovals(ctx, [...request.reviews.values()]);
         return;
       }
       budget.commit(start);

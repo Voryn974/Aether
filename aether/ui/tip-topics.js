@@ -52,7 +52,7 @@ export const topics = {
     "In Privacy & keys, turn on Cloud APIs. Add your own key for the provider you want.",
     "Expand its chat models. Refresh from provider or add the exact API model ID available to your account.",
     "In Assistant, open Select model and choose the provider and model. Adjust reasoning effort when supported.",
-    "Review the text before Send once. The provider can retain data and charge for requests.",
+    "Use Check sensitive data to preview possible redactions locally. Apply them or edit the text yourself. Review the final copy before Send once. Providers can retain data and charge for requests.",
   ],
   library: [
     "Choose a model",
@@ -245,8 +245,9 @@ export const topics = {
   privacy: [
     "Control external access",
     "Enable only what you need. Cloud APIs, downloads, Inbox connections and market data have separate switches.",
-    "Add provider keys only in the key fields. Aether keeps them in memory for the session.",
-    "Lock for session blocks new external requests in Aether until restart. Use OS isolation to restrict separate services too.",
+    "In Cloud access by feature, choose Block to keep a feature local. Ask first still requires your approval.",
+    "Add key connects for this session. Where available, expand the OS store under a provider to save, load or delete a key for this profile.",
+    "Open Request monitor to see which hosts Aether tried to contact. Lock for session blocks new external requests until restart. Use OS isolation to restrict separate services too.",
   ],
   appearance: [
     "Customize your workspace",

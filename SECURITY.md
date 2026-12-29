@@ -21,7 +21,7 @@ External services can observe your IP address and request timing. Some actions o
 
 ### Review AI requests
 
-Check every listed recipient and prompt before approving. One comparison can send several billable requests. Assistant text attachments require a local-only selection. Automatic conversation history stays local. An approved cloud prompt can contain pasted text, note excerpts, messages or a local model’s output.
+[Privacy & keys](docs/privacy.md) includes per-feature cloud controls, an editable prompt review with optional suggestions to hide common private details and a session monitor of recent external HTTP attempts. The monitor shows destinations and feature names, and omits full URLs, private identifiers, request contents and keys. Suggestions can miss sensitive information. Check every listed recipient and prompt before approving. One comparison can send several billable requests. Assistant text attachments require a local-only selection. Automatic conversation history stays local. An approved cloud prompt can contain pasted text, note excerpts, messages or a local model’s output.
 
 Enabled [custom instructions](docs/instructions.md) apply to cloud chat by default. Turn off **Apply to cloud models too** to keep them local. Creative prompts have a separate opt-in. Never put secrets in prompts, searches or instructions.
 
@@ -78,7 +78,9 @@ Full also stores planner entries, health data, goals, imported activity, workout
 
 **Session memory** includes provider keys, Inbox credentials, messages, chats, drafts, usage counters, Studio previews and the note index. Aether omits key values from its settings and state responses. After about 30 minutes without a key press, pointer press or scroll in the app, external permissions expire. Background polling does not extend them. Expiration disconnects Inbox, forgets credentials and requests cancellation of external work. Loaded messages, drafts and local work can remain visible.
 
-**Clear session** requests cancellation, stops managed local chat, forgets keys and connections, disconnects the vault and clears session content. Quit before handing over the computer. Neither action securely erases memory, swap, crash records or provider logs. Local chat startup briefly creates a key file. Speech synthesis can create a temporary WAV. A forced shutdown may leave temporary files.
+**Optional OS storage** is separate. You can explicitly save a provider key in Windows Credential Manager, macOS Keychain or Linux Secret Service, scoped to the current profile and provider. Access depends on your OS account. No saved key loads automatically. A saved key outlasts inactivity, profile locks and session clearing. Delete it in **Privacy & keys** before discarding the profile. Revoke it separately with the provider if needed.
+
+**Clear session** requests cancellation, stops managed local chat, forgets in-memory keys and connections, disconnects the vault and clears session content. Quit before handing over the computer. Neither action securely erases memory, swap, crash records or provider logs. Local chat startup briefly creates a key file. Speech synthesis can create a temporary WAV. A forced shutdown may leave temporary files.
 
 Back up the profile privately with Aether closed before removing files. Check separately saved images, wildcard lists, reports, vault backups, clipboard history, model folders and other applications’ storage. Keep sensitive files outside synced directories.
 

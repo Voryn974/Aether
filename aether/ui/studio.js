@@ -999,14 +999,26 @@ export function initStudio(ctx) {
         return;
     }
     if (p.id === "comfy" && !!target.comfyDesktop !== comfyDesktop) return;
-    if (!p.local && !(await authorize([target], runs[0].prompt, requestedMode, runs[0].options.voice)))
-      return;
     if (session !== epoch || mediaJob || active() !== "studio" || mode !== requestedMode) return;
-    const ctrl = { mode: requestedMode };
+    const ctrl = {
+      mode: requestedMode,
+      message: p.local ? "Starting…" : "Waiting for cloud approval…",
+    };
     mediaJob = ctrl;
     draw();
     root.querySelector(".meter")?.scrollIntoView({ block: "nearest" });
     try {
+      const shared = p.local
+        ? []
+        : await authorize(
+            [target],
+            runs[0].prompt,
+            requestedMode,
+            "studio-" + requestedMode,
+            runs[0].options.voice,
+          );
+      if (!shared || active() !== "studio" || mode !== requestedMode) return;
+      if (!p.local) runs[0].prompt = shared[0].prompt;
       for (const [i, request] of runs.entries()) {
         if (epoch !== session || ctrl.stop) return;
         const device = p.id === "diffusion" ? note.labels[0] + " · " : "";
@@ -1023,6 +1035,7 @@ export function initStudio(ctx) {
             ...target,
             mode: requestedMode,
             prompt: request.prompt,
+            ...shared[i],
             options: request.options,
             confirm: p.id === "diffusion" ? target.model : target.comfyDesktop ? "comfy-desktop" : p.id,
           },

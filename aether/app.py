@@ -11,6 +11,7 @@ from . import __version__, generation, image_options, models
 from .appearance import DEFAULTS, THEME_DEFAULTS, AppearanceStore, portable_theme
 from .chat_history import ChatHistory
 from .committee import Committee
+from .credential_store import CredentialStore
 from .edition import FULL
 from .groups import ModelGroups
 from .image_inputs import ImageInputs
@@ -18,6 +19,7 @@ from .inbox import SERVICES, Inbox
 from .instructions import Instructions
 from .jobs import Jobs
 from .paper import PaperJournal
+from .privacy import CloudReviews, key_value
 from .projects import Projects
 from .validation import field, flag
 from .vault import Vault
@@ -57,6 +59,10 @@ class Workspace:
         self.locked = isolated or offline
         self.cloud = self.downloads = self.inbox_enabled = self.markets = False
         self.keys = {}
+        self.reviews = CloudReviews()
+        self.credentials = CredentialStore()
+        self._credential_busy = False
+        self._credential_epoch = 0
         self.providers = {
             "diffusion": {
                 "id": "diffusion",
@@ -114,6 +120,7 @@ class Workspace:
             return self._state()
         if p.get("confirm") != uid:
             raise ValueError("Confirm the provider lookup first.")
+        label = self.reviews.require("provider-models", "models")
         key = self.keys[uid]
 
         def lookup(report, cancelled):
@@ -128,7 +135,7 @@ class Workspace:
                 self._refresh_effort()
             return {"found": len(names)}
 
-        ticket = self.jobs.submit("models", "cloud", lookup)
+        ticket = self.jobs.submit("models", "cloud", lookup, feature=label, provider=uid)
         self._audit(provider["name"], "Chat model list requested")
         return {"id": ticket}
 
@@ -146,6 +153,9 @@ class Workspace:
             "inbox": self.inbox_enabled,
             "markets": self.markets,
             "keys": list(self.keys),
+            "features": self.reviews.features(),
+            "credentialStore": "" if self.isolated else self.credentials.name,
+            "cloudHosts": generation.CLOUD_HOSTS.copy(),
             "providers": list(self.providers.values()),
             "running": self.hub.running(),
             "events": list(self.events),
@@ -161,6 +171,8 @@ class Workspace:
         if self.locked and (cloud or downloads or inbox or markets):
             raise ValueError("External access is locked for this launch.")
         if not cloud:
+            self._credential_epoch += 1
+            self.reviews.invalidate()
             self.keys.clear()
             for uid in self._defaults:
                 self._reset_models(uid)
@@ -184,18 +196,72 @@ class Workspace:
         if not self.cloud or provider not in self.providers or self.providers[provider]["local"]:
             raise ValueError("Enable cloud access and choose a cloud provider first.")
         key = p.get("key")
+        if key != "":
+            key = key_value(key)
+        self._credential_epoch += 1
+        self.reviews.invalidate(provider=provider)
+        self.jobs.revoke("cloud", provider=provider)
         if key == "":
             self.keys.pop(provider, None)
         else:
-            key = field(p, "key", 2048)
-            if not key.isascii() or not key.isprintable() or " " in key:
-                raise ValueError("Please check the API key.")
             self.keys[provider] = key
         self._reset_models(provider)
         self._audit(
             self.providers[provider]["name"], "Session key set" if key else "Session key removed"
         )
         return self._state()
+
+    def _credential(self, p):
+        # A native prompt can take time. Never hold the workspace lock across it.
+        # Session expiry, profile lock and key replacement invalidate pending loads.
+        with self.lock:
+            provider, action = field(p, "provider"), field(p, "operation")
+            if (
+                self.closed
+                or self.isolated
+                or provider not in generation.CLOUD_HOSTS
+                or action not in ("load", "save", "delete")
+                or set(p) != {"provider", "operation", "confirm"}
+                or p["confirm"] != action + ":" + provider
+            ):
+                raise ValueError("Confirm the credential operation for this provider.")
+            if action != "delete" and (self.locked or not self.cloud):
+                raise ValueError("Enable cloud access first.")
+            if self._credential_busy:
+                raise ValueError("Complete the open credential request first.")
+            key = self.keys.get(provider) if action == "save" else None
+            if action == "save" and not key:
+                raise ValueError("Add a session key first.")
+            profile = getattr(self, "profile_id", "default")
+            epoch = self._credential_epoch
+            self._credential_busy = True
+        try:
+            result = self.credentials.perform(action, profile, provider, key)
+            with self.lock:
+                if (
+                    self.closed
+                    or epoch != self._credential_epoch
+                    or profile != getattr(self, "profile_id", "default")
+                ):
+                    raise ValueError(
+                        "Session changed. No key was loaded. Check the OS store for any saved changes."
+                    )
+                if action == "load":
+                    self._key({"provider": provider, "key": key_value(result)})
+                elif action == "delete" and provider in self.keys:
+                    self._key({"provider": provider, "key": ""})
+                self._audit(
+                    self.providers[provider]["name"],
+                    {
+                        "load": "Saved key loaded",
+                        "save": "Key saved in OS store",
+                        "delete": "Saved key deleted",
+                    }[action],
+                )
+                return self._state()
+        finally:
+            with self.lock:
+                self._credential_busy = False
 
     def _generate(self, p, *, comfy_desktop=False):
         provider = field(p, "provider")
@@ -213,6 +279,7 @@ class Workspace:
             limit = 6000
         prompt = field(p, "prompt", limit)
         local = info["local"]
+        feature = ""
         key = ""
         opts = p.get("options", {})
         if not isinstance(opts, dict):
@@ -264,6 +331,7 @@ class Workspace:
                 ):
                     raise ValueError("Unsupported effort level. Choose Default for this model.")
                 request["options"]["effort"] = effort
+            feature = self.reviews.consume(p, request)
             key = self.keys[provider]
         elif provider == "llama":
             if not self.hub.running() or self.jobs.active("runtime"):
@@ -314,7 +382,11 @@ class Workspace:
             return generation.generate(request, api_key=key, progress=report, cancelled=cancelled)
 
         uid = self.jobs.submit(
-            "chat" if mode == "chat" else "media", "" if local else "cloud", generate
+            "chat" if mode == "chat" else "media",
+            "" if local else "cloud",
+            generate,
+            feature=feature,
+            provider=provider,
         )
         self._audit(
             "ComfyUI Desktop" if comfy_desktop else info["name"],
@@ -518,6 +590,8 @@ class Workspace:
             raise ValueError("Expected an object.")
         if self.closed:
             raise ValueError("Session ended.")
+        if action == "credential":
+            return self._credential(p)
         # Bind this request to one endpoint. A later UI change cannot reroute an active job.
         comfy_desktop = False
         if "comfyDesktop" in p:
@@ -676,6 +750,27 @@ class Workspace:
                 )
             if action == "privacy":
                 return self._policy(p)
+            if action == "cloud-feature":
+                if self.locked:
+                    raise ValueError("External access is locked for this launch.")
+                label = self.reviews.change(p)
+                if not p["allow"]:
+                    self.jobs.revoke("cloud", feature=label)
+                self._audit(label, "Ask each time" if p["allow"] else "Cloud blocked")
+                return self._state()
+            if action == "cloud-approve":
+                if self.locked or not self.cloud:
+                    raise ValueError("Cloud access is off.")
+                return self.reviews.approve(p, self.providers, self.keys)
+            if action == "cloud-release":
+                return self.reviews.release(p)
+            if action == "request-monitor":
+                return {"requests": self.jobs.monitor.rows()}
+            if action == "request-monitor-clear":
+                if set(p) != {"confirm"} or p["confirm"] is not True:
+                    raise ValueError("Confirm clearing the request monitor.")
+                self.jobs.monitor.clear()
+                return {}
             if action == "key":
                 return self._key(p)
             if action in ("cloud-model-add", "cloud-model-reset", "cloud-model-list"):
@@ -758,6 +853,7 @@ class Workspace:
                     self.jobs.cancel(uid)
                 self.hub.stop()
                 self.events.clear()
+                self.jobs.monitor.clear(session=True)
                 return self._state()
         raise ValueError("Unknown action.")
 
@@ -773,6 +869,7 @@ class Workspace:
     def expire(self):
         with self.lock:
             self.jobs.prune()
+            self.reviews.prune()
 
     def close(self):
         with self.lock:
@@ -783,6 +880,9 @@ class Workspace:
             self.image_inputs.clear()
             self.vault.close()
             self.inbox.close()
+            self._credential_epoch += 1
+            self.reviews.invalidate()
+            self.jobs.monitor.clear(session=True)
             self.keys.clear()
             threads = []
             for job in self.jobs.tasks.values():

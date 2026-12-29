@@ -704,6 +704,7 @@ function draftWeek(ctx) {
   const duration = numberField(30, 5, 180, 1);
   duration.id = "workout-duration";
   modelForm(ctx, {
+    feature: "workouts",
     title: "Plan workouts with AI",
     body: stack(
       field("Activities, equipment and preferences", request),

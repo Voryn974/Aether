@@ -737,7 +737,8 @@ export function initAgents(ctx) {
       item.job === ctrl && !ctrl.stop && spaces.includes(group) && group.roles.includes(item);
     const ready = () => current() && activeWorkspace(group) && selected === item;
     try {
-      if (!p.local && !(await ctx.authorize([target], text, "chat"))) return;
+      const shared = p.local ? [] : await ctx.authorize([target], text, "chat", "agents");
+      if (!shared) return;
       if (target.localId) {
         ctrl.message = "Checking local model…";
         paint();
@@ -762,6 +763,7 @@ export function initAgents(ctx) {
             model: target.model,
             label: target.label,
             prompt: text,
+            ...shared[0],
             prepared: true,
             options: { effort: target.effort },
             confirm: target.provider,
@@ -785,7 +787,7 @@ export function initAgents(ctx) {
         throw Error("The model returned no draft.");
       item.response = answer.text.slice(0, 64000);
       item.shortened = answer.text.length > 64000;
-      item.submitted = text;
+      item.submitted = shared[0]?.prompt ?? text;
       item.responseModel = p.name + " · " + target.label + effortLabel(target.effort);
     } catch (error) {
       if (current()) item.error = error.message || "The draft could not be generated.";

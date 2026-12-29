@@ -11,6 +11,7 @@ from unittest.mock import patch
 from aether import generation
 from aether.app import Workspace
 from aether.genio import MIB, Call, GenerationError
+from tests.privacy_support import reviewed
 
 
 def chat(provider, model, effort="default"):
@@ -371,7 +372,7 @@ class SessionCatalog(unittest.TestCase):
             self.assertEqual(result["result"], {"found": 1})
             self.assertIn("gpt-test-listed", self.models())
             self.assertIn("low", self.app.providers["openai"]["effort"][manual])
-            result = self.finish(self.api("generate", request))
+            result = self.finish(self.api("generate", reviewed(self.api, request)))
             self.assertEqual(result["result"], {"text": "ok"})
             self.assertEqual(send.call_count, 2)
             path, body = send.call_args.args

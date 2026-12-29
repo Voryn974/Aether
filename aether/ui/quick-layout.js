@@ -103,7 +103,7 @@ export function initQuickLayout(ctx) {
   }
 
   async function change(active) {
-    if (changing || document.querySelector("dialog[open]") || document.body.inert) return;
+    if (changing || document.body.inert) return;
     changing = true;
     const version = generation;
     try {
@@ -122,7 +122,11 @@ export function initQuickLayout(ctx) {
     }
   }
 
-  const flip = () => change(!native?.compact).catch(problem);
+  // A reviewed handoff must restore its destination while the review stays
+  // open. Only manual toggles can interrupt an unrelated dialog.
+  const flip = () => {
+    if (!document.querySelector("dialog[open]")) return change(!native?.compact).catch(problem);
+  };
   toggle.onclick = flip;
   toggle.setAttribute("aria-keyshortcuts", "Control+Shift+Space Meta+Shift+Space");
   window.addEventListener("aether-compact", () => {

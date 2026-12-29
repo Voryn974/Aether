@@ -25,6 +25,8 @@ import { initInstructions } from "./instructions.js";
 import { initProjects } from "./projects.js";
 import { makeEffort } from "./effort.js";
 import { cloudOptions } from "./cloud-options.js";
+import { releaseApprovals, reviewCloud } from "./sharing.js";
+import { cloudFeatures, deviceKeys, requestMonitor } from "./privacy.js";
 import {
   $,
   make,
@@ -970,39 +972,8 @@ $("send").onclick = () => {
   if (current?.pending.length) current.pending.forEach(stop);
   else send();
 };
-async function authorize(targets, prompt, mode, voice) {
-  const cloud = targets.filter((t) => !local(t.provider));
-  if (!cloud.length) return true;
-  const quoted = (target, text) => (target.prepared ? text : instructions.prepare(text, mode, true));
-  const detail = stack(
-    para(
-      "Aether will send the following prompt and generation settings to the listed APIs. Your chat history stays here.",
-    ),
-    ...cloud.map((t) =>
-      stack(
-        row(
-          chip(provider(t.provider).name, "warn"),
-          box(
-            "grow",
-            t.model +
-              (voice ? " · " + voice : "") +
-              (t.effort && t.effort !== "default" ? " · " + t.effort + " effort" : ""),
-          ),
-        ),
-        t.perPrompt ? make("pre", "", quoted(t, t.perPrompt)) : null,
-      ),
-    ),
-    cloud.every((t) => t.perPrompt) ? null : make("pre", "", quoted(cloud[0], prompt)),
-  );
-  if (mode === "video") detail.append(para("One 3-second, 360p landscape video with generated audio."));
-  detail.append(
-    notice(
-      "Provider charges and retention policies apply. Stopping a request may not prevent billing or remove data already sent.",
-      "cloud",
-      "warn",
-    ),
-  );
-  return confirmAction("Send to cloud?", detail, "Send once");
+function authorize(targets, prompt, mode, feature, voice) {
+  return reviewCloud(workspaceTools, targets, prompt, mode, feature, voice);
 }
 function history(chat, t, length) {
   if (!context || !local(t.provider)) return [];
@@ -1082,6 +1053,7 @@ function voiceContext() {
   };
 }
 async function send(spoken = null) {
+  if (!spoken && $("send").disabled) return;
   if (spoken) {
     // Never let a voice turn pick up a draft, an attachment or a different model.
     const now = voiceContext();
@@ -1124,7 +1096,27 @@ async function send(spoken = null) {
     prepared: true,
   }));
   const firstCloud = targets.findIndex((t) => !local(t.provider));
-  if (firstCloud >= 0 && !(await authorize(targets, prompts[firstCloud], "chat"))) return;
+  let approvals = [];
+  if (firstCloud >= 0) {
+    const conversation = current,
+      session = epoch;
+    $("send").disabled = true;
+    try {
+      approvals = await authorize(targets, prompts[firstCloud], "chat", "chat");
+      if (!approvals) return;
+      if (
+        session !== epoch ||
+        conversation !== current ||
+        screen !== "chat" ||
+        $("prompt").value.trim() !== text
+      ) {
+        await releaseApprovals(workspaceTools, approvals);
+        return;
+      }
+    } finally {
+      $("send").disabled = false;
+    }
+  }
   if (!current) {
     current = { name: text.slice(0, 65), project: projects.getProject(), turns: [], pending: [] };
     chats.unshift(current);
@@ -1165,6 +1157,7 @@ async function send(spoken = null) {
         ...target,
         mode: "chat",
         prompt: prompts[index],
+        ...(!local(target.provider) ? approvals.shift() : {}),
         history: history(chat, target, prompts[index].length),
         confirm: target.provider,
       },
@@ -1338,7 +1331,7 @@ async function showPrivacy() {
             !(await confirmAction(
               "Lock external permissions?",
               para(
-                "Aether will forget API keys and disconnect Inbox and block new external requests until it restarts. Separate local services still have their own network access.",
+                "Aether will forget session keys, disconnect Inbox and block new external requests until restart. Saved OS keys stay in your account. Separate local services control their own network access.",
               ),
               "Lock permissions",
             ))
@@ -1354,7 +1347,12 @@ async function showPrivacy() {
     "card stack",
     heading("Provider keys"),
     hint(
-      "Held in the app’s memory until cleared, disabled, or closed. External permissions expire after 30 minutes without interaction. Inbox and vault refreshes do not extend access.",
+      "Add key connects for this session only. External permissions and session keys expire after 30 minutes without interaction. Inbox and vault refreshes do not extend access.",
+    ),
+    hint(
+      state.credentialStore
+        ? "Use the optional OS store below a provider to remember its key. Saved keys are never loaded automatically."
+        : "No supported OS credential store detected. Keys are available for this session only.",
     ),
   );
   for (const p of state.providers.filter((candidate) => !candidate.local)) {
@@ -1383,9 +1381,11 @@ async function showPrivacy() {
         box("row", icon("key", 16), p.name),
         key,
         b,
-        saved ? tool("Remove key", "trash", () => save(true)) : null,
+        saved ? tool("Remove session key", "trash", () => save(true)) : null,
       ),
     );
+    const stored = deviceKeys(workspaceTools, p, showPrivacy);
+    if (stored) keys.append(stored);
     if (saved && p.modes.chat) keys.append(cloudOptions(workspaceTools, p, showPrivacy));
   }
   const entries = box("stack");
@@ -1400,7 +1400,7 @@ async function showPrivacy() {
         !(await confirmAction(
           "Clear this session?",
           para(
-            "This stops the managed model, disconnects services and clears session chats, keys, previews, messages, drafts and vault access. Already sent prompts, saved chats, downloaded models and runtime files are unaffected. Erase saved chats in Profiles.",
+            "This stops the managed chat model, forgets prompts, chats, session keys, previews, Inbox messages, drafts and vault access, turns off external access and requests cancellation. Already sent prompts, saved chats, saved OS keys, downloaded models and files saved by runtimes are unaffected. Erase saved chats in Profiles.",
           ),
           "Clear session",
           "danger",
@@ -1424,7 +1424,9 @@ async function showPrivacy() {
       ),
       notice(boundary, "shield"),
       controls,
+      cloudFeatures(workspaceTools),
       keys,
+      requestMonitor(workspaceTools),
       activity,
       planner &&
         box(
@@ -2316,7 +2318,12 @@ const voice = initVoice({
 
 window.addEventListener("aether-expired", async () => {
   // The review button must never turn an expired grant back on from an old plan.
-  if ($("dialog").matches("dialog[open].mr-review")) closeModal();
+  if (
+    $("dialog").matches(
+      "dialog[open].mr-review, dialog[open]:has(.sharing-review), dialog[open]:has(.os-key-review)",
+    )
+  )
+    closeModal();
   await refresh();
   if (screen === "committee") await committee?.open();
   if (screen === "privacy") await showPrivacy();

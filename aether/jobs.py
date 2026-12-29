@@ -10,12 +10,15 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from .genio import ChatPiece
+from .network_monitor import RequestMonitor
 
 
 @dataclass
 class Job:
     channel: str
     outbound: str
+    feature: str = ""
+    provider: str = ""
     stop: threading.Event = field(default_factory=threading.Event)
     thread: threading.Thread | None = None
     done: float = 0
@@ -32,6 +35,7 @@ class Jobs:
     def __init__(self, lock: threading.RLock):
         self.lock = lock
         self.tasks: OrderedDict[str, Job] = OrderedDict()
+        self.monitor = RequestMonitor()
 
     def prune(self):
         now = time.monotonic()
@@ -42,7 +46,9 @@ class Jobs:
     def active(self, channel):
         return [j for j in self.tasks.values() if j.channel == channel and not j.done]
 
-    def submit(self, channel: str, outbound: str, work: Callable) -> str:
+    def submit(
+        self, channel: str, outbound: str, work: Callable, *, feature="", provider=""
+    ) -> str:
         self.prune()
         if len(self.tasks) >= 32:
             raise ValueError("Too many uncollected results. Please wait or restart Aether.")
@@ -61,7 +67,7 @@ class Jobs:
         if channel == "chat" and len(self.active(channel)) >= 6:
             raise ValueError("There are already six active chats. Please wait.")
         uid = secrets.token_urlsafe(20)
-        job = Job(channel, outbound)
+        job = Job(channel, outbound, feature=feature, provider=provider)
         self.tasks[uid] = job
 
         def report(fraction, message):
@@ -77,7 +83,8 @@ class Jobs:
             error = ""
             try:
                 if not job.stop.is_set():
-                    data = work(report, job.stop.is_set)
+                    with self.monitor.tracking(channel, feature, job.stop.is_set):
+                        data = work(report, job.stop.is_set)
             except (ValueError, RuntimeError) as exc:
                 error = str(exc)[:400] or "Request failed."
             except Exception:
@@ -133,7 +140,12 @@ class Jobs:
         else:
             job.stop.set()
 
-    def revoke(self, permission: str):
+    def revoke(self, permission: str, *, feature=None, provider=None):
         for job in self.tasks.values():
-            if job.outbound == permission and not job.done:
+            if (
+                job.outbound == permission
+                and not job.done
+                and (feature is None or feature == job.feature)
+                and (provider is None or provider == job.provider)
+            ):
                 job.stop.set()

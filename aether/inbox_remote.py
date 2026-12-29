@@ -15,6 +15,7 @@ from email.utils import parsedate_to_datetime
 
 from .direct_https import DirectError, check
 from .direct_https import DirectHTTPS as _DirectHTTPS
+from .network_monitor import destination
 
 _BODY_LIMIT = 2 * 1024 * 1024
 _REQUEST_LIMIT = 20
@@ -126,6 +127,7 @@ def _get(host: str, path: str, authorization: str, cancelled: Cancelled) -> dict
     try:
         connection = _DirectHTTPS(host, cancelled, deadline)
         try:
+            destination(host)
             connection.connect()
             check(cancelled, deadline)
             connection.request("GET", path, headers=headers)
