@@ -1,0 +1,65 @@
+/* Shared device and storage summaries in Model library. */
+.library-summary,
+.library-summary .row,
+.library-history {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.library-summary .row > .grow {
+  flex: 1 1 210px;
+}
+.resource-suggestions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+  gap: 10px;
+}
+.resource-suggestions .suggestion {
+  padding: 14px;
+  gap: 6px;
+  background: var(--field);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+}
+.resource-suggestions .suggestion strong {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.resource-suggestions .subtle {
+  margin: auto 0 0 -5px;
+  align-self: start;
+  padding: 5px;
+  font-size: 12px;
+}
+.library-choices {
+  display: grid;
+  gap: 8px;
+  max-height: min(40vh, 350px);
+  overflow: auto;
+}
+.library-choices label {
+  padding: 10px;
+  background: var(--field);
+  border: 1px solid var(--edge);
+  border-radius: 11px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.library-choices label:has(:checked) {
+  background: var(--selected);
+  border-color: var(--selected-line);
+}
+.library-history {
+  gap: 6px;
+  padding: 12px;
+  background: var(--field);
+  border: 1px solid var(--edge);
+  border-radius: 11px;
+}
+.library-history .filename,
+.library-choices strong {
+  font-size: 13px;
+}
+#library .card[data-model]:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

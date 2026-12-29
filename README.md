@@ -139,9 +139,11 @@ Keep **Model downloads** off after installation if you want to stay local. The [
 
 1. Refresh hardware after closing other workloads. Check free disk, memory and the detected engines.
 2. Compare estimated fit with current free memory. A larger canvas, context or batch can use more.
-3. Choose Check render speed. Select an installed SD checkpoint, a CPU or GPU and a size, then approve Run local check.
-4. Compare devices at the same size with the same model. Cancel any time. The check discards its temporary image.
-5. Review results in Studio under Render device. ComfyUI handles its own hardware selection.
+3. Check chat speed runs a fixed local prompt on an installed GGUF after approval. Use Check another to compare results. Unload model frees RAM and keeps the file.
+4. Choose Plan a committee, select GGUFs and use Check fit to compare simultaneous and consecutive runs without launching models.
+5. Choose Check render speed. Select an installed SD checkpoint, a CPU or GPU and a size, then approve Run local check.
+6. Compare devices at the same size with the same model. Cancel any time. The check discards its temporary image.
+7. Review results in Studio under Render device. ComfyUI handles its own hardware selection.
 
 </details>
 
@@ -151,7 +153,9 @@ Keep **Model downloads** off after installation if you want to stay local. The [
 1. For a chat GGUF, choose Start & test. Stop a running model before switching to another GGUF.
 2. For an image checkpoint, choose Use in studio. For a split model, open its File set and finish missing downloads.
 3. File details shows the saved path and checksum. Keep the generated filenames intact.
-4. For a paused file, choose Review resume → Check revision. Review the remaining size and choose Resume. Discard removes saved bytes offline.
+4. Review storage shows dependencies and possible duplicates. Verify copies checks matching files locally. Show file locates a copy without deleting it.
+5. Check other profiles and external workflows before choosing Remove file. Unload active models and edit saved references first.
+6. For a paused file, choose Review resume → Check revision. Review the remaining size and choose Resume. Discard removes saved bytes offline.
 
 </details>
 

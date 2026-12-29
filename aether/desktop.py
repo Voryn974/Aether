@@ -71,6 +71,7 @@ ASSETS = {
     "/tip-topics.js": ("tip-topics.js", "text/javascript"),
     "/library-sets.js": ("library-sets.js", "text/javascript"),
     "/library-sets.css": ("library-sets.css", "text/css"),
+    "/library-plan.js": ("library-plan.js", "text/javascript"),
     "/adapters.js": ("adapters.js", "text/javascript"),
     "/studio-device.js": ("studio-device.js", "text/javascript"),
     "/render-check.js": ("render-check.js", "text/javascript"),
@@ -105,6 +106,7 @@ ASSETS = {
 for stem in (
     "quick-access",
     "privacy",
+    "library-health",
     "studio",
     "projects",
     "voice",

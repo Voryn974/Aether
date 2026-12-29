@@ -6,6 +6,8 @@ test("monitor records only known metadata and keeps blind identities private", (
   assert.equal(operation("mail address", "generate", "chat"), null);
   assert.equal(operation("inbox", "inbox-sync"), null);
   assert.equal(operation("studio", "generate", "user text"), null);
+  assert.equal(operation("library", "chat-check").title, "Chat benchmark");
+  assert.equal(operation("library", "check-copies").route, "Local");
   const label = operation("committee", "generate", "chat", true);
   assert.deepEqual(label, { area: "Committee", title: "Writing a response", route: "Cloud" });
   const log = activityLog(() => {});

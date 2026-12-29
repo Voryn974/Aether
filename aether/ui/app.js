@@ -6,6 +6,7 @@ import { loraFiles } from "./adapter-options.js";
 import { initStudio } from "./studio.js";
 import { initLinkedActions } from "./linked-actions.js";
 import { fillDraft } from "./linked-plan.js";
+import { initLibraryHealth } from "./library-health.js";
 import { initTips } from "./tips.js";
 import { answerSource, chatModels, modelMark, modelStack, sourceLabel } from "./chat-models.js";
 import { initQuickAccess } from "./quick-access.js";
@@ -1269,6 +1270,7 @@ function clearMemory() {
   current = null;
   selection = [];
   studio.clearSession();
+  libraryHealth.clearSession();
   discoveries = {};
   repoQuery = "";
   loraResults = null;
@@ -1510,6 +1512,43 @@ let libTab = "browse",
   transfer = null,
   repoData = null,
   repoQuery = "";
+const libraryHealth = initLibraryHealth({
+  api,
+  go,
+  job: jobsFor("library"),
+  stop,
+  showSet,
+  active: () => screen === "library",
+  busy: () => !!transfer,
+  library: () => library,
+  redraw() {
+    if (screen === "library") drawLibrary();
+  },
+  async refresh() {
+    await refresh();
+    await hardware();
+  },
+  async removed(item) {
+    const file = repoData?.files.find((f) => f.id === item.id);
+    if (file) file.installed = false;
+    await showLibrary();
+  },
+  show(item, image) {
+    if (image && !item.installed) return showSet("sd15");
+    libTab = item.installed ? "installed" : "browse";
+    if (!item.installed) {
+      kind = "chat";
+      repoData = null;
+      repoQuery = item.repo;
+    }
+    drawLibrary();
+    const target = item.installed
+      ? [...$("library").querySelectorAll("[data-model]")].find((node) => node.dataset.model === item.id)
+      : $("library").querySelector(".lookup input");
+    target?.scrollIntoView({ block: "center" });
+    target?.focus({ preventScroll: true });
+  },
+});
 const kindInfo = {
   chat: ["Chat", "bubble"],
   image: ["Image", "image"],
@@ -1551,7 +1590,7 @@ function meter(ctrl) {
   return outer;
 }
 async function libraryOp(action, data, destination = "browse") {
-  if (transfer) return toast("Wait for the current operation first.");
+  if (transfer || libraryHealth.busy()) return toast("Wait for the current operation first.");
   const session = epoch,
     ctrl = { download: action === "download" };
   transfer = ctrl;
@@ -1773,7 +1812,7 @@ async function discardDownload(item) {
   toast("Saved download discarded.");
 }
 
-function fileCard(item, installed = false) {
+function fileCard(item, installed = false, plan = null) {
   const tag = fitTag(item);
   const card = box(
     "card stack",
@@ -1784,41 +1823,21 @@ function fileCard(item, installed = false) {
   const footer = box("row wrap", chip(format(item.size)), chip(item.category), spacer());
   if (item.source === "local") footer.append(chip("Local import"));
   if (installed) {
+    card.dataset.model = item.id;
+    card.tabIndex = -1;
+    if (plan) libraryHealth.annotate(card, item, plan);
     const active = state.running?.id === item.id;
     if (active)
       footer.append(
         chip(state.running.status === "tested" ? "Test passed" : "Starting", "good"),
         btn("Stop", "stop", async () => {
-          await api("stop");
+          await api("stop", { expected: item.id });
           await refresh();
           await showLibrary();
         }),
       );
     else {
-      footer.append(
-        tool("Remove file", "trash", async () => {
-          if (
-            !(await confirmAction(
-              "Remove model file?",
-              stack(
-                para(item.file),
-                hint(
-                  item.source === "local"
-                    ? "This deletes only Aether’s copy. Your original file stays in place."
-                    : "This deletes the downloaded file and its entry from Aether.",
-                ),
-              ),
-              "Remove",
-              "danger",
-            ))
-          )
-            return;
-          await api("remove", { id: item.id, confirm: item.id });
-          const file = repoData?.files.find((f) => f.id === item.id);
-          if (file) file.installed = false;
-          await showLibrary();
-        }),
-      );
+      footer.append(tool("Remove file", "trash", () => libraryHealth.remove(item)));
       if (item.category === "gguf") {
         const launch = btn(
           "Start & test",
@@ -1863,6 +1882,8 @@ function fileCard(item, installed = false) {
         footer.append(part);
       }
     }
+    if (item.category === "gguf" && library.hardware.llama_server)
+      footer.append(tool("Check chat speed", "clock", () => libraryHealth.checkDialog(item.id)));
   } else {
     const partial = library.partials?.find((entry) => !entry.damaged && entry.id === item.id);
     if (partial) card.append(savedProgress(partial));
@@ -1921,6 +1942,7 @@ function machine() {
         ]),
   ];
   return stack(
+    library.resources ? libraryHealth.devices() : null,
     box("cards", ...values.map((v) => box("card stack", title(v[0]), heading(v[1]), hint(v[2])))),
     missing.length
       ? box(
@@ -2084,6 +2106,7 @@ function showSet(id) {
 }
 
 async function reviewFiles(missing) {
+  if (libraryHealth.busy()) return toast("Wait for the current model check.");
   if (transfer || state.locked) return;
   const request = selectedSet;
   const session = epoch;
@@ -2153,12 +2176,13 @@ function drawLibrary() {
       "hardware row wrap",
       icon("chip", 19),
       box("grow", format(h.available) + " RAM available"),
-      hint(h.gpus.length ? h.gpus[0].name : "CPU only"),
+      hint(h.gpus.length ? h.gpus[0].name : "GPU unknown"),
       hint(format(h.disk) + " disk free"),
     ),
     tabs,
   );
   if (transfer) page.append(meter(transfer));
+  if (libraryHealth.busy()) page.append(libraryHealth.status());
   const paused = library.partials || [];
   if (paused.length && !transfer) {
     if (libTab === "installed") {
@@ -2196,8 +2220,11 @@ function drawLibrary() {
       }),
     );
   else if (libTab === "browse" || libTab === "loras") page.append(browse(libTab === "loras"));
-  else if (library.inventory.length) page.append(...library.inventory.map((i) => fileCard(i, true)));
-  else if (!paused.length)
+  else if (library.inventory.length || paused.length) {
+    const plan = libraryHealth.plan();
+    page.append(libraryHealth.storage(plan), ...library.inventory.map((i) => fileCard(i, true, plan)));
+  }
+  else
     page.append(
       box(
         "empty",

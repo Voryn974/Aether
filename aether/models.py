@@ -1015,6 +1015,33 @@ def _stream(item, source, output, progress, cancelled, offset=0):
         raise RuntimeError("The download was interrupted. Check Installed for saved progress.")
 
 
+def _file_state(uid, weight, manifest):
+    identity = [uid]
+    shared = False
+    for info in (weight, manifest):
+        if not stat.S_ISREG(info.st_mode) or (
+            getattr(info, "st_file_attributes", 0) & UNAVAILABLE_ATTRIBUTES
+        ):
+            raise ValueError("Unexpected model file or metadata link.")
+        shared |= info.st_nlink != 1
+        identity.extend(
+            (
+                info.st_dev,
+                info.st_ino,
+                info.st_size,
+                info.st_mtime_ns,
+                info.st_ctime_ns,
+                info.st_nlink,
+            )
+        )
+    return {"stamp": hashlib.sha256(json.dumps(identity).encode()).hexdigest(), "shared": shared}
+
+
+def inventory_revision(records):
+    """Bind a removal approval to all the records used in its impact review."""
+    return hashlib.sha256(json.dumps(sorted(records)).encode()).hexdigest()
+
+
 def _regular(path: Path, directory=False) -> bool:
     try:
         info = path.lstat()
@@ -1675,13 +1702,59 @@ class ModelHub:
                 ) from None
             return item.describe(hw, target)
 
-    def remove(self, model_id: str) -> dict:
+    def file_state(self, model_id, path):
+        """Bind a removal review to both the weight file and its index record."""
+        return _file_state(model_id, path.lstat(), self._manifest(model_id).lstat())
+
+    def _inventory_revision(self):
+        # Check the same managed records as inventory, without invoking hardware
+        # discovery or reading model headers while holding the writer lock.
+        records = []
+        for manifest in self._folder(".index").glob("*.json"):
+            try:
+                item, path = self._installed(manifest.stem)
+                records.append((item.id, self.file_state(item.id, path)["stamp"]))
+            except (OSError, ValueError):
+                continue
+        return inventory_revision(records)
+
+    def remove(self, model_id: str, *, stamp=None, revision=None) -> dict:
         with self._writing():
             if (current := self.running()) and current["id"] == model_id:
                 raise RuntimeError("Stop the model before removing it.")
             _, path = self._installed(model_id)
-            path.unlink()
-            self._manifest(model_id).unlink()
+            manifest = self._manifest(model_id)
+            expected = self.file_state(model_id, path)
+            if expected["shared"]:
+                raise ValueError("Shared files cannot be removed from the library.")
+            if stamp is not None and expected["stamp"] != stamp:
+                raise ValueError("This file changed. Refresh and review it again before removal.")
+            if revision is not None and self._inventory_revision() != revision:
+                raise ValueError("Library changed. Check remaining copies and file sets again.")
+            with contextlib.ExitStack() as cleanup:
+                locations = [(path, None), (manifest, None)]
+                if os.name == "posix":
+                    # Pin both parent directories. Never follow a substituted folder link.
+                    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+                    root = os.open(self.root, flags)
+                    cleanup.callback(os.close, root)
+                    locations = []
+                    for entry in (path, manifest):
+                        parent, filename = entry.relative_to(self.root).parts
+                        folder = os.open(parent, flags, dir_fd=root)
+                        cleanup.callback(os.close, folder)
+                        locations.append((filename, folder))
+                current = _file_state(
+                    model_id,
+                    *(
+                        os.stat(name, dir_fd=folder, follow_symlinks=False)
+                        for name, folder in locations
+                    ),
+                )
+                if current != expected:
+                    raise ValueError("File changed before removal. Review the library again.")
+                for name, folder in locations:
+                    os.unlink(name, dir_fd=folder)
             return {"id": model_id, "removed": True}
 
     def running(self) -> dict | None:

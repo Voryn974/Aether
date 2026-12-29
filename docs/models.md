@@ -33,6 +33,26 @@ The built-in catalog uses example sizes captured from public metadata. A new rep
 - Aether reads RAM and disk space locally. NVIDIA memory queries use `nvidia-smi` when available. Linux also checks DRM memory counters. Windows can report adapter names and 64-bit memory capacity when drivers supply it. macOS uses the display report from System Information. Missing free VRAM stays unknown. GPU readings may be cached for ten seconds.
 - Resolution, batch size, context, encoders, driver support, CPU instructions, architecture and other applications can change the result. Only a successful run tests that particular configuration. A GGUF passing the short startup test can still fail on a longer conversation. Test still images using the on-device renderer or a ComfyUI workflow. Test local sound and video in ComfyUI.
 
+## Check chat speed and plan a committee
+
+Open **Model library → Hardware**. **Local chat** shows the current memory budget and worker slots. **Show installed** locates a file you already have. **Browse example** fills in a repository name and leaves the lookup to you. Review each variant’s size before downloading. A larger file can be slower and is no guarantee of a better answer.
+
+1. With a trusted GGUF installed, choose **Check chat speed**. Select one model and review the short, fixed prompt. The check uses only the managed local llama.cpp server. It leaves chats, instructions and personal files out of the request.
+2. Choose **Run chat check**. Aether verifies and loads a temporary model, tests startup, measures up to 48 output tokens, discards the reply and unloads the model. A model that was already running stays loaded, even if you cancel. Use **Unload model → Unload** to free memory without deleting the file.
+3. Choose **Check another** to compare different models under similar conditions. **Compare checks** shows the latest 12 results this session. Output tokens per second include prompt processing and local request time. The separate **Verify + load** time includes startup. Response lengths, tokenizers and background activity can change the comparison. **Clear results** removes the readings.
+4. To compare models in one round, choose **Plan a committee**, select installed GGUFs and choose **Check fit**. Aether reserves 20% of available RAM or 512 MiB, whichever is greater. It considers up to six local workers, limited by available CPU capacity. If the selection fits only one model at a time, use a consecutive round. If a model exceeds the individual budget, free memory and refresh, or choose a smaller variant.
+
+This plan starts no models and leaves your current selection unchanged. **Open Committee** to choose participants and review the actual run. For images, use **Check render speed** instead. See [render devices](render-devices.md).
+
+## Review storage and remove one model
+
+1. In **Model library → Installed**, choose **Review storage**. Check the managed file totals, paused transfers, protected files and required or missing components of known file sets. **View set** opens the corresponding list.
+2. **Possible duplicates** groups records with matching sizes and SHA-256 values. Choose **Verify copies** to reread a group of up to 64 files locally and check each digest. Verification can take time and can be canceled. It never removes a file.
+3. Use **Show file** and **File details** to confirm the exact filename and revision. Check other profiles, apps and custom workflows yourself. Aether cannot see their dependencies. The potential saving keeps one copy and excludes linked, running, referenced and known file-set entries. Actual space recovered depends on filesystem sharing and compression.
+4. To delete one managed copy, choose **Remove file** and review its impact. If it would break one complete file set, the confirmation says **Remove required file**. An imported checkpoint’s original file stays in place. To delete only unfinished download data, use **Discard** under **Paused downloads**.
+
+Wait for model and download jobs to finish. Unload a running model first and change any saved Committee memberships or project defaults in the current profile. The library protects linked files and files required by several complete sets. If any managed file changes during confirmation, including a copy you planned to keep, Aether stops the removal. Refresh the library and review the remaining files before trying again.
+
 ## Public Hugging Face repositories
 
 In **Browse**, enter an exact `owner/repository` such as `Qwen/Qwen3-4B-GGUF` and choose **Look up**. Aether supports public, ungated repositories. It requires a commit ID, the file byte count and the Hub’s LFS SHA-256. It selects standalone little-endian GGUF v2/v3 chat models and identifiable SafeTensors checkpoints or components. It skips sharded weights, pickle checkpoints, executables, model Python code, unsupported paths and unclassified files. Some models require separate converters or loaders and will not appear.

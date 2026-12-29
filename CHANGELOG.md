@@ -2,6 +2,16 @@
 
 This file tracks user-visible changes and known issues. Both editions include each change unless a section names an edition. In the app, open **Getting started → What’s new** to read the notes for your installation.
 
+## 0.5.0 · In development
+
+### Added
+
+- Model library now estimates which local models fit, checks missing components and shows storage use, model dependencies and duplicate files. Benchmark chat speed locally with a fixed prompt, compare timings and unload the active model when ready. Follow the checks in Activity.
+
+### Fixed
+
+- Removing a model now requires a fresh review if another copy or a managed dependency changed after confirmation opened. Running models and other active model operations are protected.
+
 ## 0.4.0 · 2026-12-29
 
 ### Added

@@ -7,7 +7,7 @@ import time
 from collections import deque
 from pathlib import Path
 
-from . import __version__, generation, image_options, models
+from . import __version__, generation, image_options, library_health, models
 from .appearance import DEFAULTS, THEME_DEFAULTS, AppearanceStore, portable_theme
 from .chat_history import ChatHistory
 from .committee import Committee
@@ -507,9 +507,7 @@ class Workspace:
         if p.get("confirm") != uid:
             raise ValueError("Review this model first.")
         if action == "remove":
-            if self.jobs.active("download"):
-                raise ValueError("Wait for the current download to finish.")
-            result = self.hub.remove(uid)
+            result = library_health.remove(self, uid, p)
             self._audit("Library", "Model removed")
             return result
 
@@ -676,15 +674,20 @@ class Workspace:
             return scan_label(p)
         if action == "committee-groups":
             return self.groups.read()
-        if action == "committee-groups-save":
-            return self.groups.save(p)
         if action == "committee-plan":
             return self.committee.plan(p.get("ids"))
         if action == "library":
+            catalog = [dict(row) for row in self.hub.catalog()]
+            installed = [dict(row) for row in self.hub.inventory()]
+            with self.lock:
+                if self.closed:
+                    raise ValueError("Session ended.")
+                resources = library_health.overview(self, catalog, installed)
             return {
                 "hardware": self.hub.hardware(),
-                "catalog": self.hub.catalog(),
-                "inventory": self.hub.inventory(),
+                "catalog": catalog,
+                "inventory": installed,
+                "resources": resources,
                 "partials": self.hub.partials(),
                 "running": self.hub.running(),
             }
@@ -734,6 +737,8 @@ class Workspace:
                 return self.projects.snapshot()
             if action == "project-change":
                 return self.projects.change(p)
+            if action == "committee-groups-save":
+                return self.groups.save(p)
             if action == "image-source":
                 return self.image_inputs.choose(p)
             if action == "image-source-clear":
@@ -775,6 +780,16 @@ class Workspace:
                 return self._key(p)
             if action in ("cloud-model-add", "cloud-model-reset", "cloud-model-list"):
                 return self._models(action, p)
+            if action == "chat-check":
+                from .chat_check import submit
+
+                ticket = submit(self.hub, self.jobs, p)
+                self._audit("llama.cpp", "Local chat speed check requested")
+                return {"id": ticket}
+            if action == "check-copies":
+                ticket = library_health.submit_duplicates(self.hub, self.jobs, p)
+                self._audit("Library", "Local file comparison requested")
+                return {"id": ticket}
             if action == "render-check":
                 from .render_devices import submit_check
 
