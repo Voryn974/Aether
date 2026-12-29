@@ -147,7 +147,7 @@
   flex: none;
 }
 .project-entry,
-.project-chat {
+.project-conversation {
   gap: 7px;
   border-top: 1px solid var(--edge);
   padding-top: 8px;
@@ -160,9 +160,24 @@
   max-height: 330px;
   overflow: auto;
 }
+.project-conversation {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  padding-block: 4px;
+}
+.project-conversation .session-move {
+  flex: none;
+  color: var(--muted);
+  padding: 8px;
+}
+.project-conversation .session-move:hover {
+  color: var(--accent);
+}
 .project-chat {
-  width: 100%;
-  padding: 11px 8px;
+  flex: 1;
+  min-width: 0;
+  padding: 10px 4px;
 }
 .project-chat .hint {
   flex: none;

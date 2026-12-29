@@ -13,9 +13,11 @@ Open **Projects** beside Assistant in Base or Full. **General** contains chats w
 
 Use **Edit project** to rename it, change the brief or update the default for the next time you open a project chat. **Delete project** removes the project's notes, snapshots and project memories. Its chats return to **General**.
 
+![An example project with three conversations, model icons and move buttons](screenshots/project-chats.png)
+
 ## Move a conversation
 
-Hover over any sidebar conversation, or use Tab to focus it. Choose the folder labeled **Move to project**, pick a destination and select **Move chat**. **General** removes the association. **New project** followed by **Create & move** makes a fresh destination. A project name appears under each assigned chat title. Select the stacked model icons as before to see the models used.
+In **Projects → Chats** select the folder beside a conversation. You can also hover over a sidebar conversation or use Tab to focus it. Choose **Move to project**, pick a destination and select **Move chat**. **General** removes the association. **New project** followed by **Create & move** makes a fresh destination. A project name appears under each assigned chat title. Select the stacked model icons as before to see the models used.
 
 Moving a different conversation keeps the open chat, its draft and chosen references in place. Moving the active chat turns off local conversation context and clears pending references. Earlier replies and the draft stay with the moved chat. You can also open a destination in Projects and choose **Move current chat here**. Wait for an in-progress reply to finish before moving its chat.
 

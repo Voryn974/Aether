@@ -2,10 +2,11 @@
 
 This file tracks user-visible changes and known issues. Both editions include each change unless a section names an edition. In the app, open **Getting started → What’s new** to read the notes for your installation.
 
-## 0.4.0 · In development
+## 0.4.0 · 2026-12-29
 
 ### Added
 
+- The Chats section in Projects now shows the models that replied and offers Move to project on each row. A response finishing in the background updates the list without reopening the chat.
 - Agents → Activity shows the current task, model, progress, elapsed time and private notes for each role. Search across workspaces, stop a role, or check the header clock without navigating away. The session keeps up to 40 recent outcomes. Notes never enter prompts.
 - Privacy & keys lets you block cloud access by feature, examine external destinations, review edits and suggested redactions before a send, and optionally keep AI keys in your OS credential store. Saved keys require explicit loading. The app still starts with external permissions off.
 - Select **Use in…** to review text from a reply, a project, an unsent draft or a planning entry before using it elsewhere. Protect existing drafts by appending to them or explicitly confirming a replacement. Each destination still asks for its own approvals.

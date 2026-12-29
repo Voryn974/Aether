@@ -375,6 +375,7 @@ const projects = initProjects({
   chats: () => chats,
   current: () => current,
   refreshSessions: sessions,
+  showChatModels,
   associationChanged: transcripts.associate,
   library: () => library,
   reopen(chat) {
@@ -849,6 +850,7 @@ function sessions() {
         projects.selectProject("");
       }
       renderChat();
+      projects.refreshChats();
     };
     open.append(projects.chatLabel(chat));
     open.title = [chat.name, chat.project && projects.titleFor(chat.project), ...models.map(sourceLabel)]
@@ -1231,6 +1233,7 @@ async function send(spoken = null) {
           renderChat();
           $("messages").scrollTop = scroll;
         } else if (chats.includes(chat)) sessions();
+        if (chats.includes(chat)) projects.refreshChats();
       });
   }
   chat.turns.push(turn);

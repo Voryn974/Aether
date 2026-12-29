@@ -19,6 +19,8 @@ Use **Obsidian note** to review a single excerpt before adding it to the task. S
 
 ## Follow tasks as they run
 
+![An active analyst, a completed planner draft and a personal note](screenshots/agent-activity.png)
+
 Select **Activity** beside **Map** and **Canvas** to see agents from every workspace. Each row shows the agent’s current assignment or, when idle, its role instructions. Working agents appear first. Filter by status or workspace, or search by name, task, model or personal note. **Open agent** goes back to that role’s task, model and latest draft. Select **Stop** to request cancellation. A previous draft stays available if a new run stops.
 
 - A pencil beside **Open agent** lets you add or edit a personal note. Save an empty note to remove it. Notes are local reminders and never enter model prompts, handoffs or search outside this page.

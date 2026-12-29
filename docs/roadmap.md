@@ -5,7 +5,7 @@ These are development targets. See the [changelog](../CHANGELOG.md) for implemen
 | Milestone | Goals |
 | --- | --- |
 | 0.3.1 · Dependable installs | GitHub release attestations, improved Mac startup checks, package integrity, local device checks and resumable model downloads. |
-| 0.4 · Personal workspace | Optional protected profiles and backups, reviewed memory, chat history and model attribution, projects, search, local voice, quick access and a clearer view of permissions and data retention. |
+| 0.4 · Personal workspace | Protected profiles, backups, optional history, projects and chat moves, reviewed memory, agent activity, cross-tool drafts, search, voice, floating chat, custom themes and permission controls. |
 | 0.5 · Create and compare | A manageable generation queue, image editing and comparisons, adapter controls, gallery, reusable presets, model and hardware guidance. |
 | 0.6 · Review and plan | Committee debate, weighting, evidence review, model feedback, estimates, linked actions with individual approvals and more connected daily planning in Full. |
 | 0.7 · Across devices | User-controlled companion transfers and protected sync, with explicit sharing and conflict review. |

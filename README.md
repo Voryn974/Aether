@@ -8,7 +8,7 @@ Aether is a desktop AI assistant for Windows, macOS and Linux. Chat with a model
 
 ## Choose a download
 
-In **Releases → v0.3.1 → Assets**, select **Base** or **Full** and the file for your computer. The desktop downloads include the interface and Python. Model weights are downloaded separately. The installers and named source archives exclude the project’s test cases.
+In **Releases → v0.4.0 → Assets**, select **Base** or **Full** and the file for your computer. The desktop downloads include the interface and Python. Model weights are downloaded separately. The installers and named source archives exclude the project’s test cases.
 
 | Computer | Download | Install |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ In **Releases → v0.3.1 → Assets**, select **Base** or **Full** and the file 
 
 [Verify your download](docs/install.md#verify-the-download) before installing. [GitHub artifact verification](docs/attestations.md) starts with 0.3.1. Windows Setup is unsigned. The Mac app has an ad-hoc signature and lacks Apple notarization. Keep system protections enabled if your computer blocks it. Bundled Mac inference needs Apple silicon, and the bundled image engine needs macOS 26 or later. Intel Macs can use compatible separately installed local services or cloud APIs.
 
-**Base** includes Assistant, Model library, Create studio, Committee, Agents, Inbox, Obsidian, Market desk, Usage, Appearance, Custom instructions and privacy controls.
+**Base** includes Assistant, Projects, Model library, Create studio, Committee, Agents, Inbox, Obsidian, Market desk, Usage, Appearance, Custom instructions and privacy controls.
 
 <!-- full:start -->
 **Full** adds [Today and Calendar](docs/planner.md), habits, focus, [nutrition and water](docs/nutrition.md), [English nutrition label scanning](docs/label-parsing.md), [meal planning](docs/meals.md), [workouts](docs/workouts.md), [activity and recovery](docs/insights.md) and a [journal](docs/journal.md). Full opens on Today. Choose **Assistant** in the rail for the AI workspace.
@@ -29,6 +29,12 @@ Optional iOS and Android companion source projects in the Full source ZIP can ex
 <!-- full:end -->
 
 For contributors, the [build guide](docs/build.md) explains how to run from source and build the two editions. A Git checkout defaults to Full.
+
+## Keep your work together
+
+- Open **[Projects](docs/projects.md) → New project**. Give it a name, then choose **New project chat**. Use the folder beside a conversation to move it into a project. Moving a chat preserves its draft. You choose what context to share on each message.
+- **Standard** keeps conversations and projects in memory for the session. For encrypted storage, create a [protected profile](docs/profiles.md). Turn on **Save new Assistant conversations** separately to keep completed chats.
+- In **[Agents](docs/agents.md) → Activity**, check the current task, model and status for each role. Add a private note, stop a task or inspect a draft. The clock in the window header shows activity without leaving the page.
 
 ## See which model replied
 
@@ -74,7 +80,7 @@ Keep **Model downloads** off after installation if you want to stay local. The [
 1. Choose New project and optionally add a brief and a default chat model. Start the model or connect the provider separately.
 2. Add a note or review a UTF-8 text or Markdown snapshot. Use in Studio opens a draft for image generation or speech.
 3. Choose New project chat. In Assistant, select the folder icon and check only the references you want for your next typed message.
-4. Use the folder beside New chat for a project chat. Hover over a sidebar chat or focus it with Tab, then choose Move to project to organize it without opening it.
+4. Use the folder beside New chat for a project chat. In Projects → Chats or the sidebar, choose the folder beside an existing chat to move it. The model icons show which models replied.
 5. For cloud models, enable Allow cloud review for these items, then send and review the complete request.
 6. Highlight a reply excerpt and choose Save excerpt to memory. Edit and approve it for General or one project. Choose Forget memory to remove it.
 

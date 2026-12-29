@@ -30,7 +30,7 @@ export const topics = {
     "Choose New project and optionally add a brief and a default chat model. Start the model or connect the provider separately.",
     "Add a note or review a UTF-8 text or Markdown snapshot. Use in Studio opens a draft for image generation or speech.",
     "Choose New project chat. In Assistant, select the folder icon and check only the references you want for your next typed message.",
-    "Use the folder beside New chat for a project chat. Hover over a sidebar chat or focus it with Tab, then choose Move to project to organize it without opening it.",
+    "Use the folder beside New chat for a project chat. In Projects → Chats or the sidebar, choose the folder beside an existing chat to move it. The model icons show which models replied.",
     "For cloud models, enable Allow cloud review for these items, then send and review the complete request.",
     "Highlight a reply excerpt and choose Save excerpt to memory. Edit and approve it for General or one project. Choose Forget memory to remove it.",
   ],

@@ -23,6 +23,7 @@ import {
   commitButton,
 } from "./kit.js";
 import { icon } from "./icons.js";
+import { chatModels, modelStack } from "./chat-models.js";
 import { promptLimit } from "./members.js";
 import {
   availableDefault,
@@ -392,9 +393,10 @@ export function initProjects(ctx) {
     const chats = ctx.chats().filter((chat) => chatScope(chat) === id);
     const list = box("project-chats");
     for (const chat of chats) {
+      const sources = chatModels(chat.turns);
       const open = btn(
         make("span", "truncate grow", chat.name),
-        "bubble",
+        sources.length ? null : chat.pending?.length ? "clock" : "bubble",
         () => ctx.reopen(chat),
         "project-chat",
       );
@@ -409,14 +411,17 @@ export function initProjects(ctx) {
         icon("right", 15),
       );
       open.title = chat.name;
-      list.append(open);
+      const details = sources.length
+        ? modelStack(sources, () => ctx.showChatModels(chat, sources))
+        : null;
+      list.append(box("project-conversation", details, open, moveButton(chat)));
     }
     const moveCurrent =
       id !== active && (ctx.current() || $("prompt").value || !$("attached").hidden)
         ? btn("Move current chat here", "link", () => moveHere(id), "subtle")
         : null;
     return box(
-      "project-block",
+      "project-block project-conversations",
       box("row wrap", heading("Chats"), spacer(), moveCurrent),
       chats.length
         ? list
@@ -424,6 +429,19 @@ export function initProjects(ctx) {
             id ? "Start a chat to keep it with this project." : "Chats without a project appear here.",
           ),
     );
+  }
+
+  // A reply can finish after the user has left Assistant. Refresh only the
+  // chat section, leaving their project selection and other editors alone.
+  function refreshChats() {
+    if (ctx.active() !== "projects") return;
+    const old = root.querySelector(".project-conversations");
+    if (!old) return;
+    const top = old.querySelector(".project-chats")?.scrollTop || 0;
+    const next = chatList(view);
+    old.replaceWith(next);
+    const list = next.querySelector(".project-chats");
+    if (list) list.scrollTop = top;
   }
 
   function studio(text) {
@@ -694,6 +712,7 @@ export function initProjects(ctx) {
     getProject: () => active,
     hasReferences: () => chosen.length > 0,
     chatLabel,
+    refreshChats,
     moveButton,
     titleFor,
     memoryButton,

@@ -1,4 +1,4 @@
-# Aether 0.3.1 verification
+# Aether 0.4.0 verification
 
 The edition checks ran on Debian 13 x86-64 with a 16 GiB memory limit, Python 3.12, Node 24 and Qt’s offscreen renderer. Native packages use separate Windows, Intel Mac and Linux runners. Run the [verification commands](build.md#verification) from a developer checkout to repeat the offline checks. You do not need a subscription or account data.
 
@@ -6,14 +6,26 @@ The edition checks ran on Debian 13 x86-64 with a 16 GiB memory limit, Python 3.
 
 | Source package | Python checks passed | JavaScript checks passed | Desktop suites |
 | --- | ---: | ---: | ---: |
-| Base | 434 | 74 | 26 |
-| Full | 480 | 83 | 32 |
+| Base | 499 | 105 | 34 |
+| Full | 548 | 114 | 40 |
 
-These counts describe the release candidate built from the 0.3.1 source. Later development checks may add more tests. Each source ZIP was checked for excluded files before extracting it. The matching developer tests were copied into separate working directories after extraction. Neither the desktop packages nor the named source ZIPs include these test cases.
+These counts describe the release candidate built from the 0.4.0 source. Later development checks may add more tests. Each source ZIP was checked for excluded files before extracting it. The matching developer tests were copied into separate working directories after extraction. Neither the desktop packages nor the named source ZIPs include these test cases.
 
-Python counts exclude a Windows-only drive test skipped on Linux. The Windows build runs that check separately. The Linux tests include a real network isolation check. Both packages have overlapping coverage. The desktop tests drive the actual Qt interface, mainly with temporary profiles, synthetic examples and simulated service responses. The JavaScript counts refer to individual test cases.
+Python counts exclude a Windows-only drive test skipped on Linux and one planner test that runs only in Full. The Windows build runs that check separately. The Linux tests include a real network isolation check. Both packages have overlapping coverage. The desktop tests drive the actual Qt interface, mainly with temporary profiles, synthetic examples and simulated service responses. The JavaScript counts refer to individual test cases.
 
-All eleven public download hashes matched the signed GitHub provenance and the release commit. Both GitHub-generated source archives matched the 252-file Full export. The Base source contains 182 files. Neither edition includes test cases. The published portable and Debian packages each passed the offline and isolated launches for both editions. Both Intel Mac jobs needed the unfocused launch check after the hosted IconServices block.
+## Checks added for 0.4.0
+
+- Created, locked and restored a temporary protected profile. Tested wrong passwords, inactivity lock, pruning saved replies, rollback, stale responses and isolation between profiles. Verified the Standard workspace stayed separate.
+- Created projects and moved conversations with unsent drafts. Reopened a protected chat after a backup restore. Confirmed memory and snapshots require explicit selection, and spoken messages cannot pick up pending project references.
+- Ran simultaneous agent roles with synthetic replies. Verified status, cancellation, note privacy, cloud edits, delayed approvals, switching workspaces and returning to a draft from Activity.
+- Exercised cloud blocking, edited requests, suggested redactions, request history and credential-store failures. Mock OS records remained separate for Standard, two protected profiles and a restored copy. No real account or key was used.
+- Checked theme previews, undo, transfer and contrast. Tested search scopes, the floating workspace, local voice with synthetic audio, and reviewed text transfers between tools.
+
+The following sections include previous installation and inference checks. Earlier results do not establish that a new version has passed them. Consult the [published release](../CHANGELOG.md) for the matching changes.
+
+## Previous release verification
+
+For 0.3.1, all eleven public download hashes matched the signed GitHub provenance and the release commit. Both GitHub-generated source archives matched the 252-file Full export. The Base source contains 182 files. Neither edition includes test cases. The published portable and Debian packages each passed the offline and isolated launches for both editions. Both Intel Mac jobs needed the unfocused launch check after the hosted IconServices block.
 
 ## Checks added for 0.3.1
 
@@ -88,4 +100,4 @@ Receiving a reply checks connectivity and inference. It does not establish answe
 
 The Windows installer lacks a publisher signature. Mac applications have local ad-hoc signatures and lack Apple notarization. Leave operating system protections enabled. Normal foreground activation on a physical Mac, Apple silicon inference, Windows Sandbox and real GPU rendering still need verification.
 
-Full-size FLUX.1 and Z-Image inference, third-party accounts, live cloud billing, system speech and user-managed runtimes still need tests on their target systems. Memory and model family estimates cannot guarantee compatibility. There has been no independent security audit. Read the [security notes](../SECURITY.md) before using sensitive information.
+Verify real microphone and speaker permissions, Windows hotkey registration, supported OS credential stores, desktop composition and Apple silicon startup on target devices. Full-size FLUX.1 and Z-Image inference, third-party accounts, live cloud billing, system speech and user-managed runtimes still need tests on their target systems. Memory and model family estimates cannot guarantee compatibility. There has been no independent security audit. Read the [security notes](../SECURITY.md) before using sensitive information.
