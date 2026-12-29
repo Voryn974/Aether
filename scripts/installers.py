@@ -83,14 +83,24 @@ def _windows(root, output, edition, version, work, compiler, check_install):
         raise ValueError("Installation verification requires a disposable GitHub-hosted runner.")
     target = work / ("Aether " + edition)
     silent = ("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART")
-    _run(installer, *silent, "/SP-", "/NOICONS", "/CURRENTUSER", f"/DIR={target}")
+    setup = (installer, *silent, "/SP-", "/NOICONS", "/CURRENTUSER", f"/DIR={target}")
+    _run(*setup)
     uninstall = target / "unins000.exe"
     if not uninstall.is_file():
         raise ValueError("Missing uninstaller.")
-    try:
+
+    def verify_copy():
         validate(target, edition)
         _match(root, target, allow_uninstaller=True)
         check_launch(target)
+
+    try:
+        verify_copy()
+        # Repeat the same Setup over the installation. Only this disposable
+        # runner verifies an in-place reinstall. A local build stops above.
+        _run(*setup)
+        verify_copy()
+        print("Verified in-place Windows reinstall and second launch.", flush=True)
     finally:
         _run(uninstall, *silent)
     if (target / "Aether" / "Aether.exe").exists():

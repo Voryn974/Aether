@@ -134,22 +134,57 @@ class InstallerTests(unittest.TestCase):
         self.assertFalse(list(staging.iterdir()))
 
     def test_install_checks_never_start_setup_on_a_developer_desktop(self):
-        with (
-            patch.dict(os.environ, {"GITHUB_ACTIONS": "false"}),
-            patch.object(installers, "_run") as run,
+        for actions, runner in (
+            ("false", ""),
+            ("false", "github-hosted"),
+            ("true", ""),
+            ("true", "self-hosted"),
         ):
-            with self.assertRaisesRegex(ValueError, "disposable"):
+            with (
+                self.subTest(actions=actions, runner=runner),
+                patch.dict(os.environ, {"GITHUB_ACTIONS": actions, "BUILD_RUNNER": runner}),
+                patch.object(installers, "_run") as run,
+            ):
+                with self.assertRaisesRegex(ValueError, "disposable"):
+                    installers._windows(
+                        self.source,
+                        self.root,
+                        "Base",
+                        "1.0.0",
+                        self.root,
+                        self.source / "application",
+                        True,
+                    )
+                run.assert_called_once()
+                self.assertEqual(run.call_args.args[0], self.source / "application")
+
+    def test_reinstall_checks_both_copies_and_always_runs_the_uninstaller(self):
+        compiler = self.source / "application"
+        installation = self.root / "Aether Base"
+        uninstall = installation / "unins000.exe"
+        installation.mkdir()
+        uninstall.touch()
+        # Simulate a failure on the second launch. No native process runs.
+        with (
+            patch.dict(os.environ, {"GITHUB_ACTIONS": "true", "BUILD_RUNNER": "github-hosted"}),
+            patch.object(installers, "_run") as run,
+            patch.object(installers, "validate") as inspect,
+            patch.object(installers, "_match") as compare,
+            patch.object(
+                installers, "check_launch", side_effect=[None, RuntimeError("second launch")]
+            ),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "second launch"):
                 installers._windows(
-                    self.source,
-                    self.root,
-                    "Base",
-                    "1.0.0",
-                    self.root,
-                    self.source / "application",
-                    True,
+                    self.source, self.root, "Base", "1.0.0", self.root, compiler, True
                 )
-            run.assert_called_once()
-            self.assertEqual(run.call_args.args[0], self.source / "application")
+        self.assertEqual(inspect.call_count, 2)
+        self.assertEqual(compare.call_count, 2)
+        compile_call, install, reinstall, remove = run.call_args_list
+        self.assertEqual(compile_call.args[0], compiler)
+        self.assertEqual(reinstall, install)
+        self.assertIn(f"/DIR={installation}", reinstall.args)
+        self.assertEqual(remove.args[0], uninstall)
 
     def test_each_edition_has_its_own_launcher(self):
         for edition in ("Base", "Full"):

@@ -130,7 +130,7 @@ The installer command reads `dist` and writes `dist/packages`. Use `--input` to 
 
 | Package | Verification performed by the packaging workflow |
 | --- | --- |
-| Windows Setup | A disposable GitHub-hosted Windows runner installs both editions in separate jobs, compares files, starts the installed desktop and uninstalls it. The local packaging command only compiles Setup. Reserve `--verify-windows-install` for the hosted workflow. |
+| Windows Setup | A disposable GitHub-hosted Windows runner installs both editions in separate jobs, compares files and starts the installed desktop. It repeats Setup in the same folder, checks and starts the installed copy again, then uninstalls it. The local packaging command only compiles Setup. Reserve `--verify-windows-install` for the hosted workflow. |
 | Mac DMG | The packager verifies the disk image, mounts it read-only, copies the app into a temporary directory, compares files and links, verifies architecture slices and the ad-hoc code signature, then tests startup. Publisher signing and notarization require separate release credentials. |
 | Linux DEB and tar.xz | The packager checks ELF dependencies, extracts each package into temporary storage, checks the Debian launcher, compares files and links and tests each extracted app. It leaves the host package database unchanged. The workflow also checks the desktop through X11. |
 

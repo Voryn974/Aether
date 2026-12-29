@@ -13,6 +13,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Fixed
 
+- The Windows installer check now verifies a second launch after reinstalling the same version on a disposable GitHub runner. Local builds still only compile Setup. The offline guide includes the project transfer steps.
 - The phone guides clarify when to clear a transfer key and how protected recovery merges differ from CSV imports. Added a developer check for upgrades and restores that uses disposable profiles and local revisions.
 - After adding a project, keyboard focus follows the selected project. An earlier transfer finishing in the background preserves your newer selection and draft.
 - Importing a project skips identical copies, including a repeated import of a conflicting note you previously kept. Changing the project contents, locking a profile or changing chat retention requires a fresh review.

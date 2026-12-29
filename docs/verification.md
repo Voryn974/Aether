@@ -60,7 +60,7 @@ For 0.3.1, all eleven public download hashes matched the signed GitHub provenanc
 
 | Environment | What the checks cover |
 | --- | --- |
-| Windows x64 | Verify Sandbox profile creation on a local drive without starting a guest, compile Setup, install to an empty per-user folder, compare staged and installed files, start the desktop with external access locked, uninstall and check removal. |
+| Windows x64 | Verify Sandbox profile creation on a local drive without starting a guest, compile Setup, install to an empty per-user folder, compare staged and installed files, start the desktop with external access locked, reinstall the same version in place, repeat the file comparison and launch, then uninstall and check removal. |
 | Intel Mac | Inspect both architectures in the universal desktop, verify ad-hoc signatures, mount the DMG read-only, copy the app, compare the copied files and links and start the copy. The runner’s IconServices process sometimes stalled on focus. The check now retries in the foreground with Qt Fusion on detecting this specific stack. Only a second matching stall allows a visible, unfocused check. These fallbacks only apply to verification. |
 | Linux x86-64 | Inspect dynamic library dependencies, open Qt through X11 on a virtual display, extract the Debian package and portable archive, compare files and links and start the extracted applications. No system package installation as root was performed. |
 | All | Check for development files, test modules in the Python bundle, private data formats and generative weights. Verify packaging and source checksums. The startup check loads the actual desktop interface with a temporary profile. It cannot test all hardware or third-party services. |
