@@ -52,6 +52,8 @@ ASSETS = {
     "/theme.css": ("theme.css", "text/css"),
     "/kit.js": ("kit.js", "text/javascript"),
     "/chat-models.js": ("chat-models.js", "text/javascript"),
+    "/project-context.js": ("project-context.js", "text/javascript"),
+    "/project-forms.js": ("project-forms.js", "text/javascript"),
     "/studio-raster.js": ("studio-raster.js", "text/javascript"),
     "/studio-source.js": ("studio-source.js", "text/javascript"),
     "/studio-families.js": ("studio-families.js", "text/javascript"),
@@ -90,6 +92,7 @@ ASSETS = {
 }
 for stem in (
     "studio",
+    "projects",
     "tips",
     "training",
     "agents",

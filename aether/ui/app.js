@@ -17,6 +17,7 @@ import {
 import { checkpointProblem, familyLabel } from "./studio-families.js";
 import { promptLimit } from "./members.js";
 import { initInstructions } from "./instructions.js";
+import { initProjects } from "./projects.js";
 import { makeEffort } from "./effort.js";
 import { cloudOptions } from "./cloud-options.js";
 import {
@@ -279,6 +280,35 @@ const workspaceTools = {
   knownModels: (id) => discoveries[id] || [],
   active: () => screen,
 };
+const projects = initProjects({
+  api,
+  go,
+  state,
+  provider,
+  active: workspaceTools.active,
+  selected: workspaceTools.selected,
+  knownModels: workspaceTools.knownModels,
+  root: $("projects"),
+  chats: () => chats,
+  current: () => current,
+  refreshSessions: sessions,
+  associationChanged: transcripts.associate,
+  library: () => library,
+  reopen(chat) {
+    if (chat === current) projects.selectProject(chat.project || "");
+    switchChat(chat);
+  },
+  start: (id) => switchChat(null, id),
+  studio: (mode, text) => studio.projectPrompt(mode, text),
+  disableHistory() {
+    context = false;
+    sync();
+  },
+  applyModel(target) {
+    selection = target ? [target] : [];
+    sync();
+  },
+});
 const usage = initUsage({
   root: $("usage"),
   state,
@@ -300,6 +330,7 @@ async function useDraft(text) {
 const pages = {
   ...plannerPages,
   chat: "Assistant",
+  projects: "Projects",
   committee: "Committee",
   inbox: "Inbox",
   vault: "Obsidian",
@@ -377,6 +408,7 @@ async function go(name, mode) {
   screen = name;
   if (previous !== name && Object.hasOwn(plannerPages, previous)) $(previous).replaceChildren();
   if (name !== "privacy") $("privacyPage").replaceChildren();
+  if (name !== "projects") $("projects").replaceChildren();
   for (const x of document.querySelectorAll(".screen"))
     x.hidden = x.id !== (name === "privacy" ? "privacyPage" : name);
   sync();
@@ -386,6 +418,7 @@ async function go(name, mode) {
     $("prompt").focus();
   }
   if (name === "instructions") instructions.open();
+  if (name === "projects") projects.open();
   if (name === "market") {
     const { initMarket } = await import("./market.js");
     if (screen !== name) return;
@@ -723,15 +756,18 @@ function sessions() {
       if (chat === current) {
         resetPrompt();
         current = null;
+        projects.selectProject("");
       }
       renderChat();
     };
-    open.append(make("span", "truncate", chat.name));
-    open.title = [chat.name, ...models.map(sourceLabel)].join("\n");
+    open.append(projects.chatLabel(chat));
+    open.title = [chat.name, chat.project && projects.titleFor(chat.project), ...models.map(sourceLabel)]
+      .filter(Boolean)
+      .join("\n");
     item.append(open);
     if (models.length) item.append(modelStack(models, () => showChatModels(chat, models)));
     else if (chat.turns.length) open.prepend(icon(chat.pending.length ? "clock" : "chat", 16));
-    item.append(del);
+    item.append(projects.moveButton(chat), del);
     s.append(item);
   }
 }
@@ -740,7 +776,7 @@ function renderChat() {
   $("hero").hidden = $("quick").hidden = !!current;
   $("messages").hidden = !current;
   $("chat").classList.toggle("talking", !!current);
-  $("messages").replaceChildren(...(current?.turns.map(turnNode) || []));
+  $("messages").replaceChildren(...(current?.turns.map((turn) => turnNode(turn, current)) || []));
   $("messages").scrollTop = $("messages").scrollHeight;
   $("send").replaceChildren(icon(current?.pending.length ? "stop" : "send", 21));
   $("send").title = current?.pending.length ? "Stop replies" : "Send message (Enter)";
@@ -769,13 +805,14 @@ function showAttachment(file) {
 
 // The active composer belongs to one chat. Park an unsent first message as
 // a session-only draft so switching chats cannot attach a file to another turn.
-function switchChat(next) {
+function switchChat(next, project = next?.project || "") {
   if (current === next && next) return go("chat");
   const text = $("prompt").value;
   if (text || attachment) {
     if (!current) {
       current = {
         name: "Draft · " + (text.trim().slice(0, 55) || attachment?.name || "New chat"),
+        project: projects.getProject(),
         turns: [],
         pending: [],
       };
@@ -788,6 +825,7 @@ function switchChat(next) {
   }
   resetPrompt();
   current = next;
+  projects.selectProject(project);
   if (current?.draft) {
     $("prompt").value = current.draft.text;
     $("prompt").oninput();
@@ -827,7 +865,7 @@ $("context").onclick = () => {
   context = !context;
   sync();
   toast(
-    context ? "Local models receive recent turns from this chat." : "Only your new prompt will be sent.",
+    context ? "Local models receive recent turns from this chat." : "Earlier chat turns will be omitted.",
   );
 };
 $("prompt").oninput = () => {
@@ -904,7 +942,7 @@ function answerFrame(answer, count, out) {
   const panel = box("answer", head, out);
   return { head, panel };
 }
-function completeAnswer(answer, count, { head, panel }, out) {
+function completeAnswer(answer, count, { head, panel }, out, chat) {
   out.replaceWith(prose(answer.text));
   if (count > 1)
     panel.append(
@@ -917,10 +955,11 @@ function completeAnswer(answer, count, { head, panel }, out) {
         go("studio", "speech");
       }),
     );
+  head.append(projects.memoryButton(answer.text, panel, chat));
   head.append(tool("Save to Obsidian", "book", () => saveNote(answer.text, "Assistant response")));
   head.append(tool("Copy response", "copy", () => copy(answer.text)));
 }
-function turnNode(turn) {
+function turnNode(turn, chat) {
   if (turn.node) return turn.node;
   const count = turn.answers.length;
   const list = box("answers" + (count > 1 ? " multi" : ""));
@@ -928,7 +967,7 @@ function turnNode(turn) {
     const out = box("");
     const frame = answerFrame(answer, count, out);
     list.append(frame.panel);
-    completeAnswer(answer, count, frame, out);
+    completeAnswer(answer, count, frame, out, chat);
   }
   turn.node = box("turn", box("question", turn.question), list);
   return turn.node;
@@ -946,12 +985,14 @@ async function send() {
   if (attachment && selectedCloud().length)
     return toast("Remove the attachment or choose only local models.");
   const prompt = attachment ? text + "\n\nAttached text:\n" + attachment.text : text;
-  const prompts = selection.map((t) => instructions.prepare(prompt, "chat", !local(t.provider)));
+  const outgoing = projects.prepare(prompt, selectedCloud().length > 0);
+  if (!outgoing) return;
+  const prompts = selection.map((t) => instructions.prepare(outgoing, "chat", !local(t.provider)));
   if (prompts.some((completePrompt) => completePrompt.length > 32768))
-    return toast("Shorten the message, attachment or custom instructions to fit 32,768 characters.");
+    return toast("Shorten the message, references, attachment or instructions to fit 32,768 characters.");
   if (selection.some((t, i) => prompts[i].length > promptLimit(t.provider)))
     return toast(
-      "Shorten the message, attachment or instructions to fit 6,000 characters for the downloaded model.",
+      "Shorten the message, references or instructions to fit 6,000 characters for the downloaded model.",
     );
   const targets = selection.map((t) => ({
     ...t,
@@ -961,7 +1002,7 @@ async function send() {
   const firstCloud = targets.findIndex((t) => !local(t.provider));
   if (firstCloud >= 0 && !(await authorize(targets, prompts[firstCloud], "chat"))) return;
   if (!current) {
-    current = { name: text.slice(0, 65), turns: [], pending: [] };
+    current = { name: text.slice(0, 65), project: projects.getProject(), turns: [], pending: [] };
     chats.unshift(current);
   }
   const chat = current;
@@ -973,7 +1014,16 @@ async function send() {
     question: text,
     prompt,
     answers: [],
-    node: box("turn", box("question", text, attachment ? hint(attachment.name) : null), answers),
+    node: box(
+      "turn",
+      box(
+        "question",
+        text,
+        attachment ? hint(attachment.name) : null,
+        outgoing !== prompt ? hint("Included one-time references") : null,
+      ),
+      answers,
+    ),
   };
   for (const [index, target] of targets.entries()) {
     const control = {},
@@ -1007,7 +1057,7 @@ async function send() {
     )
       .then((result) => {
         answer.text = result.text;
-        completeAnswer(answer, targets.length, { head, panel }, out);
+        completeAnswer(answer, targets.length, { head, panel }, out, chat);
       })
       .catch((e) => {
         out.replaceWith(box("bad", control.stop ? "Stopped." : e.message));
@@ -1040,6 +1090,7 @@ async function send() {
       });
   }
   chat.turns.push(turn);
+  projects.consume();
   resetPrompt();
   renderChat();
 }
@@ -1060,6 +1111,7 @@ function clearMemory() {
   vault?.clearSession();
   market?.clearSession();
   instructions.clearSession();
+  projects.clearSession();
   agents?.clearSession();
   usage.clearSession();
   chats = [];
@@ -1267,7 +1319,7 @@ async function showPrivacy() {
   );
 }
 async function start() {
-  await Promise.all([refresh(), appearance.load(), instructions.load()]);
+  await Promise.all([refresh(), appearance.load(), instructions.load(), projects.load()]);
   chats = await profiles.init(sync);
   renderChat();
   if (state.full) {

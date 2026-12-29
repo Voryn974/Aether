@@ -378,6 +378,17 @@ export function initStudio(ctx) {
     drafts.speech = { ...defaultDraft("system"), prompt: text };
   }
 
+  async function projectPrompt(kind, text) {
+    if (mediaJob || changingSource || training?.busy())
+      return toast("Finish the current Studio job before replacing a draft.");
+    if (kind !== "speech" && kind !== "image") return;
+    if (!library()) return toast("Open Model library to check your hardware first.");
+    const engine = kind === "speech" ? "system" : suggestedProvider();
+    const draft = (drafts[kind] ??= defaultDraft(engine));
+    draft.prompt = text;
+    await ctx.go("studio", kind);
+  }
+
   function suggestedProvider() {
     return !library().hardware.sd_cli || components.comfy?.checkpoints?.length ? "comfy" : "diffusion";
   }
@@ -1393,5 +1404,8 @@ export function initStudio(ctx) {
       addons: !!root.querySelector(".adapters[open]"),
     };
   }
-  return { open, draw, clearSession, clearSource, speech, use, useSet, tipContext, hardwareCheck: checks.hardware };
+  return {
+    open, draw, clearSession, clearSource, speech, projectPrompt, use, useSet, tipContext,
+    hardwareCheck: checks.hardware,
+  };
 }

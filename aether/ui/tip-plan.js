@@ -16,8 +16,9 @@ export function tipPlan({
 }) {
   if (page === "chat")
     return connected
-      ? ["chatReady", "chat", "runtimes", "cloud", "instructions"]
-      : ["chat", "runtimes", "cloud", "instructions"];
+      ? ["chatReady", "chat", "runtimes", "cloud", "instructions", "projects"]
+      : ["chat", "runtimes", "cloud", "instructions", "projects"];
+  if (page === "projects") return ["projects", "chatReady", "instructions"];
   if (page === "library") {
     if (tab === "device") return ["hardware", "comfy", "library"];
     if (tab === "installed") return ["installed", "chat", "images", "comfy"];

@@ -18,6 +18,7 @@ from .inbox import SERVICES, Inbox
 from .instructions import Instructions
 from .jobs import Jobs
 from .paper import PaperJournal
+from .projects import Projects
 from .validation import field, flag
 from .vault import Vault
 
@@ -44,6 +45,7 @@ class Workspace:
         self.vault = Vault()
         self.paper = PaperJournal(data_root)
         self.instructions = Instructions(data_root)
+        self.projects = Projects(root=profile_store)
         if FULL:
             from .planner import Planner
 
@@ -652,6 +654,12 @@ class Workspace:
                 raise ValueError("Session ended.")
             if action == "state":
                 return self._state()
+            if action == "projects":
+                if p:
+                    raise ValueError("Unexpected project read options.")
+                return self.projects.snapshot()
+            if action == "project-change":
+                return self.projects.change(p)
             if action == "image-source":
                 return self.image_inputs.choose(p)
             if action == "image-source-clear":
@@ -742,6 +750,7 @@ class Workspace:
                 return {}
             if action == "clear":
                 self.image_inputs.clear()
+                self.projects.clear_session()
                 self.vault.close()
                 self.jobs.revoke("")
                 self._policy({"cloud": False, "downloads": False, "inbox": False, "markets": False})
@@ -770,6 +779,7 @@ class Workspace:
             if self.closed:
                 return
             self.closed = True
+            self.projects.clear_session()
             self.image_inputs.clear()
             self.vault.close()
             self.inbox.close()

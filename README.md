@@ -2,7 +2,7 @@
 
 Aether is a desktop AI assistant for Windows, macOS and Linux. Chat with a model on your computer, compare answers from several models or create an image from a prompt and a reference photo. External access starts off. You choose when to use a cloud provider.
 
-**[Install Aether](docs/install.md)** · [What’s new](CHANGELOG.md) · [Roadmap](docs/roadmap.md) · [Profiles](docs/profiles.md) · [Appearance](docs/appearance.md) · [Model downloads](docs/models.md) · [Image generation](docs/studio.md) · [Privacy](SECURITY.md)
+**[Install Aether](docs/install.md)** · [What’s new](CHANGELOG.md) · [Roadmap](docs/roadmap.md) · [Profiles](docs/profiles.md) · [Projects](docs/projects.md) · [Appearance](docs/appearance.md) · [Model downloads](docs/models.md) · [Image generation](docs/studio.md) · [Privacy](SECURITY.md)
 
 ![Assistant with local-only mode and the Tips panel open](docs/screenshots/tips.png)
 
@@ -63,6 +63,18 @@ Keep **Model downloads** off after installation if you want to stay local. The [
 2. Select the icons beside a chat for the full model names, where they ran and how many replies each contributed.
 3. Choose Session context to include recent messages with a local model. Cloud requests use the reviewed prompt.
 4. Press Enter to send or Shift+Enter for a new line. Save anything you need before you clear the session.
+
+</details>
+
+<details>
+<summary>Use project references and approved memory</summary>
+
+1. Choose New project and optionally add a brief and a default chat model. Start the model or connect the provider separately.
+2. Add a note or review a UTF-8 text or Markdown snapshot. Use in Studio opens a draft for image generation or speech.
+3. Choose New project chat. In Assistant, select the folder icon and check only the references you want for your next typed message.
+4. Use the folder beside New chat for a project chat. Hover over a sidebar chat or focus it with Tab, then choose Move to project to organize it without opening it.
+5. For cloud models, enable Allow cloud review for these items, then send and review the complete request.
+6. Highlight a reply excerpt and choose Save excerpt to memory. Edit and approve it for General or one project. Choose Forget memory to remove it.
 
 </details>
 

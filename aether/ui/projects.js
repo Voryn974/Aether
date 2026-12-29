@@ -1,0 +1,710 @@
+import {
+  $,
+  btn,
+  tool,
+  box,
+  stack,
+  row,
+  heading,
+  title,
+  spacer,
+  chip,
+  hint,
+  section,
+  make,
+  toast,
+  problem,
+  confirmAction,
+  closeModal,
+  para,
+  select,
+  field,
+  modal,
+  commitButton,
+} from "./kit.js";
+import { icon } from "./icons.js";
+import { promptLimit } from "./members.js";
+import {
+  availableDefault,
+  moveConversation,
+  projectModelLabel,
+  readSnapshot,
+  referenceItems,
+  referencePrefix,
+} from "./project-context.js";
+import {
+  projectEditor,
+  sourceEditor,
+  memoryEditor,
+  studioEditor,
+  contextEditor,
+} from "./project-forms.js";
+
+const empty = () => ({ revision: "", projects: [], memories: [], protected: false });
+const count = (n, noun) => n + " " + noun + (n === 1 ? "" : "s");
+
+export function initProjects(ctx) {
+  const { root } = ctx;
+  let data = empty(),
+    session = 0;
+  let active = "",
+    view = "",
+    chosen = [],
+    allowCloud = false;
+  let applied = null;
+  let selectedFile = "";
+  let moving = false;
+  const project = (id) => data.projects.find((entry) => entry.id === id);
+  const titleFor = (id) => project(id)?.title || "No project";
+  const chatScope = (chat) => project(chat.project)?.id || "";
+  const storage = () =>
+    hint(
+      data.protected
+        ? "Saved inside this protected profile. Choose what to share for each message."
+        : "Session only. Clearing the session or closing Aether removes these records.",
+    );
+
+  async function load() {
+    const ticket = session;
+    const snapshot = await ctx.api("projects");
+    if (ticket !== session) return;
+    data = snapshot;
+    indicator();
+  }
+
+  function clearSession() {
+    session++;
+    root.replaceChildren();
+    if (!data.protected) data = empty();
+    active = view = "";
+    applied = null;
+    selectedFile = "";
+    moving = false;
+    consume();
+  }
+
+  function consume() {
+    chosen = [];
+    allowCloud = false;
+    indicator();
+  }
+
+  function selectProject(id) {
+    const entry = project(id);
+    active = view = entry?.id || "";
+    consume();
+    selectedFile = "";
+    if (entry?.model) {
+      applied = availableDefault(ctx, entry.model);
+      if (applied?.provider === "llama") selectedFile = entry.model.model;
+      ctx.applyModel(applied);
+      if (!applied) toast("Project default unavailable. Connect or start it, or choose a model.");
+    } else {
+      if (applied && ctx.selected().includes(applied)) ctx.applyModel(null);
+      applied = null;
+    }
+  }
+
+  function indicator() {
+    const bar = $("project-context");
+    bar.hidden = !active && !chosen.length;
+    bar.replaceChildren();
+    if (bar.hidden) return;
+    const label = btn(
+      make("span", "truncate", active ? titleFor(active) : "General memory"),
+      "folder",
+      () => chooseContext(),
+      "reference-label",
+    );
+    label.title = "Choose references for this message";
+    bar.append(label);
+    if (chosen.length) {
+      bar.append(
+        chip(
+          count(chosen.length, "item") + " · " + (allowCloud ? "Cloud review" : "Local only"),
+          allowCloud ? "warn" : "good",
+        ),
+        tool("Remove references", "close", consume),
+      );
+    } else bar.append(hint("No references"));
+  }
+
+  function chooseContext(suggested = "") {
+    const revision = data.revision;
+    const scope = active;
+    contextEditor({
+      project: project(active),
+      items: referenceItems(data, active),
+      chosen: suggested ? [suggested] : chosen,
+      allowCloud: !suggested && allowCloud,
+      limit: Math.min(32768, ...ctx.selected().map((target) => promptLimit(target.provider))),
+      apply(ids, cloud) {
+        if (scope !== active || data.revision !== revision) {
+          consume();
+          return;
+        }
+        chosen = ids;
+        allowCloud = ids.length > 0 && cloud;
+        indicator();
+      },
+      manage() {
+        view = active;
+        ctx.go("projects");
+      },
+    });
+  }
+  $("project-picker").onclick = () => chooseContext();
+
+  function prepare(prompt, cloud) {
+    if (
+      applied?.provider === "llama" &&
+      ctx.selected().includes(applied) &&
+      (ctx.state.running?.status !== "tested" || ctx.state.running.id !== selectedFile)
+    ) {
+      ctx.applyModel(null);
+      toast("The project’s downloaded model changed. Choose a model before sending.");
+      return null;
+    }
+    if (!chosen.length) return prompt;
+    const entries = referenceItems(data, active).filter((item) => chosen.includes(item.id));
+    if (entries.length !== chosen.length) {
+      consume();
+      toast("Your references changed. Choose them again.");
+      return null;
+    }
+    if (cloud && !allowCloud) {
+      chooseContext();
+      toast(
+        "These references are local only. Select local models or allow cloud review and send again.",
+      );
+      return null;
+    }
+    return referencePrefix(entries) + prompt;
+  }
+
+  async function save(request) {
+    if (moving) throw new Error("Wait for the chat move to finish.");
+    const ticket = session;
+    const editor = $("dialogbody").firstChild;
+    const result = await ctx.api("project-change", {
+      ...request,
+      revision: data.revision,
+      confirm: true,
+    });
+    if (ticket !== session) return;
+    const removed = request.op === "delete-project";
+    const detached = removed ? ctx.chats().filter((chat) => chat.project === result.id) : [];
+    data = result.data;
+    if (request.op === "save-project") view = result.id;
+    if (request.op === "approve-memory") view = request.project;
+    if (removed) {
+      for (const chat of detached) chat.project = "";
+      if (active === result.id) selectProject("");
+      view = "";
+    }
+    const reset = chosen.includes(request.id);
+    if (reset) consume();
+    else indicator();
+    const owner = $("dialog").open && $("dialogbody").firstChild === editor;
+    if (owner) closeModal();
+    if (removed || request.op === "save-project") ctx.refreshSessions();
+    if (ctx.active() === "projects") draw();
+    const message = {
+      "delete-project": "Project deleted. Its chats are now unassigned.",
+      "save-project": "Project saved.",
+      "save-source": "Reference saved.",
+      "delete-source": "Reference removed.",
+      "approve-memory": "Memory saved. Choose it in Project & memory when needed.",
+      "forget-memory": "Memory forgotten.",
+    }[request.op];
+    if (!$("dialog").open) toast(message + (reset ? " Choose your references again." : ""));
+    if (detached.length) {
+      try {
+        await ctx.associationChanged?.(detached);
+      } catch {
+        toast(
+          "Project deleted. Chat links could not be saved. Chats without a project open in General.",
+        );
+      }
+    }
+    // The editor may have been dismissed while the native store was saving.
+    // Keep the approved change, but never navigate on behalf of a stale dialog.
+    return owner ? result.id : undefined;
+  }
+
+  function editorSave() {
+    const snapshot = data;
+    return (request) => {
+      if (data !== snapshot) throw new Error("Projects changed. Reopen this item before saving.");
+      return save(request);
+    };
+  }
+
+  async function remove(request, label, explanation, action = "Delete") {
+    const revision = data.revision;
+    if (await confirmAction(label, para(explanation), action, "danger")) {
+      if (revision !== data.revision) return toast("Projects changed. Review the latest version.");
+      await save(request);
+    }
+  }
+
+  async function moveHere(id) {
+    const chat = ctx.current();
+    if (chat?.pending.length) return toast("Wait for this reply to finish before moving the chat.");
+    const label = id ? "Move to “" + titleFor(id) + "”?" : "Remove from project?";
+    if (
+      !(await confirmAction(
+        label,
+        para(
+          "The current chat and its draft move together. Earlier replies stay in the chat. Local conversation context and your chosen references will be turned off.",
+        ),
+        "Move chat",
+      ))
+    )
+      return;
+    if (chat !== ctx.current() || (id && !project(id))) return;
+    if (chat) await move(chat, id);
+    else {
+      ctx.disableHistory();
+      selectProject(id);
+    }
+    ctx.go("chat");
+  }
+
+  function chatLabel(chat) {
+    const label = make("span", "chat-label", make("span", "truncate", chat.name));
+    const entry = project(chat.project);
+    if (entry)
+      label.append(
+        make("span", "chat-project", icon("folder", 11), make("span", "truncate", entry.title)),
+      );
+    return label;
+  }
+
+  async function move(chat, id) {
+    if (moving) throw new Error("Wait for the current move to finish.");
+    const ticket = session;
+    moving = true;
+    try {
+      await moveConversation(
+        ctx,
+        chat,
+        id,
+        (destination) => ticket === session && (!destination || !!project(destination)),
+      );
+      if (ticket !== session) return;
+      if (ctx.current() === chat) {
+        ctx.disableHistory();
+        selectProject(id);
+      }
+      ctx.refreshSessions();
+      if (ctx.active() === "projects") draw();
+    } finally {
+      if (ticket === session) moving = false;
+    }
+  }
+
+  function destination(chat = null) {
+    if (chat?.pending?.length) return toast("Wait for this reply to finish before moving the chat.");
+    const current = chat && ctx.current() === chat;
+    const revision = data.revision;
+    const next = chat
+      ? {
+          label: "Create & move",
+          detail: "Move “" + chat.name + "” and its draft to this new project.",
+          run: async (id) => {
+            try {
+              await move(chat, id);
+              toast("Chat moved to “" + titleFor(id) + "”.");
+            } catch (error) {
+              toast("Project created. " + error.message);
+            }
+          },
+        }
+      : {
+          label: "Create & start",
+          detail: "Open a new chat in this project. Any unsent draft stays in its original chat.",
+          run: ctx.start,
+        };
+    const create = () => projectEditor(ctx, null, editorSave(), storage, next);
+    if (!data.projects.length && !chat) return create();
+    const list = data.projects.map((item) => [item.id, item.title]);
+    if (chat) list.unshift(["", "General · no project"]);
+    const menu = select(list, chat ? chatScope(chat) : active || view);
+    const run = commitButton(chat ? "Move chat" : "Start chat", chat ? "folder" : "plus", async () => {
+      const id = menu.value;
+      if (revision !== data.revision || (id && !project(id)))
+        throw new Error("Projects changed. Choose again.");
+      if (!chat) return ctx.start(id);
+      await move(chat, id);
+      if (menu.isConnected) {
+        closeModal();
+        toast("Chat moved to “" + (id ? titleFor(id) : "General") + "”.");
+        const index = ctx.chats().indexOf(chat);
+        $("sessions").querySelectorAll(".session-move")[index]?.focus({ preventScroll: true });
+      }
+    });
+    menu.onchange = () => {
+      run.disabled = !!chat && (chat.project || "") === menu.value;
+    };
+    menu.onchange();
+    modal(
+      chat ? "Move to project" : "New project chat",
+      stack(
+        chat ? heading(chat.name) : null,
+        field("Destination", menu),
+        hint(
+          chat
+            ? current
+              ? "This chat and its draft move together. Earlier turns stay in the chat. Moving turns off local conversation context and clears one-time references."
+              : "This chat and its draft move together. The open chat and its draft stay where they are."
+            : "Choose a project for your new conversation. The current draft stays in its original chat.",
+        ),
+      ),
+      [btn("New project", "plus", create), btn("Cancel", null, closeModal), run],
+    );
+    menu.focus();
+  }
+
+  $("new-project-chat").onclick = () => destination();
+
+  function moveButton(chat) {
+    const button = tool("Move to project", "folder", () => destination(chat));
+    button.classList.add("session-move");
+    button.setAttribute("aria-label", "Move to project · " + chat.name);
+    button.setAttribute("aria-haspopup", "dialog");
+    return button;
+  }
+
+  function memoryButton(answer, panel, chat) {
+    const add = tool("Save excerpt to memory", "sparkle", () => {
+      if (!ctx.chats().includes(chat)) return;
+      const selection = window.getSelection();
+      const prose = panel.querySelector(".prose");
+      const excerpt =
+        prose &&
+        selection?.rangeCount &&
+        prose.contains(selection.getRangeAt(0).commonAncestorContainer)
+          ? selection.toString().trim()
+          : "";
+      const source = excerpt || answer;
+      const memory = { project: chatScope(chat), text: source.length <= 800 ? source : "" };
+      memoryEditor(data, memory, editorSave(), storage, memory.text ? "" : source);
+    });
+    // Preserve a highlighted range when the user clicks this control.
+    add.onmousedown = (event) => event.preventDefault();
+    return add;
+  }
+
+  function chatList(id) {
+    const chats = ctx.chats().filter((chat) => chatScope(chat) === id);
+    const list = box("project-chats");
+    for (const chat of chats) {
+      const open = btn(
+        make("span", "truncate grow", chat.name),
+        "bubble",
+        () => ctx.reopen(chat),
+        "project-chat",
+      );
+      open.append(
+        hint(
+          chat.pending?.length
+            ? "Working"
+            : chat.turns.length
+              ? count(chat.turns.length, "turn")
+              : "Draft",
+        ),
+        icon("right", 15),
+      );
+      open.title = chat.name;
+      list.append(open);
+    }
+    const move =
+      id !== active && (ctx.current() || $("prompt").value || !$("attached").hidden)
+        ? btn("Move current chat here", "link", () => moveHere(id), "subtle")
+        : null;
+    return box(
+      "project-block",
+      box("row wrap", heading("Chats"), spacer(), move),
+      chats.length
+        ? list
+        : hint(
+            id ? "Start a chat to keep it with this project." : "Chats without a project appear here.",
+          ),
+    );
+  }
+
+  function studio(text) {
+    studioEditor(text, ctx.studio);
+  }
+
+  function chatTool(scope, item) {
+    return tool("Review for a new chat", "bubble", () => {
+      ctx.start(scope);
+      chooseContext(item.id);
+    });
+  }
+
+  function sourceList(entry) {
+    const file = make("input");
+    Object.assign(file, { type: "file", accept: ".txt,.md,.markdown", hidden: true });
+    file.onchange = async () => {
+      const selected = file.files[0];
+      if (!selected) return;
+      const ticket = session;
+      try {
+        const snapshot = await readSnapshot(selected);
+        if (ticket === session && file.isConnected && file.files[0] === selected && !$("dialog").open)
+          sourceEditor(entry, snapshot, editorSave(), storage);
+      } catch (error) {
+        if (ticket === session && file.isConnected) problem(error);
+      } finally {
+        if (file.files[0] === selected) file.value = "";
+      }
+    };
+    const list = box(
+      "project-block",
+      box(
+        "row wrap",
+        heading("Notes & files"),
+        spacer(),
+        btn("Add note", "plus", () => sourceEditor(entry, { kind: "note" }, editorSave(), storage)),
+        file,
+        btn("Add file", "clip", () => file.click()),
+      ),
+    );
+    if (!entry.sources.length)
+      list.append(
+        hint(
+          "Add a note or a UTF-8 .txt or Markdown snapshot up to 32 KiB. Files are copied only after review.",
+        ),
+      );
+    for (const source of entry.sources) {
+      const open = btn(
+        make("span", "truncate", source.title),
+        source.kind === "file" ? "file" : "book",
+        () => sourceEditor(entry, source, editorSave(), storage),
+        "project-record grow",
+      );
+      open.title = "Review or edit “" + source.title + "”";
+      const del = tool("Delete " + source.title, "trash", () =>
+        remove(
+          { op: "delete-source", id: source.id, project: entry.id },
+          "Delete this reference?",
+          "Remove “" +
+            source.title +
+            "” from the project. Original files and earlier chats stay unchanged.",
+        ),
+      );
+      list.append(
+        box(
+          "project-entry row",
+          open,
+          chatTool(entry.id, source),
+          tool("Use in Studio", "shapes", () => studio(source.text)),
+          del,
+        ),
+      );
+    }
+    return list;
+  }
+
+  function memoryList(id) {
+    const records = data.memories.filter((m) => m.project === id);
+    const list = box(
+      "project-block",
+      box(
+        "row wrap",
+        heading(id ? "Project memory" : "General memory"),
+        spacer(),
+        btn("Add memory", "plus", () => memoryEditor(data, { project: id }, editorSave(), storage)),
+      ),
+      hint(
+        id
+          ? "Available in this project. Choose a memory in Assistant to include it once."
+          : "Available across projects. Each memory needs your approval to save and a separate choice to use.",
+      ),
+    );
+    for (const memory of records) {
+      list.append(
+        box(
+          "project-entry row",
+          btn(
+            make("span", "memory-text", memory.text),
+            null,
+            () => memoryEditor(data, memory, editorSave(), storage),
+            "project-record grow",
+          ),
+          chatTool(id, memory),
+          tool("Edit memory", "edit", () => memoryEditor(data, memory, editorSave(), storage)),
+          tool("Forget memory", "trash", () =>
+            remove(
+              { op: "forget-memory", id: memory.id },
+              "Forget this memory?",
+              "This removes the saved memory. Prior replies, other copies and information already sent to providers remain unchanged.",
+              "Forget",
+            ),
+          ),
+        ),
+      );
+    }
+    return list;
+  }
+
+  function sidebar() {
+    const list = box("project-nav", title("Workspace"));
+    for (const entry of [{ id: "", title: "General" }, ...data.projects]) {
+      const control = btn(
+        make("span", "truncate", entry.title),
+        entry.id ? "folder" : "sparkle",
+        () => {
+          view = entry.id;
+          draw();
+          root.querySelector(".project-nav [aria-pressed=true]")?.focus({ preventScroll: true });
+        },
+        "project-link",
+      );
+      control.title = entry.title;
+      control.setAttribute("aria-pressed", String(entry.id === view));
+      if (active === entry.id) {
+        control.title += " · Active in Assistant";
+        control.setAttribute("aria-current", "true");
+        control.append(make("span", "project-active"));
+      }
+      list.append(control);
+    }
+    return list;
+  }
+
+  function overview(entry) {
+    if (!entry)
+      return box(
+        "project-overview stack",
+        row(
+          icon("sparkle"),
+          heading("General"),
+          spacer(),
+          btn("New chat", "plus", () => ctx.start(""), "primary"),
+        ),
+        hint("Start a project to group chats, choose a model and keep reference material together."),
+      );
+    const target = entry.model;
+    const model = hint(
+      projectModelLabel(ctx, target) +
+        (target?.effort && target.effort !== "default" ? " · " + target.effort + " effort" : ""),
+    );
+    if (target && !availableDefault(ctx, target))
+      model.append(
+        make("span", "warn", " · Unavailable. Connect or start this model before using the default."),
+      );
+    const edit = tool("Edit project", "edit", () => projectEditor(ctx, entry, editorSave(), storage));
+    const del = tool("Delete project", "trash", () =>
+      remove(
+        { op: "delete-project", id: entry.id },
+        "Delete “" + entry.title + "”?",
+        "Delete this project, its notes, file snapshots and project memories. Its chats move to General. Original files and general memories stay unchanged.",
+      ),
+    );
+    const panel = box(
+      "project-overview stack",
+      box(
+        "row wrap",
+        icon("folder"),
+        heading(entry.title),
+        spacer(),
+        edit,
+        del,
+        btn("New project chat", "plus", () => ctx.start(entry.id), "primary"),
+      ),
+      model,
+    );
+    if (entry.brief)
+      panel.append(
+        box(
+          "project-brief",
+          make("div", "reference-excerpt", entry.brief),
+          btn("Use in Studio", "shapes", () => studio(entry.brief), "subtle"),
+        ),
+      );
+    else panel.append(hint("Add an optional brief in Edit project."));
+    panel.append(hint("Use the folder icon in Assistant to include references for one message."));
+    return panel;
+  }
+
+  function draw() {
+    const entry = project(view);
+    if (!entry) view = "";
+    const content = stack(overview(entry));
+    if (entry) content.append(sourceList(entry));
+    content.append(memoryList(view), chatList(view));
+    root.replaceChildren(
+      box(
+        "page stack",
+        section(
+          "Projects & memory",
+          data.protected
+            ? "Saved in your protected profile. Nothing is included in a message automatically."
+            : "Session only. Clearing this session or closing Aether removes projects and memories.",
+          btn("New project", "plus", () => projectEditor(ctx, null, editorSave(), storage), "primary"),
+        ),
+        box("project-grid", sidebar(), content),
+      ),
+    );
+  }
+
+  function search(query) {
+    const term = query.trim().toLowerCase();
+    if (!term) return [];
+    const matches = (...texts) => texts.some((text) => text.toLowerCase().includes(term));
+    const results = [];
+    const visit = (id) => {
+      view = id;
+      ctx.go("projects");
+    };
+    for (const item of data.projects) {
+      if (matches(item.title, item.brief))
+        results.push({ title: item.title, detail: "Project", open: () => visit(item.id) });
+      for (const source of item.sources)
+        if (matches(source.title, source.text))
+          results.push({
+            title: source.title,
+            detail: "Reference · " + item.title,
+            open: () => {
+              const entry = project(item.id);
+              const current = entry?.sources.find((record) => record.id === source.id);
+              if (!current) return;
+              visit(entry.id);
+              sourceEditor(entry, current, editorSave(), storage);
+            },
+          });
+    }
+    for (const [i, memory] of data.memories.entries())
+      if (matches(memory.text))
+        results.push({
+          title: "Approved memory " + (i + 1),
+          detail: memory.project ? titleFor(memory.project) : "General",
+          open: () => {
+            const current = data.memories.find((record) => record.id === memory.id);
+            if (!current) return;
+            visit(current.project);
+            memoryEditor(data, current, editorSave(), storage);
+          },
+        });
+    return results;
+  }
+  return {
+    open: draw,
+    load,
+    clearSession,
+    prepare,
+    consume,
+    selectProject,
+    getProject: () => active,
+    hasReferences: () => chosen.length > 0,
+    chatLabel,
+    moveButton,
+    titleFor,
+    memoryButton,
+    search,
+  };
+}

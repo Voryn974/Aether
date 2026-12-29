@@ -12,6 +12,7 @@
     <link rel="icon" href="mark.svg" />
     <link rel="stylesheet" href="style.css" />
     <link rel="stylesheet" href="studio.css" />
+    <link rel="stylesheet" href="projects.css" />
     <link rel="stylesheet" href="library-sets.css" />
     <link rel="stylesheet" href="training.css" />
     <link rel="stylesheet" href="appearance.css" />
@@ -91,9 +92,20 @@
       <!-- full:start -->
       <button class="home-link" data-screen="today" data-icon="back">Today</button
       ><!-- full:end -->
-      <button id="new" class="new" data-icon="plus">New chat<kbd>Ctrl N</kbd></button>
+      <div class="chat-actions">
+        <button id="new" class="new" data-icon="plus">New chat<kbd>Ctrl N</kbd></button>
+        <button
+          id="new-project-chat"
+          class="new"
+          aria-label="New project chat"
+          aria-haspopup="dialog"
+          title="New project chat"
+          data-icon="folder"
+        ></button>
+      </div>
       <nav>
         <button data-screen="chat" data-icon="bubble" class="active">Assistant</button>
+        <button data-screen="projects" data-icon="folder">Projects</button>
         <button data-screen="committee" data-icon="committee">Committee</button>
         <button data-screen="agents" data-icon="agents">Agents</button>
         <button data-screen="inbox" data-icon="mail">Inbox</button>
@@ -172,6 +184,7 @@
       </header>
       <main>
         <section id="committee" class="screen scroll" hidden></section>
+        <section id="projects" class="screen scroll" hidden></section>
         <section id="inbox" class="screen scroll" hidden></section>
         <section id="market" class="screen scroll" hidden></section>
         <section id="vault" class="screen scroll" hidden></section>
@@ -196,6 +209,7 @@
           <div id="messages" aria-live="polite" hidden></div>
           <div id="chatfoot">
             <div id="composer">
+              <div id="project-context" aria-live="polite" hidden></div>
               <div id="attached" hidden></div>
               <textarea
                 id="prompt"
@@ -221,6 +235,14 @@
                   title="Add an Obsidian excerpt to your prompt"
                   aria-label="Add an Obsidian excerpt to your prompt"
                   data-icon="crystal"
+                ></button>
+                <button
+                  id="project-picker"
+                  class="icon"
+                  title="Project &amp; memory"
+                  aria-label="Project &amp; memory"
+                  aria-haspopup="dialog"
+                  data-icon="folder"
                 ></button>
                 <button
                   id="context"

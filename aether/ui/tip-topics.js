@@ -21,6 +21,15 @@ export const topics = {
     "Choose Session context to include recent messages with a local model. Cloud requests use the reviewed prompt.",
     "Press Enter to send or Shift+Enter for a new line. Save anything you need before you clear the session.",
   ],
+  projects: [
+    "Use project references and approved memory",
+    "Choose New project and optionally add a brief and a default chat model. Start the model or connect the provider separately.",
+    "Add a note or review a UTF-8 text or Markdown snapshot. Use in Studio opens a draft for image generation or speech.",
+    "Choose New project chat. In Assistant, select the folder icon and check only the references you want for your next typed message.",
+    "Use the folder beside New chat for a project chat. Hover over a sidebar chat or focus it with Tab, then choose Move to project to organize it without opening it.",
+    "For cloud models, enable Allow cloud review for these items, then send and review the complete request.",
+    "Highlight a reply excerpt and choose Save excerpt to memory. Edit and approve it for General or one project. Choose Forget memory to remove it.",
+  ],
   runtimes: [
     "Connect Ollama or LM Studio",
     "Load a chat model in Ollama on port 11434 or start the LM Studio local server on port 1234.",

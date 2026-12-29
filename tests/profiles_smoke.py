@@ -95,6 +95,14 @@ def main():
         assert "private" not in json.dumps(saved)
         assert "private file contents" in model.call_args.args[0]["prompt"]
         ui.write("#prompt", "Unsent first draft")
+        ui.click("#sessions .session-move")
+        ui.click("#dialogactions button:first-child")
+        ui.write("#dialogbody input", "Trail map")
+        ui.by_text("Create & move")
+        ui.wait("document.querySelector('#sessions .chat-project')?.textContent==='Trail map'")
+        uid = handler.app.dispatch("projects", {})["projects"][0]["id"]
+        assert handler.app.dispatch("chat-history", {})["chats"][0]["project"] == uid
+        assert ui.js("document.getElementById('prompt').value") == "Unsent first draft"
         backup = ui.root / "copy.aether"
         with patch.object(QFileDialog, "getSaveFileName", return_value=(str(backup), "")):
             ui.click("#profiles")
@@ -112,6 +120,7 @@ def main():
         unlock(password)
         ui.wait(ready, 20)
         assistant(ui)
+        ui.wait("document.querySelector('#sessions .chat-project')?.textContent==='Trail map'")
         ui.click("#sessions .session-open")
         ui.wait("document.querySelector('#messages .prose')")
         assert response in ui.js("document.querySelector('#messages').innerText")
@@ -139,6 +148,8 @@ def main():
             ui.click("#expand")
         ui.wait("document.getElementById('sidebar').offsetWidth>150")
         assert handler.app.profile_label == "Recovery"
+        assert handler.app.dispatch("chat-history", {})["chats"][0]["project"] == uid
+        ui.wait("document.querySelector('#sessions .chat-project')?.textContent==='Trail map'")
         saved_count(1)
         open_appearance(ui)
         ui.click("#modes [data-mode=transparent]")

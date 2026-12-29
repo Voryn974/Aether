@@ -35,7 +35,7 @@ add(
   "Keep **Model downloads** off after installation if you want to stay local. " +
     "The [model guide](docs/models.md) covers hardware estimates and moving a library to a disconnected computer.",
 );
-for (const key of ["chatReady", "runtimes", "cloud", "instructions", "library", "hardware", "installed"])
+for (const key of ["chatReady", "projects", "runtimes", "cloud", "instructions", "library", "hardware", "installed"])
   topic(key);
 
 add("## Create studio");
