@@ -299,7 +299,7 @@ export function initProjects(ctx) {
     }
   }
 
-  function destination(chat = null) {
+  function destination(chat = null, fromProject = false) {
     if (chat?.pending?.length) return toast("Wait for this reply to finish before moving the chat.");
     const current = chat && ctx.current() === chat;
     const revision = data.revision;
@@ -335,8 +335,12 @@ export function initProjects(ctx) {
       if (menu.isConnected) {
         closeModal();
         toast("Chat moved to “" + (id ? titleFor(id) : "General") + "”.");
-        const index = ctx.chats().indexOf(chat);
-        $("sessions").querySelectorAll(".session-move")[index]?.focus({ preventScroll: true });
+        if (fromProject && ctx.active() === "projects") {
+          root.querySelector(".project-link[aria-pressed=true]")?.focus();
+        } else {
+          const index = ctx.chats().indexOf(chat);
+          $("sessions").querySelectorAll(".session-move")[index]?.focus({ preventScroll: true });
+        }
       }
     });
     menu.onchange = () => {
@@ -363,8 +367,8 @@ export function initProjects(ctx) {
 
   $("new-project-chat").onclick = () => destination();
 
-  function moveButton(chat) {
-    const button = tool("Move to project", "folder", () => destination(chat));
+  function moveButton(chat, fromProject = false) {
+    const button = tool("Move to project", "folder", () => destination(chat, fromProject));
     button.classList.add("session-move");
     button.setAttribute("aria-label", "Move to project · " + chat.name);
     button.setAttribute("aria-haspopup", "dialog");
@@ -414,7 +418,7 @@ export function initProjects(ctx) {
       const details = sources.length
         ? modelStack(sources, () => ctx.showChatModels(chat, sources))
         : null;
-      list.append(box("project-conversation", details, open, moveButton(chat)));
+      list.append(box("project-conversation", details, open, moveButton(chat, true)));
     }
     const moveCurrent =
       id !== active && (ctx.current() || $("prompt").value || !$("attached").hidden)
@@ -442,6 +446,18 @@ export function initProjects(ctx) {
     old.replaceWith(next);
     const list = next.querySelector(".project-chats");
     if (list) list.scrollTop = top;
+  }
+
+  function chatDeleted(wasCurrent) {
+    if (!wasCurrent) return refreshChats();
+    const browsing = view;
+    selectProject("");
+    if (ctx.active() === "projects") {
+      // Removing the active conversation resets Assistant to General. Keep
+      // browsing the same project and redraw its active marker and chat list.
+      view = browsing;
+      draw();
+    }
   }
 
   function studio(text) {
@@ -713,6 +729,7 @@ export function initProjects(ctx) {
     hasReferences: () => chosen.length > 0,
     chatLabel,
     refreshChats,
+    chatDeleted,
     moveButton,
     titleFor,
     memoryButton,

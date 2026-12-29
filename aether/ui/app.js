@@ -844,13 +844,13 @@ function sessions() {
       }
       chat.pending.forEach(stop);
       chats = chats.filter((c) => c !== chat);
-      if (chat === current) {
+      const wasCurrent = chat === current;
+      if (wasCurrent) {
         resetPrompt();
         current = null;
-        projects.selectProject("");
       }
+      projects.chatDeleted(wasCurrent);
       renderChat();
-      projects.refreshChats();
     };
     open.append(projects.chatLabel(chat));
     open.title = [chat.name, chat.project && projects.titleFor(chat.project), ...models.map(sourceLabel)]

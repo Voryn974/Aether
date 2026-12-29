@@ -308,6 +308,10 @@ def build(args):
         ]
         cmd = [
             *base,
+            # PyNaCl's compiled sodium extension loads this at runtime.
+            # Static Python import discovery alone misses the dependency.
+            "--hidden-import",
+            "_cffi_backend",
             "--additional-hooks-dir",
             str(ROOT / "scripts" / "hooks"),
             "--name",

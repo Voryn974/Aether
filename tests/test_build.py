@@ -114,6 +114,24 @@ class BuildTests(unittest.TestCase):
 
 
 class StagedBuildTests(unittest.TestCase):
+    def test_native_profile_modules_must_both_ship(self):
+        import os
+
+        from scripts.desktop_build import verify_profile_modules
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            suffix = ".pyd" if os.name == "nt" else ".so"
+            sodium = root / ("_sodium.abi3" + suffix)
+            sodium.touch()
+            with self.assertRaisesRegex(ValueError, "_cffi_backend"):
+                verify_profile_modules(root)
+            (root / ("_cffi_backend.cp312" + suffix)).touch()
+            verify_profile_modules(root)
+            sodium.unlink()
+            with self.assertRaisesRegex(ValueError, "_sodium"):
+                verify_profile_modules(root)
+
     def test_native_check_rejects_private_and_development_files(self):
         from pathlib import PurePosixPath
 
@@ -124,6 +142,10 @@ class StagedBuildTests(unittest.TestCase):
             "cache/weights.gguf",
             "docs/tests/sample.py",
             "app/appearance.json",
+            "docs/backup.aether",
+            "app/chat-history.json",
+            "app/projects.json",
+            "app/planner.json",
             "private.env.key",
             "nested/.env",
             "models/adapter.safetensors",

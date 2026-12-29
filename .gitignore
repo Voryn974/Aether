@@ -22,6 +22,10 @@ wheels/
 *.zip
 *.env
 .aether/
+*.aether
+chat-history.json
+projects.json
+planner.json
 *.tar.xz
 *.sqlite3*
 appearance.json

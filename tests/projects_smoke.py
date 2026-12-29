@@ -349,6 +349,30 @@ def run(ui):
         assert ui.js("document.querySelector('#prompt').value") == "Keep this draft here"
         ui.click("#close")
 
+        # Deleting the open conversation must not show General's chats
+        # underneath the project we are still browsing.
+        ui.click("#sessions .session-open")
+        ui.click("#sessions .current .session-move")
+        choose_default("Late save")
+        submit("Move chat")
+        projects()
+        ui.wait("document.querySelectorAll('.project-chat').length===1")
+        ui.click("#sessions .current .delete")
+        ui.wait("document.querySelector('#dialog[open] .danger')")
+        ui.click("#dialogactions .danger")
+        ui.wait("!document.querySelector('.project-chat')")
+        assert (
+            ui.js("document.querySelector('.project-link[aria-pressed=true]').textContent")
+            == "Late save"
+        )
+        assert (
+            ui.js("document.querySelector('.project-link[aria-current=true]').textContent")
+            == "General"
+        )
+        assert ui.js("document.querySelector('.project-overview h3').textContent") == "Late save"
+        ui.by_text("General")
+        ui.wait("document.querySelector('.project-chat')")
+
 
 if __name__ == "__main__":
     with desktop_case(capture_dir=Path(sys.argv[1]) if len(sys.argv) > 1 else None) as case:

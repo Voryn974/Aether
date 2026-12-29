@@ -19,6 +19,8 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Fixed
 
+- The desktop builder includes and checks both native profile dependencies. An early Linux package could not open because a required runtime module was missing.
+- Deleting a conversation while you browse Projects now keeps the heading, notes and chat list together. Moving a chat from a project returns keyboard focus to the project list.
 - Watching an approved agent during a delayed approval now lets the job continue. Explicit Stop still releases the unused approval. Activity distinguishes failed and partial batch results.
 - When a reviewed draft opens Inbox or another full-size destination from the floating Assistant, Aether now restores the workspace and unpins the window. A late writing approval also leaves newer dialogs alone.
 - Draft names now track edits in search results, chat rows and the accessible names of sidebar controls.

@@ -27,9 +27,18 @@ def check_path(path: PurePosixPath) -> None:
     """Reject development files, personal settings and model weights."""
     if (
         export.development_only(path)
-        or path.suffix.lower() in {".gguf", ".safetensors", ".sqlite", ".sqlite3", ".key", ".log"}
+        or path.suffix.lower()
+        in {".aether", ".gguf", ".safetensors", ".sqlite", ".sqlite3", ".key", ".log"}
         or path.name
-        in {"appearance.json", "instructions.json", "paper-journal.json", "committees.json"}
+        in {
+            "appearance.json",
+            "instructions.json",
+            "paper-journal.json",
+            "committees.json",
+            "chat-history.json",
+            "projects.json",
+            "planner.json",
+        }
         or any(part.startswith(".env") or part in {".git", ".aether"} for part in path.parts)
     ):
         raise ValueError(f"Unexpected file in package: {path}")
@@ -47,6 +56,7 @@ def validate(root: Path, edition: str) -> None:
             with zipfile.ZipFile(path) as archive:
                 for name in archive.namelist():
                     check_path(PurePosixPath(name))
+    verify_profile_modules(root)
     ocr = "tesserocr*.pyd" if os.name == "nt" else "tesserocr*.so"
     for pattern in ("workouts.js", "meals.js", "eng.traineddata", ocr):
         if any(root.rglob(pattern)) != full:
@@ -60,6 +70,15 @@ def validate(root: Path, edition: str) -> None:
     ):
         if not (root / name).is_file():
             raise ValueError(f"Missing desktop file: {name}")
+
+
+def verify_profile_modules(root: Path) -> None:
+    """PyNaCl's two native modules are required even on Standard startup."""
+    suffix = ".pyd" if os.name == "nt" else ".so"
+    for name in ("_cffi_backend", "_sodium"):
+        modules = root.rglob(name + "*" + suffix)
+        if not any(p.is_file() and p.name.split(".")[0] == name for p in modules):
+            raise ValueError(f"Missing native profile module: {name}")
 
 
 def check_launch(root: Path, *, mac_name="Aether.app") -> None:
