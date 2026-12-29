@@ -2,6 +2,7 @@
 
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -121,6 +122,13 @@ class InstallerTests(unittest.TestCase):
             installers._portable(root, staging, "Base", self.root)
             self.assertEqual(launch.call_count, 2)
         installers._finish_packages(staging, self.target, root.name)
+        package = self.target / (root.name + ".deb")
+        depends = subprocess.check_output(["dpkg-deb", "-f", package, "Depends"], text=True)
+        required = {"libpulse0", "libva2", "libva-drm2"}
+        self.assertTrue(required.issubset(depends.strip().split(", ")))
+        workflow = Path(__file__).resolve().parents[1] / ".github/workflows/desktop.yml"
+        if workflow.is_file():
+            self.assertTrue(required.issubset(workflow.read_text(encoding="utf-8").split()))
         for suffix in (".deb", ".tar.xz"):
             self.assertTrue((self.target / (root.name + suffix)).is_file())
         self.assertFalse(list(staging.iterdir()))

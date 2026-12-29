@@ -61,6 +61,8 @@ You can also open the app from the desktop applications menu. APT installs the p
 
 ### Portable archive
 
+The portable version also needs Qt’s multimedia libraries. On Ubuntu 24.04 these include `libpulse0`, `libva2` and `libva-drm2`. The Debian package lists these dependencies for APT.
+
 Extract the verified archive into a private folder you own. Use a fresh location and keep the entire directory together. Full users should substitute `Full` in both paths.
 
 ```sh

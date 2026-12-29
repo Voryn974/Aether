@@ -390,6 +390,46 @@ def test_other_engines(ui, scanned, sent):
     assert req["provider"] == "openai" and req["prompt"] == reviewed and req["options"] == {}
 
 
+def test_pending_approval(ui, sent, *, navigate):
+    """Stop or leave after the grant is issued but before Studio receives it."""
+    issued, resume, released = threading.Event(), threading.Event(), threading.Event()
+    dispatch = ui.app.dispatch
+    before = sent.call_count
+    prompt = "A quiet harbor"
+
+    def delayed(action, payload):
+        result = dispatch(action, payload)
+        if action == "cloud-approve":
+            issued.set()
+            assert resume.wait(20)
+        elif action == "cloud-release":
+            released.set()
+        return result
+
+    ui.write(".studioform textarea", prompt)
+    ui.by_text("Generate image")
+    ui.wait("document.querySelector('#dialog[open] .shared-exact')")
+    with patch.object(ui.app, "dispatch", side_effect=delayed):
+        try:
+            ui.by_text("Send once")
+            ui.wait_event(issued, 12)
+            assert len(ui.app.reviews._grants) == 1
+            if navigate:
+                ui.click("#sidebar [data-screen=chat]")
+                ui.wait("document.body.dataset.page==='chat'")
+            else:
+                ui.click("#studio .meter button")
+        finally:
+            resume.set()
+        ui.wait_event(released, 12)
+    if navigate:
+        ui.click("#sidebar [data-screen=studio]")
+    ui.wait("document.querySelector('.studioform') && !document.querySelector('#studio .meter')")
+    assert ui.js("document.querySelector('.studioform textarea').value") == prompt
+    assert sent.call_count == before
+    assert not ui.app.reviews._grants
+
+
 def test_library_profiles(ui):
     files = [
         {**CHECKPOINT, "id": "0" * 64, "family": "sd3"},
@@ -517,6 +557,8 @@ def main():
         ui.wait("document.querySelector('#toast').textContent.includes('unavailable')")
         assert len(renders) == 5 and not ui.js("document.querySelector('#dialog').open")
         test_other_engines(ui, scanned, sent)
+        test_pending_approval(ui, sent, navigate=False)
+        test_pending_approval(ui, sent, navigate=True)
         test_library_profiles(ui)
         ui.click("#privacy")
         ui.by_text("Lock for session")

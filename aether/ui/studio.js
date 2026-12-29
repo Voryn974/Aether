@@ -27,6 +27,7 @@ import {
   numberField,
 } from "./kit.js";
 import { icon } from "./icons.js";
+import { releaseApprovals } from "./sharing.js";
 import { fileSets, setFor } from "./file-sets.js";
 import {
   addLora,
@@ -1007,8 +1008,9 @@ export function initStudio(ctx) {
     mediaJob = ctrl;
     draw();
     root.querySelector(".meter")?.scrollIntoView({ block: "nearest" });
+    let shared = [];
     try {
-      const shared = p.local
+      shared = p.local
         ? []
         : await authorize(
             [target],
@@ -1017,7 +1019,8 @@ export function initStudio(ctx) {
             "studio-" + requestedMode,
             runs[0].options.voice,
           );
-      if (!shared || active() !== "studio" || mode !== requestedMode) return;
+      if (!shared || ctrl.stop || epoch !== session || active() !== "studio" || mode !== requestedMode)
+        return;
       if (!p.local) runs[0].prompt = shared[0].prompt;
       for (const [i, request] of runs.entries()) {
         if (epoch !== session || ctrl.stop) return;
@@ -1050,6 +1053,7 @@ export function initStudio(ctx) {
     } catch (error) {
       if (epoch === session && !ctrl.stop) problem(error);
     } finally {
+      if (shared?.length) await releaseApprovals(ctx, shared);
       if (epoch === session) {
         mediaJob = null;
         if (active() === "studio") draw();
