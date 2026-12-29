@@ -12,6 +12,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Fixed
 
+- When creating a protected profile in Base, the copy option now explains how to bring existing Standard planner records across using Full.
 - Keyboard navigation now keeps the selected agent visible, follows the project or chat after an edit, and returns to the sidebar after expanding it. Find Compare from search on a narrow screen. A late local model scan no longer changes a more recent selection.
 - If you switch projects while a deletion or a dismissed editor is still saving, your new selection and its chats stay visible.
 - Reopening the same chat from Projects retains one-turn references. Changing a failed agent’s task now clears the previous error while keeping the last successful reply.

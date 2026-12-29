@@ -9,6 +9,8 @@ Aether starts in **Standard** on a new installation. It keeps chats in memory an
 3. Leave **Copy from Standard** unchecked for an empty profile. Checking it copies current preferences, instructions, Committee groups and the paper journal. Full also copies planner records. Standard keeps the originals unencrypted. Copying never transfers API keys, chats or account connections.
 4. Choose **Create & open**. The next time you start Aether, select your profile and enter its password. Standard is independently accessible to anyone with access to your desktop.
 
+**Upgrading from Full** — To bring existing Standard planner records into a protected profile, create the profile in **Full** and check **Copy from Standard**. Base leaves those records in Standard. If you already created an empty profile in Base, you can still make a separate copy from Standard in Full. The profiles stay separate. Opening an existing protected Full profile in Base preserves its saved planner records.
+
 ## Lock and switch
 
 - Press **Ctrl + L** or **Command + L** to lock immediately. The app closes the session, stops its managed work, clears unsaved drafts and returns to the picker. The host can request cancellation of work already dispatched. Other applications and external providers can still finish processing a request.

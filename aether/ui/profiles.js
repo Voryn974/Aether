@@ -86,8 +86,10 @@ function choose() {
         "profile-copy",
         "Copy from Standard",
         "Copy settings, instructions, Committee groups and the paper journal" +
-          (hasPlanner() ? " along with planner records" : "") +
-          ". The unencrypted originals remain in Standard.",
+          (hasPlanner()
+            ? " along with planner records."
+            : ". To include planner records, create the profile in Full.") +
+          " Standard keeps the unencrypted originals.",
       );
       const warning = box("bad");
       warning.id = "profile-problem";

@@ -55,6 +55,11 @@ def main():
         ui.by_text("Close & switch")
         ui.wait(picked, 15)
         ui.wait("document.querySelector('#profile-label')")
+        description = ui.js("document.querySelector('#profile-picker').textContent")
+        if ui.js("!!document.querySelector('#rail')"):
+            assert "along with planner records" in description
+        else:
+            assert "create the profile in Full" in description
         ui.write("#profile-label", "Field notes")
         ui.capture("profile-create")
         ui.write("#profile-repeat", "does not match")
