@@ -1,16 +1,16 @@
-# Install Aether 0.4.0
+# Install Aether 0.5.0
 
-Open **Releases → v0.4.0 → Assets** in the Aether GitHub repository. Pick an edition, then download **one installer or portable archive** for your computer and `Aether-0.4.0-SHA256SUMS.txt`. The desktop packages include Python and the interface. No build tools, account or API key are required to open Aether.
+Open **Releases → v0.5.0 → Assets** in the Aether GitHub repository. Pick an edition, then download **one installer or portable archive** for your computer and `Aether-0.5.0-SHA256SUMS.txt`. The desktop packages include Python and the interface. No build tools, account or API key are required to open Aether.
 
 - **Base** includes chat, the model library, Create studio, committees, agents, Inbox, Obsidian and market research.
 - **Full** includes Base plus the calendar, food and water logs, nutrition label scanning, meal plans, workouts and other daily planning tools. Full opens on **Today**. Choose **Assistant** for the AI workspace, or select **Models** or **Create** directly from the side rail.
 
 | Computer | Base download | Full download |
 | --- | --- | --- |
-| Windows x64 | `Aether-Base-0.4.0-Windows-x64-Setup.exe` | `Aether-Full-0.4.0-Windows-x64-Setup.exe` |
-| Mac, Intel or Apple silicon | `Aether-Base-0.4.0-macOS-universal2.dmg` | `Aether-Full-0.4.0-macOS-universal2.dmg` |
-| Linux x86-64, Debian package | `Aether-Base-0.4.0-Linux-x86_64.deb` | `Aether-Full-0.4.0-Linux-x86_64.deb` |
-| Linux x86-64, portable | `Aether-Base-0.4.0-Linux-x86_64.tar.xz` | `Aether-Full-0.4.0-Linux-x86_64.tar.xz` |
+| Windows x64 | `Aether-Base-0.5.0-Windows-x64-Setup.exe` | `Aether-Full-0.5.0-Windows-x64-Setup.exe` |
+| Mac, Intel or Apple silicon | `Aether-Base-0.5.0-macOS-universal2.dmg` | `Aether-Full-0.5.0-macOS-universal2.dmg` |
+| Linux x86-64, Debian package | `Aether-Base-0.5.0-Linux-x86_64.deb` | `Aether-Full-0.5.0-Linux-x86_64.deb` |
+| Linux x86-64, portable | `Aether-Base-0.5.0-Linux-x86_64.tar.xz` | `Aether-Full-0.5.0-Linux-x86_64.tar.xz` |
 
 The desktop packages and the two named `-source.zip` assets exclude Aether’s test cases and fixtures. The source archives and GitHub’s automatic **Source code** links are for [building from source](build.md). Generative model weights are separate downloads.
 
@@ -20,11 +20,11 @@ Open a terminal in the folder containing your download. Use the command for your
 
 | System | Command |
 | --- | --- |
-| Windows PowerShell | `Get-FileHash -Algorithm SHA256 .\Aether-Base-0.4.0-Windows-x64-Setup.exe` |
-| macOS Terminal | `shasum -a 256 Aether-Base-0.4.0-macOS-universal2.dmg` |
-| Linux terminal | `sha256sum Aether-Base-0.4.0-Linux-x86_64.deb` |
+| Windows PowerShell | `Get-FileHash -Algorithm SHA256 .\Aether-Base-0.5.0-Windows-x64-Setup.exe` |
+| macOS Terminal | `shasum -a 256 Aether-Base-0.5.0-macOS-universal2.dmg` |
+| Linux terminal | `sha256sum Aether-Base-0.5.0-Linux-x86_64.deb` |
 
-Compare all 64 hexadecimal characters with the line for **that exact file** in `Aether-0.4.0-SHA256SUMS.txt`. Uppercase and lowercase match. If a filename is missing or the digest differs, stop and check the release before trying again.
+Compare all 64 hexadecimal characters with the line for **that exact file** in `Aether-0.5.0-SHA256SUMS.txt`. Uppercase and lowercase match. If a filename is missing or the digest differs, stop and check the release before trying again.
 
 For releases from 0.3.1 onward, you can also [verify the download with GitHub](attestations.md). A matching checksum verifies file integrity. Confirm you trust the repository and release independently. Windows Setup lacks a publisher signature. The Mac app has a local ad-hoc signature and lacks Apple notarization. **If your system blocks the app, leave its protections in place.** Use a trusted [source build](build.md) where permitted, or wait for a signed release. See the [verification notes](verification.md) for platform coverage.
 
@@ -53,7 +53,7 @@ Use a recent graphical Linux system with glibc 2.39 or later, such as Ubuntu 24.
 On compatible Debian or Ubuntu systems, install the verified file from its download folder. Review any dependency changes requested by APT. Full users should substitute `Full` in the filename and `aether-full` for the launcher.
 
 ```sh
-sudo apt install ./Aether-Base-0.4.0-Linux-x86_64.deb
+sudo apt install ./Aether-Base-0.5.0-Linux-x86_64.deb
 aether-base
 ```
 
@@ -66,8 +66,8 @@ The portable version also needs Qt’s multimedia libraries. On Ubuntu 24.04 the
 Extract the verified archive into a private folder you own. Use a fresh location and keep the entire directory together. Full users should substitute `Full` in both paths.
 
 ```sh
-tar -xJf Aether-Base-0.4.0-Linux-x86_64.tar.xz
-cd Aether-Base-0.4.0-Linux-x86_64
+tar -xJf Aether-Base-0.5.0-Linux-x86_64.tar.xz
+cd Aether-Base-0.5.0-Linux-x86_64
 ./Aether/Aether
 ```
 

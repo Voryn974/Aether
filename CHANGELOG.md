@@ -2,7 +2,7 @@
 
 This file tracks user-visible changes and known issues. Both editions include each change unless a section names an edition. In the app, open **Getting started → What’s new** to read the notes for your installation.
 
-## 0.5.0 · In development
+## 0.5.0 · 2026-12-29
 
 ### Added
 
@@ -20,6 +20,11 @@ This file tracks user-visible changes and known issues. Both editions include ea
 - Stopped Committee and Market desk runs release pending permissions. Committee freezes the roster and budget during review. In Full, leaving a planning editor prevents a late approval from reopening it, even on a quick return. Failed submissions now discard unused permissions across the workspace.
 - Sending text to a Studio image draft now explains when Finish only has hidden the prompt. The existing picture and draft stay intact.
 - Removing a model now requires a fresh review if another copy or a managed dependency changed after confirmation opened. Running models and other active model operations are protected.
+
+### Known issues
+
+- Hardware fit and timing estimates depend on other running applications, drivers and model settings. ComfyUI, its nodes and any local service manage their own devices, files, network access and cancellation.
+- Media, favorites and unfinished jobs stay in this session. Save finished images before clearing, locking or closing the workspace. A saved preset does not contain your reference image, adapter files or model weights.
 
 ## 0.4.0 · 2026-12-29
 

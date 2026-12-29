@@ -1,4 +1,4 @@
-# Aether 0.4.0 verification
+# Aether 0.5.0 verification
 
 The edition checks ran on Debian 13 x86-64 with a 16 GiB memory limit, Python 3.12, Node 24 and Qt’s offscreen renderer. Native packages use separate Windows, Intel Mac and Linux runners. Run the [verification commands](build.md#verification) from a developer checkout to repeat the offline checks. You do not need a subscription or account data.
 
@@ -6,12 +6,19 @@ The edition checks ran on Debian 13 x86-64 with a 16 GiB memory limit, Python 3.
 
 | Source package | Python checks passed | JavaScript checks passed | Desktop suites |
 | --- | ---: | ---: | ---: |
-| Base | 500 | 105 | 34 |
-| Full | 549 | 114 | 40 |
+| Base | 530 | 128 | 40 |
+| Full | 579 | 137 | 47 |
 
-These counts describe the release candidate built from the 0.4.0 source. Later development checks may add more tests. Each source ZIP was checked for excluded files before extracting it. The matching developer tests were copied into separate working directories after extraction. Neither the desktop packages nor the named source ZIPs include these test cases.
+These counts describe the release candidate built from the 0.5.0 source. Later development checks may add more tests. Each source ZIP was checked for excluded files before extracting it. The matching developer tests were copied into separate working directories after extraction. Neither the desktop packages nor the named source ZIPs include these test cases.
 
 Python counts exclude a Windows-only drive test skipped on Linux and one planner test that runs only in Full. The Windows build runs that check separately. The Linux tests include a real network isolation check. Both packages have overlapping coverage. The desktop tests drive the actual Qt interface, mainly with temporary profiles, synthetic examples and simulated service responses. The JavaScript counts refer to individual test cases.
+
+## Checks added for 0.5.0
+
+- Reviewed hardware recommendations, missing model components, duplicate files, storage calculations and a fixed chat benchmark. A changed dependency blocked a removal until reviewed again.
+- Exercised image edits, canvas extension, pose guides, adapter timing, local batch ordering, pause, interruption and retry. Checked gallery capacity, favorites, side-by-side and wipe comparisons, clearing the session and protected presets. Renderer fixtures model the ComfyUI interfaces. Individual plugins and model combinations need their own checks.
+- Delayed cloud approvals and model scans to check cancellation, project moves, changing providers and leaving the current tool. Inspected keyboard focus through a compact sidebar, zoomed Agents, the model picker and project editors. These checks do not establish how a native screen reader announces the controls.
+- Used in-memory HTTP responses to simulate DNS failures, truncated engine downloads and changed files. Confirmed bounded retries and that certificate and checksum failures do not create a cache entry.
 
 ## Checks added for 0.4.0
 
@@ -24,6 +31,8 @@ Python counts exclude a Windows-only drive test skipped on Linux and one planner
 The following sections include previous installation and inference checks. Earlier results do not establish that a new version has passed them. Consult the [published release](../CHANGELOG.md) for the matching changes.
 
 ## Previous release verification
+
+For 0.4.0, all eleven public downloads matched the GitHub-hosted signed statement for the release commit. Both automatic source archives matched the 305-file Full export. The 235-file Base export omitted the optional planner. The real local chat and CPU image checks ran with external networking isolated. Both Linux downloads for each edition passed startup in offline and isolated modes.
 
 For 0.3.1, all eleven public download hashes matched the signed GitHub provenance and the release commit. Both GitHub-generated source archives matched the 252-file Full export. The Base source contains 182 files. Neither edition includes test cases. The published portable and Debian packages each passed the offline and isolated launches for both editions. Both Intel Mac jobs needed the unfocused launch check after the hosted IconServices block.
 

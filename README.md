@@ -8,7 +8,7 @@ Aether is a desktop AI assistant for Windows, macOS and Linux. Chat with a model
 
 ## Choose a download
 
-In **Releases → v0.4.0 → Assets**, select **Base** or **Full** and the file for your computer. The desktop downloads include the interface and Python. Model weights are downloaded separately. The installers and named source archives exclude the project’s test cases.
+In **Releases → v0.5.0 → Assets**, select **Base** or **Full** and the file for your computer. The desktop downloads include the interface and Python. Model weights are downloaded separately. The installers and named source archives exclude the project’s test cases.
 
 | Computer | Download | Install |
 | --- | --- | --- |
