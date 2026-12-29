@@ -25,7 +25,7 @@ import {
   notice,
 } from "./kit.js";
 
-let state, refreshStatus;
+let state, refreshStatus, openProjects;
 const hasPlanner = () => !!$("rail");
 const protectedItems = () =>
   "Settings, projects, saved chats, Committee groups, Studio presets, instructions" +
@@ -240,6 +240,19 @@ function sync() {
 }
 
 async function manage() {
+  const transfer = box(
+    "row wrap",
+    box(
+      "grow",
+      hint(
+        "Move just one project in a password-protected file. In Projects choose Open transfer or select a project to export.",
+      ),
+    ),
+    btn("Go to Projects", "folder", () => {
+      closeModal();
+      openProjects?.();
+    }),
+  );
   const badge = row(
     box("profile-symbol", icon("lock", 22)),
     stack(
@@ -261,6 +274,7 @@ async function manage() {
             " can be stored in each protected profile. Your model library is shared across profiles.",
         ),
         notice("Standard stays unencrypted. Its chats and drafts last for this session."),
+        transfer,
       ),
       [btn("Done", null, closeModal), commitButton("Create, restore or switch", "lock", switchProfile)],
     );
@@ -339,6 +353,7 @@ async function manage() {
       ),
     ),
     actions,
+    transfer,
     hint(
       "A backup contains the entire protected profile, including saved Studio prompts and any planner records from Full. API keys, external folders and model files stay separate.",
     ),
@@ -391,8 +406,9 @@ export const profiles = {
     state = await api("profile-state");
     if (state.locked) await choose();
   },
-  async init(refresh) {
+  async init(refresh, visitProjects) {
     refreshStatus = refresh;
+    openProjects = visitProjects;
     const records = state.protected ? await transcripts.load() : [];
     sync();
     document.addEventListener("keydown", (event) => {

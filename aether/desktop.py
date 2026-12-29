@@ -123,6 +123,7 @@ for stem in (
     "library-health",
     "studio",
     "projects",
+    "project-transfer",
     "voice",
     "tips",
     "training",
@@ -227,7 +228,9 @@ def call(app, action, body, chosen: Path | None = None, *, session=None):
             # Paths enter only from our native picker, never from the renderer.
             if app.closed or not isinstance(payload, dict) or payload.get("confirm") is not True:
                 raise ValueError("Confirm the selection in the native file picker first.")
-            if action == "checkpoint-import":
+            if action in ("project-transfer-save", "project-transfer-open"):
+                result = app.project_transfers.handle(action, payload, chosen)
+            elif action == "checkpoint-import":
                 if set(payload) != {"confirm"}:
                     raise ValueError("Choose the checkpoint in the native file picker.")
                 result = app.import_checkpoint(chosen)
@@ -393,6 +396,8 @@ class Protocol(QWebEngineUrlSchemeHandler):
             "/api/checkpoint-import",
             "/api/profile-backup",
             "/api/profile-restore",
+            "/api/project-transfer-save",
+            "/api/project-transfer-open",
         ):
             if self.picking:
                 self.slots.release()
@@ -409,6 +414,23 @@ class Protocol(QWebEngineUrlSchemeHandler):
                         else "Choose a local LoRA or VAE",
                         "",
                         "SafeTensors (*.safetensors)",
+                        options=QFileDialog.Option.DontResolveSymlinks,
+                    )
+                elif action == "project-transfer-save":
+                    selection, _ = QFileDialog.getSaveFileName(
+                        self.parent().parent(),
+                        "Save a new protected project transfer",
+                        "Aether project.aetherproject",
+                        "Aether project (*.aetherproject)",
+                        options=QFileDialog.Option.DontConfirmOverwrite
+                        | QFileDialog.Option.DontResolveSymlinks,
+                    )
+                elif action == "project-transfer-open":
+                    selection, _ = QFileDialog.getOpenFileName(
+                        self.parent().parent(),
+                        "Open a protected project for review",
+                        "",
+                        "Aether project (*.aetherproject)",
                         options=QFileDialog.Option.DontResolveSymlinks,
                     )
                 elif action == "profile-backup":

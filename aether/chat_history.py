@@ -6,6 +6,7 @@ import json
 import re
 import threading
 import time
+from contextlib import contextmanager
 
 from .validation import field
 
@@ -135,7 +136,14 @@ class ChatHistory:
             self._save(result)
         return result
 
-    def _save(self, rows):
+    @contextmanager
+    def project_rows(self):
+        """Freeze retention and concurrent saves while reviewing or committing a project."""
+        with self._lock:
+            yield self._read(prune=False) if self.enabled else []
+
+    @staticmethod
+    def document(rows):
         if len(rows) > 256 or any(len(row["turns"]) > 512 for row in rows):
             raise ValueError(_LIMIT)
         if (
@@ -143,7 +151,16 @@ class ChatHistory:
             > _MAX_SAVED_BYTES
         ):
             raise ValueError(_LIMIT)
-        self.store.write(_FILENAME, {"chats": rows} if rows else None)
+        return {"chats": rows} if rows else None
+
+    def _save(self, rows):
+        self.store.write(_FILENAME, self.document(rows))
+
+    def save_project(self, name, project, rows):
+        """Called inside project_rows. A failed capacity check must leave both documents alone."""
+        if not self.enabled:
+            raise ValueError("Enable saved chats to import conversations.")
+        self.store.write_many({name: project, _FILENAME: self.document(rows)})
 
     def handle(self, action, payload):
         with self._lock:

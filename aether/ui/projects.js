@@ -34,6 +34,8 @@ import {
   referencePrefix,
 } from "./project-context.js";
 import { projectEditor, sourceEditor, memoryEditor, contextEditor } from "./project-forms.js";
+import { projectTransfer } from "./project-transfer.js";
+import { transcripts } from "./transcripts.js";
 
 const empty = () => ({ revision: "", projects: [], memories: [], protected: false });
 const count = (n, noun) => n + " " + noun + (n === 1 ? "" : "s");
@@ -655,6 +657,25 @@ export function initProjects(ctx) {
     return list;
   }
 
+  function transfer(entry = null) {
+    if (moving) return toast("Wait for the chat move to finish.");
+    const ticket = session;
+    projectTransfer(
+      ctx,
+      data,
+      entry,
+      () => session === ticket,
+      (result, visible) => {
+        data = result.data;
+        if (visible) view = result.id;
+        // Keep the current draft, active project and one-turn reference selection intact.
+        ctx.chats().unshift(...result.chats.map(transcripts.recover));
+        ctx.refreshSessions();
+        if (ctx.active() === "projects") draw();
+      },
+    );
+  }
+
   function overview(entry) {
     if (!entry)
       return box(
@@ -706,7 +727,16 @@ export function initProjects(ctx) {
         ),
       );
     else panel.append(hint("Add an optional brief in Edit project."));
-    panel.append(hint("Use the folder icon in Assistant to include references for one message."));
+    panel.append(
+      box(
+        "row wrap",
+        box(
+          "grow",
+          hint("Use the folder icon in Assistant to include references for one message."),
+        ),
+        btn("Export project", "download", () => transfer(entry)),
+      ),
+    );
     return panel;
   }
 
@@ -724,7 +754,16 @@ export function initProjects(ctx) {
           data.protected
             ? "Saved in your protected profile. Nothing is included in a message automatically."
             : "Session only. Clearing this session or closing Aether removes projects and memories.",
-          btn("New project", "plus", () => projectEditor(ctx, null, editorSave(), storage), "primary"),
+          box(
+            "row wrap pt-buttons",
+            btn("Open transfer", "folder", () => transfer()),
+            btn(
+              "New project",
+              "plus",
+              () => projectEditor(ctx, null, editorSave(), storage),
+              "primary",
+            ),
+          ),
         ),
         box("project-grid", sidebar(), content),
       ),

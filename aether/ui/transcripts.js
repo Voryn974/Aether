@@ -41,6 +41,7 @@ function recover({ id, project, turns }) {
 }
 
 export const transcripts = {
+  recover,
   get enabled() {
     return enabled;
   },

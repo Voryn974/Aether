@@ -21,6 +21,7 @@ aether/ui/Manrope-LICENSE.txt -text -whitespace
 /.github export-ignore
 /AGENTS.md export-ignore
 *.aether export-ignore
+*.aetherproject binary export-ignore
 chat-history.json export-ignore
 projects.json export-ignore
 planner.json export-ignore

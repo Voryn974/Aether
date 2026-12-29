@@ -60,16 +60,16 @@ def _filename(uid):
     return uid + _SUFFIX
 
 
-def _header(data: bytes):
+def _header(data: bytes, *, magic=_MAGIC):
     line, end, rest = data.partition(b"\n")
     if (
         not end
         or len(line) > _MAX_HEADER
-        or not line.startswith(_MAGIC)
+        or not line.startswith(magic)
         or len(rest) < _KDF.SALTBYTES
     ):
         raise ValueError(_UNREADABLE)
-    identity, name = line[len(_MAGIC) :].split(b" ", 1)
+    identity, name = line[len(magic) :].split(b" ", 1)
     uid = identity.decode("ascii")
     _filename(uid)
     return uid, _label(name.decode("utf-8")), rest[: _KDF.SALTBYTES], len(line) + 1 + _KDF.SALTBYTES
@@ -95,12 +95,12 @@ def _encode(documents):
     return data
 
 
-def _load_file(path, folder=None, *, header=False, backup=False):
+def _load_file(path, folder=None, *, header=False, backup=False, limit=_MAX):
     def check(info):
         if (
             not stat.S_ISREG(info.st_mode)
             or info.st_nlink != 1
-            or info.st_size > _MAX
+            or info.st_size > limit
             or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
         ):
             raise ValueError(_UNREADABLE)
@@ -120,18 +120,27 @@ def _load_file(path, folder=None, *, header=False, backup=False):
         check(opened)
         if not os.path.samestat(orig, opened):
             raise ValueError(_UNREADABLE)
-        data = stream.read(_MAX_HEADER + 32 if header else _MAX + 1)
-        if len(data) > _MAX:
+        data = stream.read(_MAX_HEADER + 32 if header else limit + 1)
+        if len(data) > limit:
             raise ValueError(_UNREADABLE)
         return data
 
 
-def _unseal(data: bytes, password: str):
+def _new_archive(label, password, documents, *, magic=_MAGIC):
+    """Use the same fixed-cost backup format with a distinct authenticated file type."""
+    uid = secrets.token_hex(16)
+    salt = secrets.token_bytes(_KDF.SALTBYTES)
+    head = magic + uid.encode("ascii") + b" " + label.encode("utf-8") + b"\n" + salt
+    cipher = _cipher(password, salt)
+    return uid, head, cipher, head + cipher.encrypt(_encode(documents), aad=head)
+
+
+def _unseal(data: bytes, password: str, *, magic=_MAGIC, object_pairs_hook=None):
     try:
-        uid, label, salt, start = _header(data)
+        uid, label, salt, start = _header(data, magic=magic)
         cipher = _cipher(password, salt)
         plaintext = cipher.decrypt(data[start:], aad=data[:start])
-        documents = json.loads(plaintext)
+        documents = json.loads(plaintext, object_pairs_hook=object_pairs_hook)
         if not isinstance(documents, dict):
             raise ValueError
         _encode(documents)
@@ -211,14 +220,10 @@ class ProfileFolder:
         self._folder(create=True)
         if any(item["label"].casefold() == label.casefold() for item in self.choices()):
             raise ValueError("Choose a different name for this profile.")
-        uid = secrets.token_hex(16)
-        salt = secrets.token_bytes(_KDF.SALTBYTES)
-        head = _MAGIC + uid.encode("ascii") + b" " + label.encode("utf-8") + b"\n" + salt
         docs = deepcopy(documents) if documents is not None else {}
-        cipher = _cipher(password, salt)
+        uid, head, cipher, sealed = _new_archive(label, password, docs)
         lock = self._lock(uid)
         try:
-            sealed = head + cipher.encrypt(_encode(docs), aad=head)
             _save_new(self.root / _filename(uid), sealed)
             return ProtectedProfile(self, lock, uid, label, head, cipher, docs, sealed)
         except BaseException:

@@ -20,6 +20,7 @@ from .instructions import Instructions
 from .jobs import Jobs
 from .paper import PaperJournal
 from .privacy import CloudReviews, key_value
+from .project_transfer import ProjectTransfers
 from .projects import Projects
 from .studio_presets import StudioPresets
 from .validation import field, flag
@@ -84,6 +85,9 @@ class Workspace:
         }
         self._refresh_effort()
         self.lock = threading.RLock()
+        self.project_transfers = ProjectTransfers(
+            self.lock, self.projects, self.history, self.providers
+        )
         self.jobs = Jobs(self.lock)
         self.inbox = Inbox(self.jobs)
         self.events = deque(maxlen=50)
@@ -616,6 +620,12 @@ class Workspace:
             del p["comfyDesktop"]
         if action in ("chat-history", "chat-record", "chat-forget", "chat-erase", "chat-associate"):
             return self.history.handle(action, p)
+        if action in (
+            "project-transfer-start",
+            "project-transfer-cancel",
+            "project-transfer-apply",
+        ):
+            return self.project_transfers.handle(action, p)
         if action == "paper" or action.startswith("paper-"):
             return self.paper.handle(action, p)
         if action == "vault-sync":
@@ -886,6 +896,7 @@ class Workspace:
                 return {}
             if action == "clear":
                 self.image_inputs.clear()
+                self.project_transfers.clear()
                 self.projects.clear_session()
                 self.studio_presets.clear_session()
                 self.vault.close()
@@ -912,12 +923,14 @@ class Workspace:
         with self.lock:
             self.jobs.prune()
             self.reviews.prune()
+            self.project_transfers.prune()
 
     def close(self):
         with self.lock:
             if self.closed:
                 return
             self.closed = True
+            self.project_transfers.clear(close=True)
             self.projects.clear_session()
             self.studio_presets.clear_session()
             self.image_inputs.clear()

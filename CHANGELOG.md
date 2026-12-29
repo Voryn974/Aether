@@ -2,6 +2,16 @@
 
 This file tracks user-visible changes and known issues. Both editions include each change unless a section names an edition. In the app, open **Getting started → What’s new** to read the notes for your installation.
 
+## 0.7.0 · In development
+
+### Added
+
+- Transfer a single project between Base and Full using an encrypted file. Select individual notes, snapshots, memories and retained conversations, review the contents before saving and decide how to handle conflicts on the receiving device. A transfer never starts a model, changes a connected account or carries over permissions.
+
+### Fixed
+
+- Importing a project skips identical copies, including a repeated import of a conflicting note you previously kept. Changing the project contents, locking a profile or changing chat retention requires a fresh review.
+
 ## 0.6.0 · 2026-12-29
 
 ### Added

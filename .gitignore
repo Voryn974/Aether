@@ -23,6 +23,7 @@ wheels/
 *.env
 .aether/
 *.aether
+*.aetherproject
 chat-history.json
 projects.json
 planner.json

@@ -1552,7 +1552,7 @@ async function showPrivacy() {
 }
 async function start() {
   await Promise.all([refresh(), appearance.load(), instructions.load(), projects.load()]);
-  chats = await profiles.init(sync);
+  chats = await profiles.init(sync, () => go("projects"));
   renderChat();
   if (state.full) {
     const { initPlanner } = await import("./planner.js");

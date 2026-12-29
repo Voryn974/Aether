@@ -83,6 +83,9 @@ Keep **Model downloads** off after installation if you want to stay local. The [
 4. Use the folder beside New chat for a project chat. In Projects → Chats or the sidebar, choose the folder beside an existing chat to move it. The model icons show which models replied.
 5. For cloud models, enable Allow cloud review for these items, then send and review the complete request.
 6. Highlight a reply excerpt and choose Save excerpt to memory. Edit and approve it for General or one project. Choose Forget memory to remove it.
+7. For one project, choose Export project. Expand each item, check what to include and review the selection. Choose a new transfer password and store it separately.
+8. Open transfer reads a local .aetherproject file for review. Choose a separate project or add items to a matching one. Use Keep both for individual conflicts. Exact duplicates are skipped.
+9. Only completed, saved turns can travel. Turn on chat saving in both protected profiles to include them. Standard holds imported project text for this session only.
 
 </details>
 

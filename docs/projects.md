@@ -4,6 +4,8 @@ Open **Projects** beside Assistant in Base or Full. **General** contains chats w
 
 **Check the storage message before starting.** In a session without a protected profile, projects and memories disappear when you clear the session or close Aether. A protected profile can save them locally. Chat retention is a separate choice. Saving a project never turns on chat history.
 
+To take a project to a second computer, see [Transfer one project](project-transfer.md). You choose which records travel in the encrypted file and which ones to add when you open it.
+
 ## Start a project
 
 1. Choose **New project**, give it a name and optionally write a brief. A project brief can describe a goal or constraints. Use **Custom instructions** for global response rules.

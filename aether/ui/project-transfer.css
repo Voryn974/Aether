@@ -1,0 +1,166 @@
+/* Project transfer cards show the same reviewed text during selection and confirmation. */
+dialog.pt-dialog {
+  width: min(700px, 94vw);
+}
+.pt-dialog #dialogactions,
+.pt-buttons,
+.pt-kinds,
+.pt-tools,
+.pt-line,
+.pt-pick {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.pt-dialog .pt-body,
+.pt-dialog .pt-items {
+  gap: 13px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pt-error:empty {
+  display: none;
+}
+.pt-error {
+  font-size: 13px;
+  line-height: 1.5;
+  padding: 10px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+}
+.pt-items {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.pt-tools {
+  gap: 4px;
+  border-top: 1px solid var(--edge);
+  padding-top: 7px;
+}
+.pt-amount {
+  color: var(--muted);
+  font-size: 13px;
+  margin-right: auto;
+}
+.pt-line {
+  justify-content: space-between;
+}
+.pt-line select {
+  font-size: 13px;
+  width: auto;
+  padding: 6px 9px;
+}
+.pt-item,
+.pt-summary {
+  padding: 13px 16px;
+  border-radius: 15px;
+  border: 1px solid var(--edge);
+  background: var(--field);
+}
+.pt-summary,
+.pt-item:has(.pt-pick input:checked),
+.pt-item:has(option[value="copy"]:checked) {
+  background: var(--accent-bg);
+  border-color: var(--selected-line);
+}
+.pt-kinds > span:first-child {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.pt-item[data-status="conflict"] .chip {
+  color: var(--warn);
+}
+.pt-item .hint {
+  margin: 3px 0;
+}
+.pt-pick {
+  padding: 4px 1px 4px 9px;
+  font-weight: 600;
+  cursor: pointer;
+  font-size: 13px;
+}
+.pt-detail {
+  min-width: 0;
+  margin-top: 5px;
+}
+.pt-detail > summary {
+  cursor: pointer;
+  color: var(--text);
+  font-size: 14px;
+  padding: 5px 0;
+  line-height: 1.5;
+}
+.pt-detail > summary::marker {
+  color: var(--accent);
+}
+.pt-detail .hint {
+  margin-left: 16px;
+  font-size: 12px;
+}
+.pt-content {
+  max-height: min(38vh, 340px);
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--edge);
+  background: var(--card);
+  border-radius: 10px;
+  margin: 5px 0;
+}
+.pt-content p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  line-height: 1.65;
+}
+.pt-turn strong {
+  display: block;
+  font-size: 12px;
+  margin: 9px 0 4px;
+  color: var(--accent);
+}
+.pt-turn .hint {
+  margin-left: 0;
+}
+.pt-turn + .pt-turn {
+  margin-top: 15px;
+  border-top: 1px solid var(--edge);
+  padding-top: 12px;
+}
+.pt-summary {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.pt-summary .stack {
+  gap: 3px;
+}
+.pt-summary > svg {
+  color: var(--accent);
+}
+.pt-passwords {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+@media (max-width: 830px) {
+  #projects .pagehead {
+    flex-wrap: wrap;
+  }
+  #projects .pagehead > .grow {
+    min-width: min(100%, 270px);
+  }
+}
+@media (max-width: 520px) {
+  .pt-passwords {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pt-amount {
+    width: 100%;
+  }
+}
