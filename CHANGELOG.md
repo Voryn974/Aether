@@ -2,7 +2,7 @@
 
 This file tracks user-visible changes and known issues. Both editions include each change unless a section names an edition. In the app, open **Getting started → What’s new** to read the notes for your installation.
 
-## 0.7.0 · In development
+## 0.7.0 · 2026-12-29
 
 ### Added
 
@@ -25,6 +25,12 @@ This file tracks user-visible changes and known issues. Both editions include ea
 - The phone guides clarify when to clear a transfer key and how protected recovery merges differ from CSV imports. Added a developer check for upgrades and restores that uses disposable profiles and local revisions.
 - After adding a project, keyboard focus follows the selected project. An earlier transfer finishing in the background preserves your newer selection and draft.
 - Importing a project skips identical copies, including a repeated import of a conflicting note you previously kept. Changing the project contents, locking a profile or changing chat retention requires a fresh review.
+
+### Known issues
+
+- Standard is session-only for projects, memories and chats. Use a protected profile to keep projects and enable conversation saving separately to retain completed chat turns. Unsent drafts stay in the current session. Exports do not synchronize later edits.
+- The optional phone projects are source-only. They require their own builds, permissions and a manual file transfer. Aether has no direct watch pairing. Review sleep dates when combining data from different sources.
+- Windows Setup is unsigned. The Mac app uses an ad-hoc signature without notarization. Physical device and screen reader checks remain open. See [verification](docs/verification.md#remaining-platform-checks).
 
 ## 0.6.0 · 2026-12-29
 

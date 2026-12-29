@@ -1,4 +1,4 @@
-# Aether 0.6.0 verification
+# Aether 0.7.0 verification
 
 The edition checks ran on Debian 13 x86-64 with a 16 GiB memory limit, Python 3.12, Node 24 and Qt’s offscreen renderer. Native packages use separate Windows, Intel Mac and Linux runners. Run the [verification commands](build.md#verification) from a developer checkout to repeat the offline checks. You do not need a subscription or account data.
 
@@ -6,12 +6,21 @@ The edition checks ran on Debian 13 x86-64 with a 16 GiB memory limit, Python 3.
 
 | Source package | Python checks passed | JavaScript checks passed | Desktop suites |
 | --- | ---: | ---: | ---: |
-| Base | 531 | 136 | 42 |
-| Full | 591 | 159 | 51 |
+| Base | 545 | 136 | 44 |
+| Full | 617 | 159 | 54 |
 
-These counts describe the release candidate built from the 0.6.0 source. Later development checks may add more tests. Each source ZIP was checked for excluded files before extracting it. The matching developer tests were copied into separate working directories after extraction. Neither the desktop packages nor the named source ZIPs include these test cases.
+These counts describe the release candidate built from the 0.7.0 source. Later development checks may add more tests. Each source ZIP was checked for excluded files before extracting it. The matching developer tests were copied into separate working directories after extraction. Neither the desktop packages nor the named source ZIPs include these test cases.
 
 Python counts exclude a Windows-only drive test skipped on Linux and one planner test that runs only in Full. The Windows build runs that check separately. The Linux tests include a real network isolation check. Both packages have overlapping coverage. The desktop tests drive the actual Qt interface, mainly with temporary profiles, synthetic examples and simulated service responses. The JavaScript counts refer to individual test cases.
+
+## Checks added for 0.7.0
+
+- Used a narrow Base window to move an agent excerpt through a project, an encrypted file and a one-message reference. The private Activity note stayed out of the project. Saving, retrying or canceling left unrelated drafts and references intact.
+- Confirmed that an approved chat move survives a delayed write and a profile restart. During a move, manual and spoken sends wait. Moving away and back or changing references during a simulated cloud approval canceled the pending request without losing the draft.
+- Created synthetic profiles in both editions, upgraded directly and through successive 0.3.1, 0.4, 0.5, 0.6 and 0.7 development revisions, changed passwords and restored eight older backups on Linux. The Full planner survived edits from Base. A private paper journal survived recovery and stayed out of project transfers.
+- Checked duplicate, conflict, expiry and history decisions for encrypted project transfers. Kept deadline checks in force while a slow write deferred routine cleanup.
+- Tested the Android companion against API 34 and imported Java exports. Ran the portable Swift data checks and imported sample Swift data in a test envelope on Linux. Tested entering the transfer key before and after choosing the file. Verified that a canceled or late preview cannot replace a newer review.
+- Used Linux AT-SPI on a separate virtual display to check nine focus positions in Agents and Projects, including note editing and focus returning to a moved draft. This check reads names and focus state. It does not listen to spoken feedback.
 
 ## Checks added for 0.6.0
 
@@ -42,6 +51,8 @@ Python counts exclude a Windows-only drive test skipped on Linux and one planner
 The following sections include previous installation and inference checks. Earlier results do not establish that a new version has passed them. Consult the [published release](../CHANGELOG.md) for the matching changes.
 
 ## Previous release verification
+
+For 0.6.0, all 11 named downloads matched their checksums and GitHub build attestations. Both editions passed Windows, Linux and hosted Intel Mac package checks. The Linux downloads launched offline and in isolated mode. The hosted Mac verification included an unfocused startup after documented IconServices stalls. Both GitHub source archives and the two edition ZIPs excluded developer tests.
 
 For 0.5.0, all eleven named public download hashes matched GitHub's signed build record. Both editions started on Windows, Linux and a hosted Intel Mac. Published Linux packages opened in both ordinary and isolated sessions. The two GitHub-generated source archives and both edition ZIPs excluded development tests.
 

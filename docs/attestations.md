@@ -9,10 +9,10 @@ Starting with version 0.3.1, the release workflow requests a GitHub artifact att
 3. Open a terminal in the download folder. Replace both occurrences of `OWNER` with the **trusted repository owner** and use the exact file you downloaded. The release notes include a ready-to-use example.
 
 ```sh
-gh attestation verify Aether-Base-0.6.0-Windows-x64-Setup.exe --repo OWNER/Aether --signer-workflow OWNER/Aether/.github/workflows/stage.yml --source-ref refs/heads/main --deny-self-hosted-runners
+gh attestation verify Aether-Base-0.7.0-Windows-x64-Setup.exe --repo OWNER/Aether --signer-workflow OWNER/Aether/.github/workflows/stage.yml --source-ref refs/heads/main --deny-self-hosted-runners
 ```
 
-4. Check for a successful result from the expected repository and workflow. For a specific release, include `--source-digest COMMIT` with the full 40-character commit ID shown on the trusted release tag. You can verify `Aether-0.6.0-SHA256SUMS.txt` the same way, then [compare your file's checksum](install.md#verify-the-download).
+4. Check for a successful result from the expected repository and workflow. For a specific release, include `--source-digest COMMIT` with the full 40-character commit ID shown on the trusted release tag. You can verify `Aether-0.7.0-SHA256SUMS.txt` the same way, then [compare your file's checksum](install.md#verify-the-download).
 5. Stop if verification fails, the source is unexpected or a digest differs. Recheck the version and filename. A connection problem, missing CLI feature or an older release without attestations can also prevent verification.
 
 The command contacts GitHub and the signature verification infrastructure. You can calculate and compare a SHA-256 digest offline if you already have a trusted checksum list.

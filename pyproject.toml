@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aether-local-studio"
-version = "0.6.0"
+version = "0.7.0"
 description = "A local-first assistant, media workspace and hardware-aware model library."
 requires-python = ">=3.11"
 dependencies = ["psutil==7.2.2", "PyNaCl==1.6.2", "PySide6-WebEngine==6.12.1.140"]

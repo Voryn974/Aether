@@ -4,7 +4,7 @@ For ready-to-run Base and Full downloads, follow the [installation guide](instal
 
 ## Check an archive before use
 
-[Verify the download](install.md#verify-the-download) against `Aether-0.6.0-SHA256SUMS.txt` before opening it. The same procedure applies to `Aether-Base-0.6.0-source.zip` and `Aether-Full-0.6.0-source.zip`. If all ten named assets are present in the same directory as the checksum file, run `sha256sum -c Aether-0.6.0-SHA256SUMS.txt` on Linux or `shasum -a 256 -c Aether-0.6.0-SHA256SUMS.txt` on macOS.
+[Verify the download](install.md#verify-the-download) against `Aether-0.7.0-SHA256SUMS.txt` before opening it. The same procedure applies to `Aether-Base-0.7.0-source.zip` and `Aether-Full-0.7.0-source.zip`. If all ten named assets are present in the same directory as the checksum file, run `sha256sum -c Aether-0.7.0-SHA256SUMS.txt` on Linux or `shasum -a 256 -c Aether-0.7.0-SHA256SUMS.txt` on macOS.
 
 ## Prerequisites
 
@@ -119,7 +119,7 @@ Run the following on each target, replacing `Base` with `Full` for the other edi
 python -m scripts.desktop_build --edition Base
 ```
 
-This produces `dist/Aether-Base-0.6.0-<target>`. The build checks compressed Python modules, inspects the staged files and symlinks, checks edition-specific assets and launches the desktop with `--offline --check`. Compatible engines run with `--version`. Intel hosts verify the Apple silicon engine files without starting them. Older Mac systems skip image engine startup. Windows skips the Vulkan executable check when its system loader is unavailable. No generation weights are needed.
+This produces `dist/Aether-Base-0.7.0-<target>`. The build checks compressed Python modules, inspects the staged files and symlinks, checks edition-specific assets and launches the desktop with `--offline --check`. Compatible engines run with `--version`. Intel hosts verify the Apple silicon engine files without starting them. Older Mac systems skip image engine startup. Windows skips the Vulkan executable check when its system loader is unavailable. No generation weights are needed.
 
 On **Linux or macOS**, run `python -m scripts.installers --edition Base`. On **Windows**, supply the actual compiler path in PowerShell.
 
@@ -154,6 +154,6 @@ The startup log reports the Qt style and whether the window gained focus. Hosted
 ## Stage a GitHub release
 
 1. From **Actions → Desktop builds**, run the manual workflow on `main` for all platforms and both editions. The default matrix uses Windows x64, an Intel Mac for universal2 and Ubuntu x86-64. This job has read-only repository access. Its installer artifacts expire after one day.
-2. Review all six successful jobs and prepare an unpublished GitHub release draft for the matching tag, such as `v0.6.0`. Set the draft’s `target_commitish` to the exact full SHA of the reviewed commit. A branch name or conflicting tag stops staging. Review the [third-party notices and redistribution obligations](../THIRD_PARTY.md) and platform signing status before distributing.
+2. Review all six successful jobs and prepare an unpublished GitHub release draft for the matching tag, such as `v0.7.0`. Set the draft’s `target_commitish` to the exact full SHA of the reviewed commit. A branch name or conflicting tag stops staging. Review the [third-party notices and redistribution obligations](../THIRD_PARTY.md) and platform signing status before distributing.
 3. Run **Stage verified installers** on the same `main` commit. Supply the numeric draft ID and one to six comma-separated successful desktop workflow run IDs covering both editions and all three platforms exactly once. Both Mac packages must have the same architecture target. The staging job needs `actions: read` to retrieve artifacts and `contents: write` to add draft assets.
-4. Staging checks run provenance, GitHub artifact digests, filenames and sizes, then builds both source ZIPs and the checksum list. It refuses conflicting draft assets and verifies uploaded digests. Review all eight desktop packages, two named source ZIPs and `Aether-0.6.0-SHA256SUMS.txt` on the draft. The final step [attests all eleven assets through GitHub](attestations.md). Check the attestation and commit before publishing. Publishing remains a separate manual action.
+4. Staging checks run provenance, GitHub artifact digests, filenames and sizes, then builds both source ZIPs and the checksum list. It refuses conflicting draft assets and verifies uploaded digests. Review all eight desktop packages, two named source ZIPs and `Aether-0.7.0-SHA256SUMS.txt` on the draft. The final step [attests all eleven assets through GitHub](attestations.md). Check the attestation and commit before publishing. Publishing remains a separate manual action.
