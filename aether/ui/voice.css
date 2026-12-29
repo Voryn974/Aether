@@ -1,0 +1,95 @@
+#assistant-voice {
+  color: var(--selected-text);
+}
+.voice-panel {
+  gap: 15px;
+}
+.voice-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+}
+.voice-model {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--selected-text);
+  font-size: 13px;
+}
+.voice-setup {
+  border-top: 1px solid var(--edge);
+  padding-top: 12px;
+}
+.voice-setup summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.voice-setup .hint {
+  margin-top: 9px;
+}
+.voice-setup code {
+  display: block;
+  margin-top: 10px;
+  padding: 10px 12px;
+  font-size: 12px;
+  border-radius: 9px;
+  background: var(--field);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.voice-signal {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border: 1px solid var(--edge);
+  border-radius: 15px;
+  padding: 16px;
+  background: var(--field);
+  overflow-wrap: anywhere;
+}
+.voice-indicator {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  background: var(--selected);
+  color: var(--selected-text);
+  border-radius: 50%;
+}
+.voice-signal.listening .voice-indicator {
+  color: var(--mint);
+  background: color-mix(in srgb, var(--mint) 12%, transparent);
+}
+.voice-meter {
+  width: 100%;
+  margin-top: 10px;
+  accent-color: var(--mint);
+}
+.voice-elapsed {
+  font-variant-numeric: tabular-nums;
+}
+.voice-turn {
+  max-height: min(28vh, 260px);
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  line-height: 1.65;
+}
+.voice-question {
+  color: var(--selected-text);
+  font-weight: 650;
+}
+.voice-reply:not(:empty) {
+  margin-top: 10px;
+}
+#voice-hold {
+  touch-action: none;
+}
+#voice-hold:active {
+  background: var(--mint);
+}
+.voice-dialog #dialogactions {
+  flex-wrap: wrap;
+}

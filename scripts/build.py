@@ -339,6 +339,15 @@ def build(args):
         elif system == "Darwin":
             if _universal_mac():
                 cmd.extend(["--target-architecture", "universal2"])
+            # Qt ships its Darwin permission handlers separately from the
+            # multimedia backend. Include the microphone handler where present.
+            for file in importlib.metadata.files("pyside6-essentials") or []:
+                if (
+                    file.parent.name == "permissions"
+                    and "microphone" in file.name.lower()
+                    and file.suffix == ".dylib"
+                ):
+                    cmd.extend(["--add-binary", f"{file.locate()}:PySide6/Qt/plugins/permissions"])
             cmd.extend(
                 [
                     "--icon",
@@ -426,6 +435,7 @@ def build(args):
                 CFBundleName=display_name,
                 CFBundleShortVersionString=version,
                 CFBundleVersion=version,
+                NSMicrophoneUsageDescription="Use the microphone for voice input you enable in Assistant. Speech is transcribed on this device.",
                 LSMinimumSystemVersion="15.0" if OCR else "14.0",
             )
             info.write_bytes(plistlib.dumps(values))

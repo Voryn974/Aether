@@ -341,6 +341,7 @@ class InboxSessionTests(unittest.TestCase):
         handler = SimpleNamespace(
             app=self.app,
             session=SimpleNamespace(locked=False),
+            voice=Mock(),
             expired=Mock(),
             last_activity=time.monotonic() - 1200,
         )

@@ -144,6 +144,22 @@ def run(ui):
         ui.capture("projects-references")
         submit("Apply once")
         assert "3 items" in ui.js("document.querySelector('#project-context').textContent")
+        # Only typed messages may consume one-turn project references.
+        ui.write("#prompt", "")
+        ui.click("#assistant-voice")
+        ui.js("""{
+            const menu=document.querySelector('#voice-mode');
+            menu.value="chat";
+            menu.dispatchEvent(new Event("change"));
+        }""")
+        ui.wait("document.querySelector('#voice-enable').disabled")
+        assert "project references" in ui.js(
+            "document.querySelector('.voice-panel .bad').textContent"
+        )
+        ui.click("#close")
+        assert not sent
+        assert "3 items" in ui.js("document.querySelector('#project-context').textContent")
+        ui.write("#prompt", "Propose an illustration layout.")
         ui.click("#send")
         wait_count(1)
         assert all(word in sent[0]["prompt"] for word in (BRIEF, NOTE, "Include an egret"))

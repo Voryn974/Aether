@@ -2,7 +2,7 @@
 
 Aether is a desktop AI assistant for Windows, macOS and Linux. Chat with a model on your computer, compare answers from several models or create an image from a prompt and a reference photo. External access starts off. You choose when to use a cloud provider.
 
-**[Install Aether](docs/install.md)** · [What’s new](CHANGELOG.md) · [Roadmap](docs/roadmap.md) · [Search and quick access](docs/quick.md) · [Profiles](docs/profiles.md) · [Projects](docs/projects.md) · [Appearance](docs/appearance.md) · [Model downloads](docs/models.md) · [Image generation](docs/studio.md) · [Privacy](SECURITY.md)
+**[Install Aether](docs/install.md)** · [What’s new](CHANGELOG.md) · [Roadmap](docs/roadmap.md) · [Voice](docs/voice.md) · [Search and quick access](docs/quick.md) · [Profiles](docs/profiles.md) · [Projects](docs/projects.md) · [Appearance](docs/appearance.md) · [Model downloads](docs/models.md) · [Image generation](docs/studio.md) · [Privacy](SECURITY.md)
 
 ![Assistant with local-only mode and the Tips panel open](docs/screenshots/tips.png)
 
@@ -76,6 +76,16 @@ Keep **Model downloads** off after installation if you want to stay local. The [
 4. Use the folder beside New chat for a project chat. Hover over a sidebar chat or focus it with Tab, then choose Move to project to organize it without opening it.
 5. For cloud models, enable Allow cloud review for these items, then send and review the complete request.
 6. Highlight a reply excerpt and choose Save excerpt to memory. Edit and approve it for General or one project. Choose Forget memory to remove it.
+
+</details>
+
+<details>
+<summary>Use the voice assistant</summary>
+
+1. Run a trusted whisper-server on 127.0.0.1:8178. Choose the microphone beside Send and allow access for this session.
+2. In Push to talk, hold the button and release it to put a transcript in your draft. Review the text before sending.
+3. For Hands-free or Wake phrase, select one local chat model first. Say the phrase and question together. All detected clips reach the local recognizer.
+4. Close the dialog to stop listening and reading aloud. Voice sessions end after ten minutes.
 
 </details>
 

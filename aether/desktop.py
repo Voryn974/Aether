@@ -35,6 +35,8 @@ from .native_glass import configure_glass, frame_for
 from .profile_session import PICKER_ACTIONS, PROFILE_ACTIONS, ProfileSession
 from .quick_window import QuickWindow
 from .vault import write_note
+from .voice import VoiceError
+from .voice_session import VoiceSession
 
 UI = Path(__file__).parent / "ui"
 ASSETS = {
@@ -97,6 +99,7 @@ for stem in (
     "quick-access",
     "studio",
     "projects",
+    "voice",
     "tips",
     "training",
     "agents",
@@ -239,6 +242,7 @@ class Protocol(QWebEngineUrlSchemeHandler):
         self.completed.connect(self._deliver)
         self.slots = threading.BoundedSemaphore(8)
         self.picking = False
+        self.voice = VoiceSession(self, parent.parent())
 
     @property
     def app(self):
@@ -290,6 +294,22 @@ class Protocol(QWebEngineUrlSchemeHandler):
         limit = MAX_APPEARANCE_BODY if path == "/api/appearance-save" else MAX_BODY
         if action == "chat-record":
             limit = MAX_TURN_BODY
+        if path == "/api/voice":
+            # Capture stays on the GUI thread. Cancellation must still work
+            # when all background request slots are occupied.
+            body = bytes(device.read(513))
+            device.close()
+            try:
+                if self.app.closed or self.app.isolated:
+                    self.voice.cancel()
+                    raise VoiceError("The local voice server is unavailable in this session.")
+                result = self.voice.handle(body)
+            except VoiceError as exc:
+                result = {"error": str(exc)}
+            except Exception:
+                self.voice.cancel()
+                result = {"error": "Voice unavailable. Check your local setup."}
+            return self.reply(request, "application/json", json.dumps(result).encode())
         if path == "/api/image-source":
             limit = MAX_SOURCE_BODY
         if FULL and path == "/api/label-scan":
@@ -430,6 +450,7 @@ class Protocol(QWebEngineUrlSchemeHandler):
         self.app.expire()
         if time.monotonic() - self.last_activity > 1800:
             self.last_activity = time.monotonic()
+            self.voice.cancel()
             if self.app.reset_permissions():
                 self.expired.emit()
 
@@ -457,6 +478,8 @@ class Window(QWebEngineView):
         self.profile.installUrlSchemeHandler(b"aether", self.handler)
         self.profile.downloadRequested.connect(self.save_media)
         page = Page(self.profile, self)
+        page.loadStarted.connect(self.handler.voice.cancel)
+        page.renderProcessTerminated.connect(self.handler.voice.cancel)
         configure_glass(self, page)
         self.setPage(page)
         self.quick = QuickWindow(self)
@@ -488,6 +511,7 @@ class Window(QWebEngineView):
         self.load(START)
 
     def _lock_screen(self):
+        self.handler.voice.cancel()
         self.quick.dismiss()
         if self.cover is None:
             self.cover = QLabel("Workspace locked", self)
@@ -514,9 +538,14 @@ class Window(QWebEngineView):
             self.cover.setGeometry(self.rect())
 
     def closeEvent(self, event):
+        self.handler.voice.cancel()
         self.quick.dismiss()
         self.handler.session.close()
         super().closeEvent(event)
+
+    def hideEvent(self, event):
+        self.handler.voice.cancel()
+        super().hideEvent(event)
 
     def save_media(self, request):
         generation = self.handler.session.generation

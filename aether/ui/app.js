@@ -8,6 +8,7 @@ import { initTips } from "./tips.js";
 import { answerSource, chatModels, modelMark, modelStack, sourceLabel } from "./chat-models.js";
 import { initQuickAccess } from "./quick-access.js";
 import { draftTitle } from "./quick-search.js";
+import { initVoice } from "./voice.js";
 import { filePath, fileSets, setFor } from "./file-sets.js";
 import {
   setupPanel,
@@ -405,6 +406,7 @@ async function hardware() {
   tips.update();
 }
 async function go(name, mode) {
+  voice.cancel();
   closeModal();
   if (name !== "chat" && quick.compact()) await quick.restore();
   const previous = screen;
@@ -997,8 +999,41 @@ function turnNode(turn, chat) {
   turn.node = box("turn", box("question", turn.question), list);
   return turn.node;
 }
-async function send() {
-  const text = $("prompt").value.trim();
+function voiceContext() {
+  const target = selection[0];
+  const singleLocal =
+    selection.length === 1 &&
+    local(target.provider) &&
+    ["ollama", "llama", "lmstudio"].includes(target.provider);
+  return {
+    active: screen === "chat",
+    model: singleLocal ? labelModel(target) : "",
+    identity: singleLocal
+      ? JSON.stringify([
+          target.provider,
+          target.model,
+          target.provider === "llama" ? state.running?.id : null,
+        ])
+      : "",
+    pending: !!current?.pending.length,
+    draft: !!($("prompt").value || attachment || projects.hasReferences()),
+  };
+}
+async function send(spoken = null) {
+  if (spoken) {
+    // Never let a voice turn pick up a draft, an attachment or a different model.
+    const now = voiceContext();
+    if (
+      !now.active ||
+      !now.identity ||
+      now.identity !== spoken.identity ||
+      now.pending ||
+      now.draft ||
+      spoken.control.stop
+    )
+      throw Error("Voice chat stopped. Check the selected local model and your draft.");
+  }
+  const text = spoken ? spoken.text : $("prompt").value.trim();
   if (!text) {
     $("prompt").focus();
     return;
@@ -1010,7 +1045,7 @@ async function send() {
   if (attachment && selectedCloud().length)
     return toast("Remove the attachment or choose only local models.");
   const prompt = attachment ? text + "\n\nAttached text:\n" + attachment.text : text;
-  const outgoing = projects.prepare(prompt, selectedCloud().length > 0);
+  const outgoing = spoken ? prompt : projects.prepare(prompt, selectedCloud().length > 0);
   if (!outgoing) return;
   const prompts = selection.map((t) => instructions.prepare(outgoing, "chat", !local(t.provider)));
   if (prompts.some((completePrompt) => completePrompt.length > 32768))
@@ -1035,7 +1070,7 @@ async function send() {
   const chat = current;
   if (!chat.turns.length) chat.name = text.slice(0, 65);
   const answers = box("answers" + (targets.length > 1 ? " multi" : ""));
-  const record = transcripts.recorder(chat, text);
+  const record = spoken ? null : transcripts.recorder(chat, text);
   let remaining = targets.length;
   const turn = {
     question: text,
@@ -1053,15 +1088,16 @@ async function send() {
       answers,
     ),
   };
+  let reply;
   for (const [index, target] of targets.entries()) {
-    const control = {},
+    const control = spoken?.control || {},
       answer = { target, source: answerSource(target, provider(target.provider), labelModel(target)) },
       out = box("waiting", "Thinking…");
     const { head, panel } = answerFrame(answer, targets.length, out);
     answers.append(panel);
     chat.pending.push(control);
     turn.answers.push(answer);
-    job(
+    reply = job(
       "generate",
       {
         ...target,
@@ -1084,8 +1120,10 @@ async function send() {
       },
     )
       .then((result) => {
+        if (spoken && control.stop) throw Error("Voice chat stopped.");
         answer.text = result.text;
         completeAnswer(answer, targets.length, { head, panel }, out, chat);
+        return control.stop ? null : answer.text;
       })
       .catch((e) => {
         out.replaceWith(box("bad", control.stop ? "Stopped." : e.message));
@@ -1109,7 +1147,7 @@ async function send() {
       })
       .finally(() => {
         chat.pending = chat.pending.filter((c) => c !== control);
-        if (--remaining === 0 && chats.includes(chat)) record(turn.answers);
+        if (--remaining === 0 && chats.includes(chat)) record?.(turn.answers);
         if (current === chat) {
           const scroll = $("messages").scrollTop;
           renderChat();
@@ -1118,9 +1156,10 @@ async function send() {
       });
   }
   chat.turns.push(turn);
-  projects.consume();
+  if (!spoken) projects.consume();
   resetPrompt();
   renderChat();
+  if (spoken) return reply;
 }
 async function copy(text) {
   try {
@@ -1132,6 +1171,7 @@ async function copy(text) {
 }
 function clearMemory() {
   transcripts.revokePending();
+  voice.cancel();
   epoch++;
   quick.dismiss();
   planner?.clearSession();
@@ -2200,6 +2240,17 @@ const tips = initTips({
   },
 });
 $("look-close").before(tips.dialogButton("Appearance", ["appearance"], $("appearance")));
+const voice = initVoice({
+  api,
+  job,
+  stop,
+  state,
+  provider,
+  tips,
+  picker,
+  context: voiceContext,
+  send,
+});
 
 window.addEventListener("aether-expired", async () => {
   // The review button must never turn an expired grant back on from an old plan.

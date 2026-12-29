@@ -33,6 +33,13 @@ export const topics = {
     "For cloud models, enable Allow cloud review for these items, then send and review the complete request.",
     "Highlight a reply excerpt and choose Save excerpt to memory. Edit and approve it for General or one project. Choose Forget memory to remove it.",
   ],
+  voice: [
+    "Use the voice assistant",
+    "Run a trusted whisper-server on 127.0.0.1:8178. Choose the microphone beside Send and allow access for this session.",
+    "In Push to talk, hold the button and release it to put a transcript in your draft. Review the text before sending.",
+    "For Hands-free or Wake phrase, select one local chat model first. Say the phrase and question together. All detected clips reach the local recognizer.",
+    "Close the dialog to stop listening and reading aloud. Voice sessions end after ten minutes.",
+  ],
   runtimes: [
     "Connect Ollama or LM Studio",
     "Load a chat model in Ollama on port 11434 or start the LM Studio local server on port 1234.",
