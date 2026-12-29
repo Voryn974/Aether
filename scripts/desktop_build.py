@@ -28,8 +28,19 @@ def check_path(path: PurePosixPath) -> None:
     if (
         export.development_only(path)
         or path.suffix.lower()
-        in {".aether", ".gguf", ".safetensors", ".sqlite", ".sqlite3", ".key", ".log"}
-        or path.name
+        in {
+            ".aether",
+            ".aetherproject",
+            ".aetherhealth",
+            ".gguf",
+            ".safetensors",
+            ".sqlite",
+            ".sqlite3",
+            ".key",
+            ".log",
+        }
+        or path.name.lower().endswith((".sqlite3-wal", ".sqlite3-shm", ".sqlite3-journal"))
+        or path.name.lower()
         in {
             "appearance.json",
             "instructions.json",
@@ -38,6 +49,8 @@ def check_path(path: PurePosixPath) -> None:
             "chat-history.json",
             "projects.json",
             "planner.json",
+            "studio-presets.json",
+            "options.json",
         }
         or any(part.startswith(".env") or part in {".git", ".aether"} for part in path.parts)
     ):

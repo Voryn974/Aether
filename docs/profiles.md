@@ -13,8 +13,9 @@ Aether starts in **Standard** on a new installation. It keeps chats in memory an
 
 ## Lock and switch
 
-- Press **Ctrl + L** or **Command + L** to lock immediately. The app closes the session, stops its managed work, clears unsaved drafts and returns to the picker. The host can request cancellation of work already dispatched. Other applications and external providers can still finish processing a request.
-- Select **Profiles → Lock or switch** to review the warning first. In a protected profile you can choose automatic lock after 1, 5, 15, 30 or 60 minutes without interaction. Default is 15 minutes. The app checks every 15 seconds. Background jobs do not keep the profile unlocked.
+- In a **protected profile**, press **Ctrl + L** or **Command + L** to lock immediately. The app closes the session, stops its managed work, clears unsaved drafts and returns to the picker. The host can request cancellation of work already dispatched. Other applications and external providers can still finish processing a request.
+- In a protected profile, select **Profiles → Lock or switch** to review the warning first. You can choose automatic lock after 1, 5, 15, 30 or 60 minutes without interaction. Default is 15 minutes. The app checks every 15 seconds. Background jobs do not keep the profile unlocked.
+- In **Standard**, open **Profiles → Create, restore or switch** to change workspaces. The profile lock shortcut is unavailable. Use your operating system’s screen lock before stepping away.
 - A switch uses the same installed model library. External permissions start off. An existing offline or isolated lock carries over.
 - **Clear session** removes in-memory information. It keeps saved settings, saved chats and other profile records. Use the removal controls for each type of saved information.
 

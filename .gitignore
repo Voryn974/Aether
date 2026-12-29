@@ -26,6 +26,8 @@ wheels/
 chat-history.json
 projects.json
 planner.json
+options.json
+studio-presets.json
 *.tar.xz
 *.sqlite3*
 appearance.json

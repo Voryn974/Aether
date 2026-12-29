@@ -24,3 +24,6 @@ aether/ui/Manrope-LICENSE.txt -text -whitespace
 chat-history.json export-ignore
 projects.json export-ignore
 planner.json export-ignore
+options.json export-ignore
+studio-presets.json export-ignore
+*.sqlite3* export-ignore

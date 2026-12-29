@@ -14,9 +14,23 @@ Build on the target OS with a trusted 64-bit CPython 3.12 installation including
 | --- | --- |
 | Windows x64 | [Microsoft Visual C++ v14 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) for x64, version 14.44 or later, for the engines. Setup packaging also requires [Inno Setup 7.1.1 x64](https://github.com/jrsoftware/issrc/releases/tag/is-7_1_1). |
 | macOS | Base needs macOS 14 or later. Full needs macOS 15 or later for the pinned OCR wheel. Install Xcode command line tools. Use an Intel Mac and the official CPython 3.12 universal2 distribution for a universal desktop. Native Apple silicon builds produce arm64-only packages. |
-| Linux x86-64 | The release targets Ubuntu 24.04 and compatible systems with glibc 2.39 or later. Install the Qt desktop and graphics dependencies listed in the **Install Qt desktop libraries** step of `.github/workflows/desktop.yml`. Packaging uses `binutils`, `ldconfig` and `dpkg-deb`. The X11 check uses `xvfb` and `xauth`. |
+| Linux x86-64 | The release targets Ubuntu 24.04 and compatible systems with glibc 2.39 or later. Install the Qt and graphics libraries listed below. Packaging uses `binutils`, `ldconfig` and `dpkg-deb`. The X11 check uses `xvfb` and `xauth`. |
 
 Both bundled Mac engines require Apple silicon. The image engine also requires macOS 26 or later. Other supported Macs can use compatible separately installed native tools or local services. See [model setup](models.md) and [render devices](render-devices.md).
+
+### Ubuntu 24.04 build dependencies
+
+The Linux build uses the following packages on a standard x86-64 installation. If you plan to build offline, install them before disconnecting. The Debian packaging command also expects the standard `dpkg` and `libc-bin` utilities. Users installing the ready-made Debian package can follow the shorter [installation instructions](install.md#debian-package).
+
+```sh
+sudo apt-get update
+sudo apt-get install --no-install-recommends --no-remove \
+  binutils libpulse0 libva2 libva-drm2 libdrm2 libwayland-client0 libwayland-cursor0 libwayland-egl1 \
+  libxcb1 libxcb-dri3-0 libssl3t64 libdbus-1-3 libgomp1 \
+  libegl1 libgl1 libopengl0 libgl1-mesa-dri libvulkan1 libnss3 libxss1 \
+  libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+  libxcb-render-util0 libxcb-shape0 libxcb-xkb1 libxcb-util1 libx11-xcb1 xvfb xauth
+```
 
 ## Quick build from an edition’s source ZIP
 

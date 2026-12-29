@@ -13,6 +13,8 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Fixed
 
+- Desktop builds now copy only the published guides and screenshots. Package checks reject profile exports, planner database files and saved Studio settings.
+- Installation guidance distinguishes unencrypted Standard data from protected profiles and explains what stays on disk after an update or uninstall.
 - The backup dialog in both editions now explains that an encrypted backup includes the whole profile, including any Studio prompts saved in presets and Full planner records.
 - In Full, reopening a completed calendar event checks for new conflicts. Workout comparisons use consecutive 28-day periods. Recovery compares equal periods of up to 30 days and leaves out missing readings.
 - Full tracks already logged meals outside the displayed week so Calendar and Meal plan both recognize them. Conflicting or changed dishes block a stale save or undo.

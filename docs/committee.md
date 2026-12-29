@@ -32,6 +32,8 @@ The **Review board** works locally in both editions. Opening it, rating an answe
 
 The board counts only the **latest included reply per model** for each claim. A new unclassified reply leaves that model unmarked until you review it. Earlier quotations stay available. Weighted totals show how much priority you gave each side. Any support and opposition is a disagreement, even if one answer has far more weight. Consensus needs at least two models and everyone on the same side. Agreement alone never changes an unverified claim.
 
+![Committee comparing two weighted replies and a disputed claim using sample data](screenshots/committee-review.png)
+
 ## Run a debate
 
 1. Choose **Reveal models** if needed. Use **Include** to choose the source replies, then **Debate**. Choose the participating models separately. Assign a Critic, Advocate, Mediator or Evidence reviewer and set individual effort where supported.

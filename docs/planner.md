@@ -12,6 +12,8 @@ Choose **Customize** to show or hide Schedule, Water, Nutrition, Habits, Focus, 
 
 If there are open events, **Brief with AI** can help plan the day. Its request starts with the date and times of up to 40 open events. Titles stay out unless you check **Include event titles**. Event notes, workouts, journal entries and health logs stay out. Review any instructions you add, including your global ones, and check **Review exact prompt**. Cloud requests use **Calendar & planning** in Privacy & keys and require approval. AI suggestions never reschedule an event.
 
+![Customize Today with water moved to the first position](screenshots/full-today-layout.png)
+
 ## Capture your day
 
 Choose the date above the greeting or use the date strip below the dashboard. **Back to today** returns to the current date. The selected date anchors the quick entry box. Try these individually.

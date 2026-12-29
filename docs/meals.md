@@ -14,6 +14,8 @@ Open **Meal plan** in Aether Full. A week runs from Monday through Sunday. Use t
 
 Recipes and estimates are examples. This tool does not prescribe a diet or guarantee that a plan meets your daily targets. Avoidance reminders compare words in names, ingredients and preparation, including a short list of common English aliases. They can flag harmless terms or miss brands, hidden ingredients, translated names and cross-contact. **Check labels, allergens and safe preparation yourself.** Correct or leave out any flagged suggestion. Adding or editing a dish manually remains possible.
 
+![Example meal review with editable portions and estimated nutrition by day](screenshots/full-meal-review.png)
+
 ### Model requests
 
 Choose a local or cloud model, adjust effort where supported, and inspect **Review exact prompt**. Aether applies global response instructions. Both switches for including your saved preferences and nutrition goals start off. The request uses the open meal slots and any instructions you type. The planner does not add your pantry, recipe library or intake history. Cloud use requires a separate approval of the destination and outgoing text. No request is needed to use recipes.

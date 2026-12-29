@@ -211,6 +211,35 @@ class StagedBuildTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "_sodium"):
                 verify_profile_modules(root)
 
+    def test_build_includes_published_guides_only(self):
+        # Both the full checkout and edition archives have an offline guide.
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        docs = build.ROOT / "docs"
+        output = root / "public"
+        build._copy_guides(docs, output)
+        expected = {p.relative_to(docs) for p in docs.rglob("*") if p.is_file()}
+        self.assertEqual(
+            {p.relative_to(output) for p in output.rglob("*") if p.is_file()}, expected
+        )
+        source = root / "local"
+        (source / "screenshots").mkdir(parents=True)
+        for name in ("agents.md", "draft.md", "private.aetherhealth", "screenshots/personal.png"):
+            (source / name).write_text("Example", encoding="utf-8")
+        build._copy_guides(source, root / "selected")
+        self.assertEqual([p.name for p in (root / "selected").rglob("*")], ["agents.md"])
+        self.assertEqual((root / "selected/agents.md").read_text(encoding="utf-8"), "Example")
+
+        # The same rule applies when a local link points to an outside note.
+        private = root / "outside.md"
+        private.write_text("Do not copy", encoding="utf-8")
+        try:
+            (source / "projects.md").symlink_to(private)
+        except (NotImplementedError, OSError):
+            return  # Windows may disallow creating links for ordinary users.
+        with self.assertRaisesRegex(ValueError, "regular documentation file"):
+            build._copy_guides(source, root / "links")
+        self.assertFalse((root / "links/projects.md").exists())
+
     def test_native_check_rejects_private_and_development_files(self):
         from pathlib import PurePosixPath
 
@@ -222,6 +251,13 @@ class StagedBuildTests(unittest.TestCase):
             "docs/tests/sample.py",
             "app/appearance.json",
             "docs/backup.aether",
+            "docs/personal.aetherproject",
+            "docs/day.AETHERHEALTH",
+            "app/studio-presets.json",
+            "app/Options.json",
+            "app/planner.sqlite3-wal",
+            "app/planner.sqlite3-shm",
+            "app/planner.sqlite3-journal",
             "app/chat-history.json",
             "app/projects.json",
             "app/planner.json",

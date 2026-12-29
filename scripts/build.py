@@ -167,6 +167,39 @@ def _unpack(archive: Path, folder: Path, program: str):
         raise ValueError(f"Missing {program}")
 
 
+# Explicitly select published pages and figures. A developer may also have
+# personal notes, unreviewed screenshots or exported records beside them.
+_GUIDES = """
+agents appearance attestations build cloud-models committee-budget committee generation
+image-edits inbox-connections inbox-whatsapp inbox insights install instructions isolation
+journal label-parsing linked-actions market-data market meals models nutrition planner
+privacy profiles projects quick render-devices roadmap studio training usage vault verification
+voice workouts
+""".split()
+_FIGURES = """
+agent-activity agents-map assistant committee-review custom-instructions full-today
+full-meal-review full-today-layout image-comparison library local-render market-research
+obsidian-graph privacy project-chats review-link stacked-chat studio-controls studio tips training
+""".split()
+
+
+def _copy_guides(source: Path, destination: Path) -> None:
+    for folder, names, extension in (("", _GUIDES, ".md"), ("screenshots", _FIGURES, ".png")):
+        directory = source / folder
+        if directory.is_symlink() or (
+            hasattr(directory, "is_junction") and directory.is_junction()
+        ):
+            raise ValueError("Use a regular documentation directory.")
+        for name in names:
+            page = directory / (name + extension)
+            if page.is_symlink():
+                raise ValueError(f"Use a regular documentation file for {page.name}.")
+            if page.is_file():  # Base omits the guides for Full's planner.
+                target = destination / folder / page.name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(page, target)
+
+
 def _check_modules(program: Path):
     """Inspect compressed Python code as well as the loose files in a release."""
     from PyInstaller.archive.readers import CArchiveReader
@@ -451,7 +484,7 @@ def build(args):
         for filename in ("README.md", "CHANGELOG.md", "SECURITY.md", "THIRD_PARTY.md"):
             if (ROOT / filename).is_file():
                 shutil.copyfile(ROOT / filename, release / filename)
-        shutil.copytree(ROOT / "docs", release / "docs")
+        _copy_guides(ROOT / "docs", release / "docs")
         # Keep the build guide's links usable in the Full desktop archive.
         for platform_name in ("android", "ios"):
             guide = Path("companions") / platform_name / "README.md"
