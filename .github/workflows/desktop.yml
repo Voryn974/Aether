@@ -102,6 +102,34 @@ jobs:
           EDITION: ${{ matrix.edition }}
         shell: bash
         run: python -m scripts.installers --edition "$EDITION"
+      - name: Verify iOS companion sources and protected export
+        if: runner.os == 'macOS' && matrix.edition == 'Full'
+        timeout-minutes: 8
+        shell: bash
+        working-directory: companions/ios
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphonesimulator --show-sdk-path
+          xcrun --sdk macosx swiftc AetherHealth/ExportCore.swift Tests/ExportCoreChecks.swift -o "$RUNNER_TEMP/health-checks"
+          "$RUNNER_TEMP/health-checks"
+          xcodebuild -quiet -project AetherHealth.xcodeproj -scheme AetherHealth -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/AetherHealth" \
+            -disableAutomaticPackageResolution -skipPackageUpdates CODE_SIGNING_ALLOWED=NO build
+      - name: Verify Android companion sources and protected export
+        if: runner.os == 'Linux' && matrix.edition == 'Full'
+        timeout-minutes: 4
+        shell: bash
+        run: |
+          export JAVA_HOME="${JAVA_HOME_17_X64:?Java 17 is required}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          javac -version
+          sdk="${ANDROID_HOME:-}/platforms/android-34/android.jar"
+          if [[ -f "$sdk" ]]; then
+            python -B companions/android/verify.py --android-jar "$sdk"
+          else
+            echo 'Android API 34 is absent. Checking export logic and manifest only.'
+            python -B companions/android/verify.py
+          fi
       - name: Retain installers for manual review
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
