@@ -49,8 +49,15 @@ export function initProjects(ctx) {
     chosen = [],
     allowCloud = false;
   let applied = null;
+  // A project round trip can end on the same ID with different one-use
+  // references. Keep pending approvals bound to the original selection.
+  let contextVersion = 0;
   let selectedFile = "";
-  let moving = false;
+  // Follow the conversation, even when its move dialog was dismissed or
+  // another conversation became active before protected storage responded.
+  let moving = null;
+  let deleting = false;
+  const isMoving = (chat) => !!moving && moving === chat;
   const project = (id) => data.projects.find((entry) => entry.id === id);
   const titleFor = (id) => project(id)?.title || "No project";
   const chatScope = (chat) => project(chat.project)?.id || "";
@@ -77,11 +84,13 @@ export function initProjects(ctx) {
     active = view = "";
     applied = null;
     selectedFile = "";
-    moving = false;
+    moving = null;
+    deleting = false;
     consume();
   }
 
   function consume() {
+    contextVersion++;
     chosen = [];
     allowCloud = false;
     indicator();
@@ -109,6 +118,13 @@ export function initProjects(ctx) {
 
   function indicator() {
     const bar = $("project-context");
+    if (isMoving(ctx.current())) {
+      const status = hint("Moving chat. Wait to send.");
+      status.setAttribute("role", "status");
+      bar.hidden = false;
+      bar.replaceChildren(status);
+      return;
+    }
     bar.hidden = !active && !chosen.length;
     bar.replaceChildren();
     if (bar.hidden) return;
@@ -137,6 +153,7 @@ export function initProjects(ctx) {
   }
 
   function chooseContext(suggested = "") {
+    if (isMoving(ctx.current())) return toast("Wait for this chat to finish moving.");
     const revision = data.revision;
     const scope = active;
     contextEditor({
@@ -150,6 +167,7 @@ export function initProjects(ctx) {
           consume();
           return;
         }
+        contextVersion++;
         chosen = ids;
         allowCloud = ids.length > 0 && cloud;
         indicator();
@@ -189,8 +207,8 @@ export function initProjects(ctx) {
     return referencePrefix(entries) + prompt;
   }
 
-  async function save(request, { keepView = false } = {}) {
-    if (moving) throw new Error("Wait for the chat move to finish.");
+  async function save(request, { keepView = false, creatingFor = null } = {}) {
+    if (moving && moving !== creatingFor) throw new Error("Wait for the chat move to finish.");
     const ticket = session;
     const editor = $("dialogbody").firstChild;
     const prior = document.activeElement;
@@ -264,15 +282,27 @@ export function initProjects(ctx) {
   }
 
   async function remove(request, label, explanation, action = "Delete") {
+    if (moving) return toast("Wait for the chat move to finish.");
     const revision = data.revision;
     if (await confirmAction(label, para(explanation), action, "danger")) {
       if (revision !== data.revision) return toast("Projects changed. Review the latest version.");
-      await save(request);
+      if (request.op !== "delete-project") return save(request);
+      // A delete also moves every affected chat to General. Don't start a
+      // competing move until those associations have finished saving.
+      if (deleting) return toast("Wait for the project deletion to finish.");
+      const ticket = session;
+      deleting = true;
+      try {
+        await save(request);
+      } finally {
+        if (ticket === session) deleting = false;
+      }
     }
   }
 
   async function moveHere(id) {
     const chat = ctx.current();
+    if (chat && moving) return toast("Wait for the current move to finish.");
     if (chat?.pending.length) return toast("Wait for this reply to finish before moving the chat.");
     const label = id ? "Move to “" + titleFor(id) + "”?" : "Remove from project?";
     if (
@@ -309,12 +339,22 @@ export function initProjects(ctx) {
     return label;
   }
 
-  async function move(chat, id, { openChat = false } = {}) {
+  async function move(chat, id, { openChat = false, create = null } = {}) {
     if (moving) throw new Error("Wait for the current move to finish.");
+    if (deleting) throw new Error("Wait for the project deletion to finish.");
+    if (chat.discarding || !ctx.chats().includes(chat)) throw new Error("Chat no longer available.");
+    if (chat.pending.length) throw new Error("Wait for this reply to finish before moving the chat.");
     const ticket = session;
     const origin = root.querySelector(".project-overview");
-    moving = true;
+    moving = chat;
     try {
+      if (ctx.current() === chat) indicator();
+      if (create) {
+        id = await create();
+        // Closing the project editor before its write completes cancels the
+        // follow-up move, as it does for Create & start.
+        if (!id || ticket !== session) return;
+      }
       await moveConversation(
         ctx,
         chat,
@@ -340,12 +380,20 @@ export function initProjects(ctx) {
         draw();
         if (keepSelection) root.querySelector(selectedLink)?.focus();
       }
+      return id;
+    } catch (error) {
+      if (create && id) throw new Error("Project created. " + error.message);
+      throw error;
     } finally {
-      if (ticket === session) moving = false;
+      if (ticket === session) {
+        moving = null;
+        if (ctx.current() === chat) indicator();
+      }
     }
   }
 
   function destination(chat = null, fromProject = false) {
+    if (chat && moving) return toast("Wait for the current move to finish.");
     if (chat?.pending?.length) return toast("Wait for this reply to finish before moving the chat.");
     const current = chat && ctx.current() === chat;
     const revision = data.revision;
@@ -362,14 +410,9 @@ export function initProjects(ctx) {
       ? {
           label: "Create & move",
           detail: "Move “" + chat.name + "” and its draft to this new project.",
-          run: async (id) => {
-            try {
-              await move(chat, id);
-              toast("Chat moved to “" + titleFor(id) + "”.");
-            } catch (error) {
-              toast("Project created. " + error.message);
-            }
-            restoreFocus();
+          run: (id) => {
+            if (!$("dialog").open) toast("Chat moved to “" + titleFor(id) + "”.");
+            if (document.activeElement === document.body) restoreFocus();
           },
         }
       : {
@@ -377,18 +420,30 @@ export function initProjects(ctx) {
           detail: "Open a new chat in this project. Any unsent draft stays in its original chat.",
           run: ctx.start,
         };
-    const create = () => projectEditor(ctx, null, editorSave(), storage, next);
+    const create = () => {
+      const persist = editorSave({ creatingFor: chat, keepView: !!chat });
+      const submit = chat
+        ? (request) => move(chat, "", { create: () => persist(request) })
+        : persist;
+      projectEditor(ctx, null, submit, storage, next);
+    };
     if (!data.projects.length && !chat) return create();
     const list = data.projects.map((item) => [item.id, item.title]);
     if (chat) list.unshift(["", "General · no project"]);
     const menu = select(list, chat ? chatScope(chat) : active || view);
+    const add = btn("New project", "plus", create);
     const run = commitButton(chat ? "Move chat" : "Start chat", chat ? "folder" : "plus", async () => {
       const id = menu.value;
       if (revision !== data.revision || (id && !project(id)))
         throw new Error("Projects changed. Choose again.");
       if (!chat) return ctx.start(id);
-      await move(chat, id);
-      if (menu.isConnected) {
+      menu.disabled = add.disabled = true;
+      try {
+        await move(chat, id);
+      } finally {
+        menu.disabled = add.disabled = false;
+      }
+      if (menu.closest("dialog[open]")) {
         closeModal();
         toast("Chat moved to “" + (id ? titleFor(id) : "General") + "”.");
         restoreFocus();
@@ -411,7 +466,7 @@ export function initProjects(ctx) {
             : "Choose a project for your new conversation. The current draft stays in its original chat.",
         ),
       ),
-      [btn("New project", "plus", create), btn("Cancel", null, closeModal), run],
+      [add, btn("Cancel", null, closeModal), run],
     );
     menu.focus();
   }
@@ -887,6 +942,8 @@ export function initProjects(ctx) {
     consume,
     selectProject,
     getProject: () => active,
+    getContextVersion: () => contextVersion,
+    isMoving,
     hasReferences: () => chosen.length > 0,
     chatLabel,
     refreshChats,

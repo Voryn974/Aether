@@ -897,6 +897,7 @@ function sessions() {
     del.setAttribute("aria-label", "Delete chat · " + chat.name);
     del.onclick = async (e) => {
       e.stopPropagation();
+      if (projects.isMoving(chat)) return toast("Wait for this chat to finish moving.");
       if (
         !(await confirmAction(
           "Delete chat?",
@@ -1149,10 +1150,17 @@ function voiceContext() {
         ])
       : "",
     pending: !!current?.pending.length,
+    moving: projects.isMoving(current),
     draft: !!($("prompt").value || attachment || projects.hasReferences()),
   };
 }
 async function send(spoken = null) {
+  if (projects.isMoving(current)) {
+    const message = "Wait for this chat to finish moving, then send again.";
+    if (spoken) throw new Error(message);
+    $("prompt").focus();
+    return toast(message);
+  }
   if (!spoken && $("send").disabled) return;
   if (spoken) {
     // Never let a voice turn pick up a draft, an attachment or a different model.
@@ -1199,6 +1207,7 @@ async function send(spoken = null) {
   let approvals = [];
   if (firstCloud >= 0) {
     const conversation = current,
+      projectContext = projects.getContextVersion(),
       session = epoch;
     $("send").disabled = true;
     try {
@@ -1207,6 +1216,8 @@ async function send(spoken = null) {
       if (
         session !== epoch ||
         conversation !== current ||
+        projects.isMoving(conversation) ||
+        projectContext !== projects.getContextVersion() ||
         screen !== "chat" ||
         $("prompt").value.trim() !== text
       ) {

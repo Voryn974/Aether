@@ -15,22 +15,73 @@ from PySide6.QtWidgets import QFileDialog
 from aether import generation
 from tests.appearance_smoke import assistant, open_appearance, save, verify_window
 from tests.desktop_case import desktop_case
+from tests.instructions_smoke import choose
 
 
-def check_delayed_move(ui, app, uid):
-    """Moving an existing saved chat cannot navigate away from a newer editor."""
+def blocked(ui):
+    draft = "document.getElementById('prompt')"
+    ui.wait("document.querySelector('#project-context [role=status]')")
+    ui.js(draft + ".dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}))")
+    ui.click("#send")
+    assert ui.js(draft + ".value") == "Unsent first draft"
+    assert ui.js("document.activeElement.id") == "prompt"
+    assert ui.js("document.querySelectorAll('#messages .turn').length") == 1
+
+
+def create_and_move(ui, app):
+    """Reserve the same chat through both writes, even after the editor closes."""
+    started = {"project-change": threading.Event(), "chat-associate": threading.Event()}
+    release = {action: threading.Event() for action in started}
+    dispatch = app.dispatch
+
+    def delayed(action, payload):
+        if action in started:
+            started[action].set()
+            assert release[action].wait(30)
+        return dispatch(action, payload)
+
+    with patch.object(app, "dispatch", side_effect=delayed):
+        try:
+            ui.by_text("Create & move")
+            ui.wait_event(started["project-change"], 10)
+            assert ui.js("!!document.querySelector('#project-context [role=status]')")
+            release["project-change"].set()
+            ui.wait_event(started["chat-associate"], 10)
+            ui.wait("!document.querySelector('#dialog').open")
+            blocked(ui)
+        finally:
+            for event in release.values():
+                event.set()
+        ui.wait("!document.querySelector('#project-context [role=status]')", 10)
+    assert ui.js("document.activeElement.id") == "prompt"
+
+
+def check_delayed_move(ui, app, uid, model):
+    """A pending move must not let a turn record the old project or steal a newer editor."""
     pending = threading.Event()
     release = threading.Event()
     handle = app.history.handle
+    original = app.dispatch("chat-history", {})["chats"][0]
 
-    def delayed(action, payload):
-        if action == "chat-associate":
-            pending.set()
-            assert release.wait(30)
-        return handle(action, payload)
+    def saved():
+        return next(
+            c for c in app.dispatch("chat-history", {})["chats"] if c["id"] == original["id"]
+        )
+
+    def sidebar_move():
+        ui.click("#sessions .current .session-move")
+        choose(ui, "#dialogbody select", "")
 
     @contextmanager
-    def move_to_general():
+    def move_to_general(*, fail=False):
+        def delayed(action, payload):
+            if action == "chat-associate":
+                pending.set()
+                assert release.wait(45)
+                if fail:
+                    raise ValueError("Synthetic failure")
+            return handle(action, payload)
+
         pending.clear()
         release.clear()
         with patch.object(app.history, "handle", side_effect=delayed):
@@ -40,8 +91,12 @@ def check_delayed_move(ui, app, uid):
                 yield
             finally:
                 release.set()
-            ui.wait("!document.querySelector('#sessions .current .chat-project')", 10)
-        assert app.dispatch("chat-history", {})["chats"][0]["project"] == ""
+            ui.wait("!document.querySelector('#project-context [role=status]')", 10)
+        if fail:
+            assert saved()["project"] == uid
+            return
+        assert saved()["project"] == ""
+        assert not ui.js("!!document.querySelector('#sessions .current .chat-project')")
         assert ui.js("document.body.dataset.page==='projects'")
         assert (
             ui.js("document.querySelector('.project-link[aria-pressed=true]').textContent")
@@ -53,13 +108,31 @@ def check_delayed_move(ui, app, uid):
         ui.by_text("Move current chat here")
         ui.by_text("Move chat")
         ui.wait("document.body.dataset.page==='chat'")
-        assert app.dispatch("chat-history", {})["chats"][0]["project"] == uid
+        assert saved()["project"] == uid
         assert ui.js("document.getElementById('prompt').value") == "Unsent first draft"
+
+    # A rejected write keeps the chat's draft and one-use reference intact.
+    ui.click("#project-picker")
+    ui.click(".reference-choice input")
+    ui.by_text("Apply once")
+    references = ui.js("document.querySelector('#project-context').textContent")
+    assert "1 item" in references
+    sidebar_move()
+    with move_to_general(fail=True):
+        assert ui.js("document.querySelector('#dialogbody select').disabled")
+        assert ui.js("document.querySelector('#dialogactions button:first-child').disabled")
+        ui.click("#close")
+        blocked(ui)
+    assert ui.js("document.querySelector('#project-context').textContent") == references
+    assert ui.js("document.activeElement.id") == "prompt"
 
     ui.click("#sidebar [data-screen=projects]")
     ui.by_text("General")
     ui.by_text("Move current chat here")
     with move_to_general():
+        ui.click("#sidebar [data-screen=chat]")
+        blocked(ui)
+        ui.click("#sidebar [data-screen=projects]")
         ui.click(".project-link[aria-current=true]")
         ui.click('button[title="Edit project"]')
         ui.write("#dialogbody input", "Keep this edit")
@@ -67,18 +140,59 @@ def check_delayed_move(ui, app, uid):
         ui.js("document.querySelector('#dialog[open] #dialogbody input').value") == "Keep this edit"
     )
     ui.click("#close")
+    assert "1 item" not in ui.js("document.querySelector('#project-context').textContent")
     move_back()
 
-    # The sidebar can also start a move before Projects has even opened.
-    ui.click("#sessions .current .session-move")
-    ui.js("""{
-      const menu=document.querySelector('#dialogbody select');
-      menu.value=""; menu.dispatchEvent(new Event('change'));
-    }""")
+    # The lock follows only this chat, including when it is reopened. Another
+    # conversation can generate while its recorder waits in the history queue.
+    sidebar_move()
     with move_to_general():
         ui.click("#close")
+        blocked(ui)
+        ui.click("#new")
+        ui.write("#prompt", "Independent conversation")
+        ui.click("#send")
+        ui.wait("document.querySelector('#messages .prose')", 10)
+        ui.wait("document.querySelector('#send').title!=='Stop replies'")
+        ui.click("#sessions .session-entry:not(.current) .session-open")
+        blocked(ui)
+        ui.write("#prompt", "")
+        ui.click("#assistant-voice")
+        choose(ui, "#voice-mode", "chat")
+        assert ui.js("document.querySelector('#voice-enable').disabled")
+        assert "finish moving" in ui.js("document.querySelector('.voice-panel .bad').textContent")
+        ui.click("#close")
+        ui.write("#prompt", "Unsent first draft")
         ui.click("#sidebar [data-screen=projects]")
         ui.click(".project-link[aria-current=true]")
+
+    assert model.call_count == 2
+    assert len(saved()["turns"]) == 1
+    ui.click("#sidebar [data-screen=chat]")
+    ui.click("#sessions .session-entry:not(.current) .delete")
+    ui.click("#dialogactions .danger")
+    ui.wait("document.querySelectorAll('#sessions .session-entry').length===1")
+    assert ui.js("document.getElementById('prompt').value") == "Unsent first draft"
+    # Only an explicit retry may add a second turn, now under General on disk.
+    written = threading.Event()
+
+    def observe(action, payload):
+        result = handle(action, payload)
+        if action == "chat-record":
+            written.set()
+        return result
+
+    with patch.object(app.history, "handle", side_effect=observe):
+        ui.write("#prompt", "After moving")
+        ui.click("#send")
+        ui.wait_event(written, 10)
+    result = saved()
+    assert result["project"] == "" and len(result["turns"]) == 2
+    assert result["turns"][-1]["question"] == "After moving"
+    assert "Private map reference" not in model.call_args.args[0]["prompt"]
+    ui.write("#prompt", "Unsent first draft")
+    ui.click("#sidebar [data-screen=projects]")
+    ui.by_text("Trail map")
     move_back()
 
 
@@ -170,18 +284,21 @@ def main():
         ui.click("#sessions .session-move")
         ui.click("#dialogactions button:first-child")
         ui.write("#dialogbody input", "Trail map")
-        ui.by_text("Create & move")
+        ui.write("#dialogbody textarea", "Private map reference")
+        create_and_move(ui, handler.app)
         ui.wait("document.querySelector('#sessions .chat-project')?.textContent==='Trail map'")
         uid = handler.app.dispatch("projects", {})["projects"][0]["id"]
         assert handler.app.dispatch("chat-history", {})["chats"][0]["project"] == uid
         assert ui.js("document.getElementById('prompt').value") == "Unsent first draft"
-        check_delayed_move(ui, handler.app, uid)
+        check_delayed_move(ui, handler.app, uid, model)
         backup = ui.root / "copy.aether"
         with patch.object(QFileDialog, "getSaveFileName", return_value=(str(backup), "")):
             ui.click("#profiles")
             ui.wait("document.querySelector('.profile-manage')")
             disclosure = ui.js("document.querySelector('.profile-manage').innerText")
-            assert "saved Studio prompts" in disclosure and "planner records from Full" in disclosure
+            assert (
+                "saved Studio prompts" in disclosure and "planner records from Full" in disclosure
+            )
             ui.by_text("Save backup")
             ui.wait("document.querySelector('#dialog-status').textContent.includes('backup saved')")
             ui.click("#close")
@@ -201,7 +318,7 @@ def main():
         ui.wait("document.querySelector('#messages .prose')")
         assert response in ui.js("document.querySelector('#messages').innerText")
         assert ui.js("document.getElementById('prompt').value") == ""
-        assert model.call_count == 1
+        assert model.call_count == 3
         ui.click("#quick-open")
         ui.write("#quick-find", "Trail map")
         ui.wait("document.querySelector('#quick-results')?.textContent.includes('Trail map')")
@@ -249,7 +366,7 @@ def main():
         ui.wait(ready, 20)
         assert handler.app.profile_store is None
         assert not ui.js("!!document.querySelector('#sessions .session-entry')")
-        assert model.call_count == 1
+        assert model.call_count == 3
         QTest.qWait(60)
         ui.check_size()
     print(

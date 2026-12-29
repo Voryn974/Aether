@@ -178,8 +178,10 @@ export function initVoice(ctx) {
         ? "This sandbox cannot reach your local speech server."
         : chat && context.draft
           ? "Send or clear your draft, attachment and any pending project references before voice chat."
-          : chat && context.pending
-            ? "Wait for the current reply, then reopen Voice."
+          : chat && (context.moving || context.pending)
+            ? context.moving
+              ? "Wait for this chat to finish moving, then reopen Voice."
+              : "Wait for the current reply, then reopen Voice."
             : wake && !phrase.value.trim()
               ? "Enter your wake phrase."
               : "";

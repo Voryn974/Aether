@@ -15,6 +15,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Fixed
 
+- A chat now stays in its new project after a quick reply, even if you close the move dialog during a slow save. Other chats remain usable. Moving a chat away and back or changing one-time references cancels pending cloud approval without losing the draft.
 - Typing during a slow project save or planner update could make the desktop wait for storage. Routine cleanup now retries later. Idle locking, permission resets and approval deadlines still apply.
 - A Standard session now warns you that closing or clearing it removes projects, notes, memories and Studio presets. Export each project first to keep selected records. Save chat text and General memories separately.
 - Closing one phone preview and starting another in Full no longer lets an older request invalidate the newer review. The phone guides explain when to move the file and what to do if the key is lost.

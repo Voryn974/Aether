@@ -27,6 +27,8 @@ If you already have a chat open, select the destination project and choose **Mov
 
 Moving a different conversation keeps the open chat, its draft and chosen references in place. Moving the active chat turns off local conversation context and clears pending references. Earlier replies and the draft stay with the moved chat. Wait for an in-progress reply to finish before moving its chat.
 
+**Moving chat** means the change is still being saved. You can edit the draft or use another chat. Wait for the move to finish before sending or using Voice in that conversation. Closing the picker after choosing **Move chat** leaves the approved move in progress. If you move the chat or change one-time references while a cloud approval is pending, check the current draft and approve it again.
+
 ## Add references
 
 - **Add note** saves plain text in this project.
