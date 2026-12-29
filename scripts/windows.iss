@@ -67,9 +67,9 @@ begin
   Result := '';
   if RuntimeReady then Exit;
   Notice :=
-    'The bundled chat and image engines need Microsoft Visual C++ v14 Redistributable for x64 (14.44 or later).' +
-    #13#10 + 'Setup can continue. Install or repair the latest x64 package from Microsoft before starting Aether.' +
-    #13#10 + 'https://aka.ms/vc14/vc_redist.x64.exe';
+    'The bundled chat and image engines need Microsoft Visual C++ v14 Redistributable for x64 (14.44 or later).' + #13#10 +
+    'Setup can continue. Install or repair the latest x64 package from Microsoft before starting Aether.' + #13#10 +
+    'https://aka.ms/vc14/vc_redist.x64.exe';
   Log(Notice);
   if WizardSilent then Exit;
   if SuppressibleMsgBox(Notice + #13#10#13#10 +

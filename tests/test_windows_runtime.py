@@ -58,6 +58,16 @@ class RuntimeTests(unittest.TestCase):
 
     def test_setup_warns_interactively_with_no_automatic_installer(self):
         script = (Path(__file__).resolve().parents[1] / "scripts" / "windows.iss").read_text()
+        # Inno's preprocessor reads a line starting with a numeric Pascal
+        # character literal as a directive, even inside [Code].
+        self.assertFalse(
+            any(
+                line.lstrip().startswith("#13")
+                for line in (Path(__file__).parents[1] / "scripts/windows.iss")
+                .read_text("utf-8")
+                .splitlines()
+            )
+        )
         for name in runtime.IMAGE_DLLS:
             self.assertIn("{sys}\\" + name, script)
         self.assertIn("if WizardSilent then Exit", script)
