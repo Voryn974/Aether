@@ -6,6 +6,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Added
 
+- Added a Linux accessibility check for project notes, private Activity notes and focus after moving a draft. The developer tool runs on a separate virtual display and is excluded from downloads.
 - Full now lets you enter a phone transfer key first if you need to switch phone apps to move the file. The desktop clears this masked field on dismissal, lock, review or expiry. Check sleep dates before importing overlapping records.
 - In Agents, select part of a task or draft and choose **Save to project**. Review an editable note in an existing project or create one first. Your private Activity notes stay in Agents, and the open chat keeps its draft and references.
 - Full desktop builds on GitHub now check the Android companion’s export logic on Linux and build the iOS companion for the simulator on macOS. Both checks use sample data. The phone apps remain separate source projects.

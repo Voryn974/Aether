@@ -120,6 +120,16 @@ Receiving a reply checks connectivity and inference. It does not establish answe
 
 ## Remaining platform checks
 
-The Windows installer lacks a publisher signature. Mac applications have local ad-hoc signatures and lack Apple notarization. Leave operating system protections enabled. Normal foreground activation on a physical Mac, Apple silicon inference, Windows Sandbox and real GPU rendering still need verification.
+The Windows installer lacks a publisher signature. The universal Mac app has an ad-hoc signature and lacks Apple notarization. Leave operating system protections enabled. [GitHub attestations](attestations.md) identify the build workflow and source revision.
 
-Verify real microphone and speaker permissions, Windows hotkey registration, supported OS credential stores, desktop composition and Apple silicon startup on target devices. Full-size FLUX.1 and Z-Image inference, third-party accounts, live cloud billing, system speech and user-managed runtimes still need tests on their target systems. Memory and model family estimates cannot guarantee compatibility. There has been no independent security audit. Read the [security notes](../SECURITY.md) before using sensitive information.
+| Area | Evidence still needed before 1.0 |
+| --- | --- |
+| Windows x64 | Upgrade a previous installed version, verify rollback with a backup, run a Windows Sandbox guest and check Narrator, hotkeys, microphone permission and credential storage. |
+| Intel and Apple silicon Macs | Verify foreground activation from Finder, first launch, app replacement and recovery, VoiceOver, Keychain, microphone prompts and on-device inference. |
+| Linux x86-64 | Check package-manager upgrades, desktop shortcuts, screen reader speech in Orca, file pickers, keyring integration and display composition under X11 and Wayland. |
+| Accessibility | Use keyboard only at larger text sizes and display scaling on each platform. Listen for task changes, movement between projects, errors, approval prompts and return of focus after a dialog closes. |
+| Recovery | Restore an older backup into a separate profile on another OS. Confirm that private drafts and project permissions stay behind. Check recovery after interruption and when disk space runs out. |
+| Full companions | Select, deny and revoke permissions on real iPhones and Android phones. Check the phone’s file picker, app switching and differences in sleep dates. Confirm that a paired wearable actually supplies the selected data. |
+| Models and devices | Verify real GPU renders, large FLUX.1 and Z-Image workflows, user-managed runtimes, system speech and provider-specific usage on supported hardware. Memory estimates cannot guarantee compatibility. |
+
+Hosted builds, simulated providers and automated accessibility checks do not establish how every device or live account behaves. An independent security audit remains open. Read the [security notes](../SECURITY.md) before using sensitive information.

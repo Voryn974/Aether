@@ -25,7 +25,7 @@ In **Releases → v0.6.0 → Assets**, select **Base** or **Full** and the file 
 
 ![Today with sample activities, meals and hydration](docs/screenshots/full-today.png)
 
-Optional [iOS](companions/ios/README.md) and [Android](companions/android/README.md) companion source projects in the Full source ZIP read selected Apple Health or Health Connect records. Check the individual rows and choose a protected `.aetherhealth` file or a plain CSV. Transfer the file to your computer, then open **Insights → Sources** to review what to add. For a protected transfer, keep the phone app open and enter its key separately on your computer. The phone projects require their own builds. Watch data must first reach the phone’s health store. Transfers start when you request them.
+Optional [iOS](companions/ios/README.md) and [Android](companions/android/README.md) companion source projects in the Full source ZIP read selected Apple Health or Health Connect records. Check the individual rows and choose a protected `.aetherhealth` file or a plain CSV. On the computer, open **Insights → Sources**. For a protected file, use **Enter key first** before switching apps on the phone, or **Choose transfer** if the file is already on your computer. [Review the records](docs/insights.md#encrypted-phone-transfer) before importing. The phone projects require their own builds. Watch data must first reach the phone’s health store. Transfers start when you request them.
 <!-- full:end -->
 
 For contributors, the [build guide](docs/build.md) explains how to run from source and build the two editions. A Git checkout defaults to Full.
@@ -34,7 +34,7 @@ For contributors, the [build guide](docs/build.md) explains how to run from sour
 
 - Open **[Projects](docs/projects.md) → New project**. Give it a name, then choose **New project chat**. Use the folder beside a conversation to move it into a project. Moving a chat preserves its draft. You choose what context to share on each message.
 - **Standard** keeps conversations and projects in memory for the session. For encrypted storage, create a [protected profile](docs/profiles.md). Turn on **Save new Assistant conversations** separately to keep completed chats.
-- In **[Agents](docs/agents.md) → Activity**, check the current task, model and status for each role. Add a private note, stop a task or inspect a draft. The clock in the window header shows activity without leaving the page.
+- In **[Agents](docs/agents.md) → Activity**, check the current task, model and status for each role. Add a private note, stop a task or inspect a draft. Use **Save to project** beside a task or draft to review a separate copy. The clock in the window header shows activity without leaving the page.
 
 ## See which model replied
 

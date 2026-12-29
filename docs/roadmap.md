@@ -1,14 +1,19 @@
 # Aether roadmap
 
-These are development targets. See the [changelog](../CHANGELOG.md) for implemented changes, the [installation guide](install.md) for available downloads and the [verification notes](verification.md) for what has been tested. Both editions share the desktop workspace. Daily planning and health features belong to Full.
+The [changelog](../CHANGELOG.md) lists changes and known issues. See [installation](install.md) for downloads and [verification](verification.md) for the scope of testing.
 
-| Milestone | Goals |
+## Desktop milestones
+
+| Version | What changed |
 | --- | --- |
-| 0.3.1 · Dependable installs | GitHub release attestations, improved Mac startup checks, package integrity, local device checks and resumable model downloads. |
-| 0.4 · Personal workspace | Protected profiles, backups, optional history, projects and chat moves, reviewed memory, agent activity, cross-tool drafts, search, voice, floating chat, custom themes and permission controls. |
-| 0.5 · Create and compare | A manageable generation queue, image editing and comparisons, adapter controls, gallery, reusable presets, model and hardware guidance. |
-| 0.6 · Review and plan | Committee debate, weighting, evidence review, model feedback, estimates, linked actions with individual approvals and more connected daily planning in Full. |
-| 0.7 · Across devices | User-controlled companion transfers and protected sync, with explicit sharing and conflict review. |
-| 1.0 · Release readiness | Independent review, device testing, accessibility, recovery checks and stable upgrade paths. |
+| 0.3.1 | GitHub build attestations, installation checks, local device information and resumable model downloads. |
+| 0.4 | [Protected profiles and backups](profiles.md), optional history, [project chats](projects.md), [agent activity](agents.md), draft handoffs, search, voice, floating chat and [theme controls](appearance.md). |
+| 0.5 | [Create studio](studio.md) gained a generation queue, image editing, comparisons, adapter controls, a gallery and reusable presets. Model library added compatibility guidance. |
+| 0.6 | [Committee](committee.md) gained debate rounds, weighted feedback, claim and source review and cost estimates. Full added weekly meal planning and linked activities on Today. |
+| 0.7 | [Transfer a project](project-transfer.md) between computers and review conflicts. Save selected agent text as a project note. Full can open protected files from the optional phone companion projects. |
 
-Cloud access stays opt-in. A project or profile must never silently enable a paid service, send a draft, trade money or share private data. Release checks cover the named Base and Full downloads for Windows, macOS and Linux.
+Project transfers are manual. They exclude stored API credentials, provider permissions and approvals. Check the text you select for private details before sharing it.
+
+## Before 1.0
+
+The next milestone is confidence in everyday use across the supported desktops. The [remaining device checks](verification.md#remaining-platform-checks) distinguish the work possible on build runners from checks that require actual devices. The priorities are reliable upgrades and recovery, keyboard and screen reader use, native device permissions, and independent review of how the app handles private information.
