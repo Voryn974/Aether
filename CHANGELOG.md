@@ -16,6 +16,8 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Fixed
 
+- Build checks now inspect compressed Python modules for bundled tests. Linux checks also exercise Qt through an X11 display.
+- The macOS app now keeps its user guides after installation, and the packaging log shows the correct app path.
 - The Ubuntu build machine was missing graphics libraries that Qt needs to start. The native build now installs the EGL, OpenGL and X11 dependencies before packaging.
 - Source downloads previously included the development test suites. The export now leaves out desktop and phone test cases, fixtures and the Android test runner. A full Git clone still includes the tests for contributors.
 

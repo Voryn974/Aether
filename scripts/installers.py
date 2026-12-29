@@ -193,7 +193,9 @@ def _debian(root, output, edition, version, work):
         "Maintainer: Aether contributors <maintainers@aether.invalid>\n"
         f"Section: utils\nPriority: optional\nInstalled-Size: {size}\n"
         "Depends: libc6 (>= 2.39), libstdc++6, libgcc-s1, libgl1, libegl1, libopengl0, "
-        "libxkbcommon-x11-0, libxcb-cursor0, libnss3, libdbus-1-3, libgomp1, libvulkan1\n"
+        "libxkbcommon-x11-0, libxcb-cursor0, libxcb-icccm4, libxcb-image0, libxcb-keysyms1, "
+        "libxcb-render-util0, libxcb-shape0, libxcb-xkb1, libxcb-util1, libx11-xcb1, libxss1, "
+        "libnss3, libdbus-1-3, libgomp1, libvulkan1\n"
         f"Description: Aether {edition} desktop assistant and creative studio\n"
         " Includes a standalone desktop runtime. Download model weights separately.\n",
         encoding="utf-8",

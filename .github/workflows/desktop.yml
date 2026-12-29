@@ -5,7 +5,7 @@ on:
       platform:
         description: Native operating system
         type: choice
-        options: [all, windows-2025, macos-26, macos-15, ubuntu-24.04]
+        options: [all, windows-2025, macos-26, macos-15, macos-latest, ubuntu-24.04]
         default: all
       edition:
         description: Desktop edition
@@ -28,6 +28,7 @@ jobs:
         os: >-
           ${{ fromJSON(
             inputs.platform == 'windows-2025' && '["windows-2025"]' ||
+            inputs.platform == 'macos-latest' && '["macos-latest"]' ||
             inputs.platform == 'macos-15' && '["macos-15"]' ||
             inputs.platform == 'macos-26' && '["macos-26"]' ||
             inputs.platform == 'ubuntu-24.04' && '["ubuntu-24.04"]' ||
@@ -50,12 +51,22 @@ jobs:
           sudo apt-get install --yes --no-install-recommends --no-remove \
             libegl1 libgl1 libopengl0 libgl1-mesa-dri libvulkan1 libnss3 libxss1 \
             libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
-            libxcb-render-util0 libxcb-shape0 libxcb-xkb1 libxcb-util1 libx11-xcb1
+            libxcb-render-util0 libxcb-shape0 libxcb-xkb1 libxcb-util1 libx11-xcb1 xvfb xauth
       - name: Build and verify the packaged desktop
         env:
           EDITION: ${{ matrix.edition }}
         shell: bash
         run: python -m scripts.desktop_build --edition "$EDITION"
+      - name: Check desktop startup through X11
+        if: runner.os == 'Linux'
+        env:
+          EDITION: ${{ matrix.edition }}
+          QT_QPA_PLATFORM: xcb
+        shell: bash
+        run: |
+          executable=(dist/Aether-"${EDITION}"-*-Linux-x86_64/Aether/Aether)
+          test "${#executable[@]}" -eq 1
+          HOME="$(mktemp -d)" timeout 120 xvfb-run -a "${executable[0]}" --offline --check
       - name: Build Windows Setup and verify installation, launch and uninstall
         if: runner.os == 'Windows'
         shell: pwsh

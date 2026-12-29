@@ -123,6 +123,24 @@ def _unpack(archive: Path, folder: Path, program: str):
         raise ValueError(f"Missing {program}")
 
 
+def _check_modules(program: Path):
+    """Inspect compressed Python code as well as the loose files in a release."""
+    from PyInstaller.archive.readers import CArchiveReader
+
+    archive = CArchiveReader(str(program))
+    code = archive.open_embedded_archive("PYZ.pyz")
+    for module in (*archive.toc, *code.toc):
+        parts = re.split(r"[./\\]", module.lower())
+        if any(
+            part in ("tests", "test", "__tests__", "fixtures")
+            or part.startswith("test_")
+            or part.endswith(("_test", "_smoke"))
+            for part in parts
+        ):
+            raise ValueError(f"Unexpected test module in {program.name}: {module}")
+    print(f"Verified {len(code.toc)} bundled Python modules in {program.name}.", flush=True)
+
+
 def _notices(release: Path, inside: Path):
     """Keep upstream inventories and matching Debian library notices with the desktop."""
     folder = release / "notices"
@@ -284,6 +302,8 @@ def build(args):
             str(ROOT / "aether" / "ui") + ":aether/ui",
             "--add-data",
             str(ROOT / "notices") + ":notices",
+            "--add-data",
+            str(ROOT / "CHANGELOG.md") + ":.",
         ]
         if OCR:
             if importlib.metadata.version("tesserocr") != "2.13.0":
@@ -314,6 +334,8 @@ def build(args):
         application = release / name
         shutil.move(work / "out" / name, application)
         inside = application / ("Contents/Frameworks" if system == "Darwin" else "_internal")
+        program = {"Darwin": "Contents/MacOS/Aether", "Windows": "Aether.exe"}.get(system, "Aether")
+        _check_modules(application / program)
         # Drop unrelated input and QML tooling plugins from this fresh staging tree.
         if system == "Linux":
             for file in inside.rglob("*"):
@@ -343,6 +365,7 @@ def build(args):
                 cwd=ROOT,
             )
             shutil.move(work / "out" / "AetherSandbox.exe", release)
+            _check_modules(release / "AetherSandbox.exe")
         if system == "Linux":
             shutil.copyfile(ROOT / "assets/aether.png", release / "aether.png")
             isolated = release / "Aether-Isolated"
@@ -367,18 +390,20 @@ def build(args):
             # Keep notices and the changelog in the app after a Finder drag install.
             resources = application / "Contents" / "Resources" / "Aether Documents"
             resources.mkdir()
-            for filename in ("CHANGELOG.md", "THIRD_PARTY.md", "SECURITY.md"):
+            for filename in ("README.md", "CHANGELOG.md", "THIRD_PARTY.md", "SECURITY.md"):
                 shutil.copyfile(release / filename, resources / filename)
-            shutil.copytree(release / "notices", resources / "notices")
+            for folder in ("docs", "companions", "notices"):
+                if (release / folder).is_dir():
+                    shutil.copytree(release / folder, resources / folder)
             info = application / "Contents" / "Info.plist"
             values = plistlib.loads(info.read_bytes())
             version = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"][
                 "version"
             ]
-            name = "Aether Full" if OCR else "Aether Base"
+            display_name = "Aether Full" if OCR else "Aether Base"
             values.update(
-                CFBundleDisplayName=name,
-                CFBundleName=name,
+                CFBundleDisplayName=display_name,
+                CFBundleName=display_name,
                 CFBundleShortVersionString=version,
                 CFBundleVersion=version,
                 LSMinimumSystemVersion="15.0" if OCR else "14.0",
