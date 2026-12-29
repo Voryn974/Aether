@@ -1,6 +1,7 @@
 """Validate release inputs and immutability without writing to GitHub."""
 
 import hashlib
+import json
 import os
 import tempfile
 import unittest
@@ -17,6 +18,23 @@ class StagingTests(unittest.TestCase):
         self.zip = self.folder / "payload.zip"
         self.sha = "3" * 40
         self.repo = "owner/project"
+        self.tag = "v0.3.0"
+        self.draft = {
+            "id": 42,
+            "url": f"https://api.github.com/repos/{self.repo}/releases/42",
+            "draft": True,
+            "tag_name": self.tag,
+            "target_commitish": self.sha,
+            "assets": [],
+        }
+        self.view = {
+            "apiUrl": self.draft["url"],
+            "isDraft": True,
+            "tagName": self.tag,
+            "targetCommitish": self.sha,
+        }
+        self.pages = [[self.draft]]
+        self.refs = []
         self.run = {
             "path": ".github/workflows/desktop.yml",
             "conclusion": "success",
@@ -42,6 +60,14 @@ class StagingTests(unittest.TestCase):
         self.api = self.enterContext(patch.object(stage, "_api", side_effect=self.mock_api))
 
     def mock_api(self, path):
+        if path == "releases/42":
+            return self.draft
+        if path.startswith("releases?per_page=100&page="):
+            return self.pages[int(path.rsplit("=", 1)[1]) - 1]
+        if path == f"git/matching-refs/tags/{self.tag}":
+            return self.refs
+        if path == "git/tags/" + "a" * 40:
+            return {"object": {"type": "commit", "sha": self.sha}}
         return {"artifacts": self.assets} if path.endswith("/artifacts") else self.run
 
     def test_approved_outcome_and_no_stale_or_pr_artifacts(self):
@@ -94,23 +120,115 @@ class StagingTests(unittest.TestCase):
                 self.zip, self.folder, {"sample.dmg"}, "sha256:" + stage._digest(self.zip)
             )
 
-    def test_require_matching_draft_and_never_overwrite(self):
+    def test_require_matching_draft_id_tag_and_exact_build_commit(self):
+        with patch.object(stage.subprocess, "check_output") as lookup:
+            for change in (
+                {"id": 43},
+                {"draft": False},
+                {"tag_name": "v1.0.0"},
+                {"target_commitish": "main"},
+                {"target_commitish": self.sha[:7]},
+                {"target_commitish": "b" * 40},
+                {"target_commitish": None},
+            ):
+                with self.subTest(change=change), patch.dict(self.draft, change):
+                    with self.assertRaisesRegex(ValueError, "exact build SHA"):
+                        stage._draft(self.repo, 42, self.tag, self.sha)
+            lookup.assert_not_called()
+
+    def test_conflicting_drafts_and_public_releases_stop_staging_on_any_page(self):
+        self.pages = [
+            [self.draft, *({"tag_name": "old", "id": i} for i in range(100, 199))],
+            [],
+        ]
+        with patch.object(stage.subprocess, "check_output") as lookup:
+            for draft in (False, True):
+                self.pages[1] = [self.draft | {"id": 43, "draft": draft}]
+                with self.assertRaisesRegex(ValueError, "same tag"):
+                    stage._draft(self.repo, 42, self.tag, self.sha)
+            lookup.assert_not_called()
+
+    def test_unpublished_tag_and_matching_lightweight_or_annotated_tag(self):
+        with patch.object(stage.subprocess, "check_output", return_value=json.dumps(self.view)):
+            self.refs = [{"ref": "refs/tags/" + self.tag + "-preview"}]
+            self.assertEqual(stage._draft(self.repo, 42, self.tag, self.sha), self.draft)
+            for kind, sha in (("commit", self.sha), ("tag", "a" * 40)):
+                self.refs = [{"ref": "refs/tags/" + self.tag, "object": {"type": kind, "sha": sha}}]
+                self.assertEqual(stage._draft(self.repo, 42, self.tag, self.sha), self.draft)
+            self.refs[0]["object"] = {"type": "commit", "sha": "c" * 40}
+            with self.assertRaisesRegex(ValueError, "existing Git tag"):
+                stage._draft(self.repo, 42, self.tag, self.sha)
+
+    def test_cli_must_resolve_the_same_pinned_draft(self):
+        for change in (
+            {"apiUrl": self.draft["url"] + "0"},
+            {"isDraft": False},
+            {"tagName": "v0.2.0"},
+            {"targetCommitish": "main"},
+        ):
+            with (
+                self.subTest(change=change),
+                patch.object(
+                    stage.subprocess, "check_output", return_value=json.dumps(self.view | change)
+                ),
+                self.assertRaisesRegex(ValueError, "did not resolve"),
+            ):
+                stage._draft(self.repo, 42, self.tag, self.sha)
+
+    def test_never_overwrite(self):
         digest = hashlib.sha256(b"payload").hexdigest()
         want = {"file": digest, "second": "a" * 64}
-        release = {
-            "draft": True,
-            "tag_name": "v1.0.0",
-            "assets": [{"name": "file", "digest": "sha256:" + digest, "state": "uploaded"}],
-        }
-        self.assertEqual(stage._pending(release, "v1.0.0", want), ["second"])
-        for value in ({"draft": False}, {"tag_name": "v2"}, {"assets": [{"name": "other"}]}):
-            with self.assertRaises(ValueError):
-                stage._pending(release | value, "v1.0.0", want)
-        release["assets"][0]["digest"] = "sha256:" + "b" * 64
+        self.draft["assets"] = [{"name": "file", "digest": "sha256:" + digest, "state": "uploaded"}]
+        self.assertEqual(stage._pending(self.draft, want), ["second"])
         with self.assertRaises(ValueError):
-            stage._pending(release, "v1.0.0", want)
+            stage._pending(self.draft | {"assets": [{"name": "other"}]}, want)
+        self.draft["assets"][0]["digest"] = "sha256:" + "b" * 64
+        with self.assertRaises(ValueError):
+            stage._pending(self.draft, want)
 
     def test_local_execution_never_contacts_github(self):
         with patch.dict(os.environ, clear=True), self.assertRaises(ValueError):
             stage.main()
         self.api.assert_not_called()
+
+    def test_upload_only_after_validation_and_verify_again_on_retry(self):
+        env = {
+            "GITHUB_ACTIONS": "true",
+            "GITHUB_REF": "refs/heads/main",
+            "GITHUB_EVENT_NAME": "workflow_dispatch",
+            "GITHUB_REPOSITORY": self.repo,
+            "GITHUB_SHA": self.sha,
+            "RELEASE_ID": "42",
+            "BUILD_RUNS": "123",
+        }
+        name = "Aether-Base-0.3.0-Windows-x64-Setup.exe"
+        digest = "d" * 64
+
+        def lookup(command, **kwargs):
+            if command == ["git", "rev-parse", "HEAD"]:
+                return self.sha
+            self.assertEqual(command[:6], ["gh", "release", "view", self.tag, "-R", self.repo])
+            return json.dumps(self.view)
+
+        def upload(command, *, check):
+            self.assertTrue(check)
+            self.assertEqual(command[:4], ["gh", "release", "upload", self.tag])
+            self.assertEqual(Path(command[4]).name, name)
+            self.assertEqual(command[5:], ["-R", self.repo])
+            self.draft["assets"].append(
+                {"name": name, "state": "uploaded", "digest": "sha256:" + digest}
+            )
+
+        with (
+            patch.dict(os.environ, env, clear=True),
+            patch.object(stage.tomllib, "loads", return_value={"project": {"version": "0.3.0"}}),
+            patch.object(stage, "_collect", return_value={name: digest}),
+            patch.object(stage.subprocess, "check_output", side_effect=lookup),
+            patch.object(stage.subprocess, "run", side_effect=upload) as send,
+        ):
+            with patch.dict(self.view, isDraft=False), self.assertRaises(ValueError):
+                stage.main()
+            send.assert_not_called()
+            stage.main()
+            stage.main()
+            send.assert_called_once()

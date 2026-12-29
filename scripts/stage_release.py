@@ -124,9 +124,69 @@ def _collect(output: Path, version: str, artifacts: dict, commit: str):
     return {**manifest, checksums.name: _digest(checksums)}
 
 
-def _pending(release, tag, manifest):
-    if not release["draft"] or release["tag_name"] != tag:
-        raise ValueError("Require an unpublished draft matching this version.")
+def _check_git_tag(tag: str, commit: str):
+    # A new draft normally has no Git ref until publication. An existing ref
+    # takes precedence over target_commitish, even for a correctly pinned draft.
+    for ref in _api(f"git/matching-refs/tags/{tag}"):
+        if ref["ref"] != f"refs/tags/{tag}":
+            continue
+        obj = ref["object"]
+        for _ in range(8):
+            if obj["type"] != "tag":
+                break
+            if not re.fullmatch(r"[a-f0-9]{40}", obj["sha"]):
+                raise ValueError("Unexpected annotated tag identifier.")
+            obj = _api("git/tags/" + obj["sha"])["object"]
+        if obj["type"] != "commit" or obj["sha"] != commit:
+            raise ValueError("The existing Git tag does not point to the reviewed commit.")
+
+
+def _draft(repo: str, release_id: int, tag: str, commit: str):
+    release = _api(f"releases/{release_id}")
+    if (
+        release["id"] != release_id
+        or release["draft"] is not True
+        or release["tag_name"] != tag
+        or release.get("target_commitish") != commit
+    ):
+        raise ValueError("Require the specified unpublished draft pinned to the exact build SHA.")
+
+    # The upload command selects by tag. Reject other drafts or published
+    # releases with that tag even when the CLI happens to find our draft first.
+    page = 1
+    while True:
+        releases = _api(f"releases?per_page=100&page={page}")
+        if any(item["tag_name"] == tag and item["id"] != release_id for item in releases):
+            raise ValueError("Another release uses the same tag. No assets will be overwritten.")
+        if len(releases) < 100:
+            break
+        page += 1
+    _check_git_tag(tag, commit)
+    # The REST releases/tags endpoint only resolves published releases. Use
+    # the same CLI lookup as 'gh release upload' to check a draft by tag.
+    view = subprocess.check_output(
+        [
+            "gh",
+            "release",
+            "view",
+            tag,
+            "-R",
+            repo,
+            "--json",
+            "apiUrl,isDraft,tagName,targetCommitish",
+        ]
+    )
+    if json.loads(view) != {
+        "apiUrl": release["url"],
+        "isDraft": True,
+        "tagName": tag,
+        "targetCommitish": commit,
+    }:
+        raise ValueError("The release tag did not resolve to the specified pinned draft.")
+    return release
+
+
+def _pending(release, manifest):
     remaining = manifest.copy()
     for item in release["assets"]:
         name = item["name"]
@@ -154,16 +214,16 @@ def main():
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise ValueError("Expected a release version.")
     tag = "v" + version
-    path = "releases/" + os.environ["RELEASE_ID"]
+    release_id = int(os.environ["RELEASE_ID"])
     artifacts = _artifacts(os.environ["BUILD_RUNS"].replace(" ", ""), commit, repo)
     with tempfile.TemporaryDirectory() as tmp:
         output = Path(tmp)
         manifest = _collect(output, version, artifacts, commit)
-        todo = _pending(_api(path), tag, manifest)
+        todo = _pending(_draft(repo, release_id, tag, commit), manifest)
         if todo:
             filenames = [str(output / name) for name in todo]
             subprocess.run(["gh", "release", "upload", tag, *filenames, "-R", repo], check=True)
-        if _pending(_api(path), tag, manifest):
+        if _pending(_draft(repo, release_id, tag, commit), manifest):
             raise ValueError("The uploaded assets are incomplete.")
         print("Verified all assets on the unpublished release.", flush=True)
 
