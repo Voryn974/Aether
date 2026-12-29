@@ -6,8 +6,8 @@ The edition checks ran on Debian 13 x86-64 with a 16 GiB memory limit, Python 3.
 
 | Source package | Python checks passed | JavaScript checks passed | Desktop suites |
 | --- | ---: | ---: | ---: |
-| Base | 432 | 74 | 26 |
-| Full | 478 | 83 | 32 |
+| Base | 434 | 74 | 26 |
+| Full | 480 | 83 | 32 |
 
 These counts describe the release candidate built from the 0.3.1 source. Later development checks may add more tests. Each source ZIP was checked for excluded files before extracting it. The matching developer tests were copied into separate working directories after extraction. Neither the desktop packages nor the named source ZIPs include these test cases.
 

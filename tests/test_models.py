@@ -472,13 +472,14 @@ class LibraryTests(unittest.TestCase):
             self.transfer(item, GGUF, **{"Content-Length": "12345"})
         self.assert_no_files()
 
-    def test_fetch_cancelled_in_flight_cleans_part_file(self):
+    def test_fetch_cancelled_before_first_byte_cleans_empty_part_file(self):
         item = self.lookup()[0]
         stop = []
         with self.assertRaisesRegex(RuntimeError, "cancelled"):
             self.transfer(
-                item, progress=lambda n, total: stop.append(n), cancelled=lambda: any(stop)
+                item, progress=lambda n, total: stop.append(n), cancelled=lambda: bool(stop)
             )
+        self.assertEqual(stop, [0])
         self.assert_no_files()
 
     def test_manifest_failure_rolls_back_install(self):

@@ -38,7 +38,7 @@ from .genio import COMMITTEE_LIMIT, GenerationError, tls_context
 from .image_components import Component, check_local_folder, publish_new
 from .image_family import checkpoint_family, inspect_file
 from .image_options import SD_CHECKPOINTS, ImageOptions
-from .model_download import RESUME_ERROR, Partial, check_response
+from .model_download import RESUME_ERROR, OperationCancelled, Partial, check_response
 from .model_files import (
     COMFY_FOLDERS,
     LOCAL_SOURCE,
@@ -973,7 +973,7 @@ def _check_magic(item, header):
 
 def _cancel(cancelled):
     if cancelled():
-        raise RuntimeError("Operation cancelled.")
+        raise OperationCancelled()
 
 
 def _stream(item, source, output, progress, cancelled, offset=0):
@@ -1637,8 +1637,10 @@ class ModelHub:
                     else:
                         progress(item.size, item.size)
                     verified = stage.verify(out, item.size, item.sha256, cancelled)
+                # A stop right after hashing still precedes publication. Keep
+                # the staged pair to verify on the next approved attempt.
+                _cancel(cancelled)
                 try:
-                    _cancel(cancelled)
                     if _regular(self._path(item)) or _regular(self._manifest(model_id)):
                         raise ValueError("A conflicting file appeared during download.")
                     stage.check_identity(verified)

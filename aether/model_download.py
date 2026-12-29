@@ -21,6 +21,13 @@ _CHANGED = "Saved download changed. Refresh Model library and review it again."
 _ID = re.compile("[0-9a-f]{64}")
 
 
+class OperationCancelled(RuntimeError):
+    """An explicit stop is recoverable even with every byte on disk."""
+
+    def __init__(self):
+        super().__init__("Operation cancelled.")
+
+
 def check_response(response, offset: int, size: int):
     """Require exactly the approved suffix, including its starting byte and total."""
 
@@ -173,12 +180,15 @@ class Partial:
                     raise ValueError(_CHANGED)
                 original = opened
                 yield stream
-        except Exception:
+        except Exception as exc:
             if original:
                 with contextlib.suppress(ValueError, OSError):
                     current = _regular(self.data)
                     if current and os.path.samestat(current, original):
-                        if not (8 < current.st_size < size):
+                        # An unverified complete file can be checked again without
+                        # retransmission. Never retain one that failed verification.
+                        paused = isinstance(exc, OperationCancelled) and current.st_size == size
+                        if not paused and not (8 < current.st_size < size):
                             self.unlink_data(original)
                             self.record.unlink(missing_ok=True)
             raise
@@ -192,7 +202,7 @@ class Partial:
         stream.seek(0)
         while True:
             if cancelled():
-                raise RuntimeError("Operation cancelled.")
+                raise OperationCancelled()
             block = stream.read(4 * 1024**2)
             if not block:
                 break

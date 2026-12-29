@@ -234,6 +234,58 @@ class PartialTests(unittest.TestCase):
         self.request.return_value = suffix()
         self.hub.download(self.uid, Mock(), lambda: False, resume=BLOCK)
 
+    def test_stop_at_final_progress_keeps_every_byte_for_a_fresh_verification(self):
+        self.request.return_value = Response(BODY)
+        complete = False
+
+        def progress(received, total):
+            nonlocal complete
+            complete = received == total
+
+        with self.assertRaises(models.OperationCancelled):
+            self.hub.download(self.uid, progress, lambda: complete)
+        self.assertEqual(self.part.read_bytes(), BODY)
+        self.assertEqual(self.hub.inventory(), [])
+        self.assertEqual(self.hub.partials()[0]["received"], len(BODY))
+        self.request.return_value = metadata()
+        hub = models.ModelHub(self.root)
+        hub.lookup(REPO, partial=self.uid)
+        self.request.reset_mock()
+        saved = hub.download(self.uid, Mock(), lambda: False, resume=len(BODY))
+        self.request.assert_not_called()
+        self.assertEqual(Path(saved["path"]).read_bytes(), BODY)
+        self.assertEqual(hub.partials(), [])
+
+    def test_stop_during_or_just_after_hashing_keeps_file_but_a_bad_hash_discards_it(self):
+        self.pause()
+        self.part.write_bytes(BODY)
+        original = models.Partial.verify
+        for phase in ("during", "after"):
+            stopped = False
+
+            def interrupt(stage, stream, size, expected, cancelled):
+                nonlocal stopped
+                stopped = phase == "during"
+                checked = original(stage, stream, size, expected, cancelled)
+                stopped = True
+                return checked
+
+            with (
+                self.subTest(phase=phase),
+                patch.object(models.Partial, "verify", interrupt),
+                self.assertRaises(models.OperationCancelled),
+            ):
+                self.hub.download(self.uid, Mock(), lambda: stopped, resume=len(BODY))
+            self.assertEqual(self.hub.inventory(), [])
+            self.assertEqual(self.part.read_bytes(), BODY)
+            self.assertTrue(self.record.exists())
+        self.part.write_bytes(BODY[:-1] + b"Z")
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
+            self.hub.download(self.uid, Mock(), lambda: False, resume=len(BODY))
+        self.request.assert_not_called()
+        self.assertFalse(self.part.exists())
+        self.assertFalse(self.record.exists())
+
     def test_complete_staged_file_after_exit_only_needs_a_fresh_offer_and_verification(self):
         self.pause()
         self.part.write_bytes(BODY)

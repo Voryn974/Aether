@@ -47,7 +47,7 @@ Use **Stop** to pause a transfer. A network read can take a moment to finish. If
 
 1. Open **Model library → Installed** or choose **Review in Installed**. Under **Paused downloads**, check the filename, repository, revision and saved amount.
 2. Choose **Review resume**, then **Check revision** or **Enable & check**. This asks Hugging Face for metadata at the original commit, even if a newer revision is available. It does not fetch the remaining weights yet.
-3. Review the size still needed, license, destination and SHA-256. Choose **Resume** with the remaining size. If the file is complete but has not been verified, choose **Verify and install**. Keep 256 MiB of spare disk space beyond the remaining bytes.
+3. Review the size still needed, license, destination and SHA-256. Choose **Resume** with the remaining size. If you stopped during verification, choose **Verify and install**. Aether rechecks the complete file without downloading its contents again. Keep 256 MiB of spare disk space beyond the remaining bytes.
 4. If the server no longer offers that revision or cannot send the requested byte range, Aether keeps your partial copy. Retry later, or choose **Discard → Discard download** and review a fresh download from **Browse** or **File sets**. Discard works offline and never removes an installed model.
 
 The private `.downloads` directory inside the model library holds unencrypted partial weights and file metadata. Clearing a session does not erase them. They cannot run as installed models. A malformed transfer or failed full-file checksum can require a fresh download. Keep the library on a local volume that supports hard links on macOS and Linux.
