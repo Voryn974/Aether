@@ -24,11 +24,11 @@ xcodebuild -project AetherHealth.xcodeproj -scheme AetherHealth -configuration D
 3. Review the counts, workout types and daily values. Turn off any rows you want to exclude. **Save protected file** combines the checked rows into one encrypted `.aetherhealth` file and omits any table with no selected rows. Alternatively, save **Workouts** and **Recovery** separately with their CSV buttons. Both formats honor the same row switches.
 4. Choose **On My iPhone** in Files for local storage or a trusted removable drive for direct transfer. Connect the drive before saving. Cloud-backed destinations may sync files. CSVs contain unencrypted personal data. The companion has no networking code, analytics, account or app-managed data storage.
 5. **Keep Aether Health open after saving a protected file.** Transfer only the file to a trusted computer. In Aether Full, open **Insights → Sources** and choose the protected file. Tap **Show key** on the phone and type all 43 characters exactly, including capitals, hyphens and underscores. Keep the key separate from the file and out of filenames. For a CSV, select the matching **Workouts** or **Recovery** type.
-6. Review the proposed rows on the computer before adding them. Once you have opened the file, use **Clear key and finish** or **Clear preview** on the phone. Files already saved remain wherever you chose to put them. Delete unneeded copies on both devices.
+6. Review the proposed rows on the computer before adding them. After Aether Full confirms the import, use **Clear key and finish** or **Clear preview** on the phone. Files already saved remain wherever you chose to put them. Delete unneeded copies on both devices.
 
 The key stays in memory and changes for every protected export. Changing date or measure selections resets the preview. The system picker can hold a pending export while you choose a location. Leaving the app after a save clears the key. If the key is lost, create a new export.
 
-The desktop skips matching completed workouts and existing recovery days. Re-exporting a day with additional recovery fields does not fill in the existing entry. Review it manually before combining data.
+In Aether Full, a protected transfer lets you compare workouts and resolve existing recovery days. Choose **Fill missing readings** to keep your current values, or **Use phone readings** to update only the readings supplied by the phone. Notes stay in place. The separate CSV importer skips existing recovery days. Both flows skip matching completed workouts.
 
 ## File contents
 

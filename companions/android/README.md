@@ -23,7 +23,7 @@ This is a development project. A production release needs reviewed signing, curr
 
 1. Prepare a private transfer method, such as a USB connection to a trusted computer, before saving. **Keep Aether Health open after saving.** Move only the file to the computer. Avoid putting a key in its name or sending the key alongside it.
 2. In Aether Full, open **Insights → Sources**, choose the protected file and select **Show key** on the phone. Type all 43 characters exactly as shown, including capitals, hyphens and underscores. Hard-to-read characters can be checked with **Hide key** and **Show key**.
-3. Review the proposed rows on the computer before adding them. Choose **Clear key and finish** on the phone once the file has opened successfully. For individual CSVs, use the matching desktop import type and **Clear preview** on the phone. Delete any unneeded files on both devices.
+3. Review the proposed rows on the computer before adding them. Choose **Clear key and finish** on the phone after Aether Full confirms the import. For individual CSVs, use the matching desktop import type and **Clear preview** on the phone. Delete any unneeded files on both devices.
 
 The key exists only in the companion’s memory and changes for every protected export. Leaving the app or rotating the phone after saving can clear it. If it is lost, create a new export. A rotation while the system picker is open normally preserves your selection. If a save is interrupted, check for an incomplete file before trying again. Changing the date or measure choices resets the preview. The app has no analytics, background service or Health Connect writes.
 
