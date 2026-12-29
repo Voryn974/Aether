@@ -56,6 +56,14 @@ jobs:
             libegl1 libgl1 libopengl0 libgl1-mesa-dri libvulkan1 libnss3 libxss1 \
             libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
             libxcb-render-util0 libxcb-shape0 libxcb-xkb1 libxcb-util1 libx11-xcb1 xvfb xauth
+      - name: Check Windows Sandbox profile creation on a local drive
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # These temporary inputs stay in the runner and never enter the export.
+          $env:TEMP = $env:RUNNER_TEMP
+          $env:TMP = $env:RUNNER_TEMP
+          python -m unittest -v tests.test_windows_sandbox.WindowsInputsTests.test_generates_once_without_overwriting
       - name: Build and verify the packaged desktop
         env:
           EDITION: ${{ matrix.edition }}

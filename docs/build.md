@@ -89,7 +89,7 @@ python -m aether --offline --check
 ```
 
 - The distribution tests check the edition, version, interface assets, document links and export exclusions. The Qt suite runs each desktop test in a separate process with temporary application data. On headless Linux use `python -m tests.suite --offscreen --jobs 2` if sufficient RAM is available. Use `QT_QPA_PLATFORM=offscreen` and `QT_QUICK_BACKEND=software` for an individual headless desktop check.
-- For the JavaScript tests, run `node --test tests/*.mjs` with Node.js 22.7 or later. Node is a development dependency.
+- For JavaScript checks, use Node.js 24.2 or later and run `node --test tests/*.mjs`. When changing Tips or file sets, update the help text under `aether/ui`, run `node scripts/update_guide.mjs` and commit the resulting README changes. `node scripts/update_guide.mjs --check` detects differences without writing. The packaged app does not need Node.js.
 - To capture desktop screenshots, run `python -m tests.desktop_smoke --capture PATH`. The optional `--test-library PATH` runs a real local chat against a trusted fixture library. Add `--render` with the expected SD 1.5 EMA-only checkpoint, a compatible renderer and a working GGUF. Use `--isolated` on supported Linux hosts. See [verification notes](verification.md) for coverage and [isolation checks](isolation.md#verify-on-linux) for the kernel test.
 
 ## Build native installers from a Git checkout
@@ -121,6 +121,6 @@ The installer command reads `dist` and writes `dist/packages`. Use `--input` to 
 ## Stage a GitHub release
 
 1. From **Actions → Desktop builds**, run the manual workflow on `main` for all platforms and both editions. The default matrix uses Windows x64, an Intel Mac for universal2 and Ubuntu x86-64. This job has read-only repository access. Its installer artifacts expire after one day.
-2. Review all six successful jobs and prepare an unpublished GitHub release draft for the matching tag, such as `v0.3.0`. Check that the release points to the exact reviewed commit. Review the [third-party notices and redistribution obligations](../THIRD_PARTY.md) and platform signing status before distributing.
+2. Review all six successful jobs and prepare an unpublished GitHub release draft for the matching tag, such as `v0.3.0`. Set the draft’s `target_commitish` to the exact full SHA of the reviewed commit. A branch name or conflicting tag stops staging. Review the [third-party notices and redistribution obligations](../THIRD_PARTY.md) and platform signing status before distributing.
 3. Run **Stage verified installers** on the same `main` commit. Supply the numeric draft ID and one to six comma-separated successful desktop workflow run IDs covering both editions and all three platforms exactly once. Both Mac packages must have the same architecture target. The staging job needs `actions: read` to retrieve artifacts and `contents: write` to add draft assets.
 4. Staging checks run provenance, GitHub artifact digests, filenames and sizes, then builds both source ZIPs and the checksum list. It refuses conflicting draft assets and verifies uploaded digests. Review all eight desktop packages, two named source ZIPs and `Aether-0.3.0-SHA256SUMS.txt` on the draft. Publishing remains a separate manual action.

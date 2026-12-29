@@ -1,28 +1,44 @@
-# Aether 0.2.0 preview checks
+# Aether 0.3.0 verification
 
-These checks used Debian 13 on x86-64, Python 3.12, Node 24 for JavaScript tests, Qt’s offscreen renderer and CPU inference. The environment had a 16 GiB memory limit. Run the [verification commands](build.md#verification) from a developer checkout to repeat the offline checks. No subscription or real account data is needed.
+The edition checks ran on Debian 13 x86-64 with a 16 GiB memory limit, Python 3.12, Node 24 and Qt’s offscreen renderer. Native packages use separate Windows, Intel Mac and Linux runners. Run the [verification commands](build.md#verification) from a developer checkout to repeat the offline checks. You do not need a subscription or account data.
 
 ## Checks by edition
 
 | Source package | Python checks passed | JavaScript checks passed | Desktop suites |
 | --- | ---: | ---: | ---: |
-| Base | 277 | 34 | 13 |
-| Full | 323 | 43 | 19 |
+| Base | 401 | 71 | 23 |
+| Full | 447 | 80 | 29 |
 
-Python counts exclude a Windows-only drive test skipped on Linux. They include the real Linux network isolation check. Both packages have overlapping coverage. The desktop tests drive the actual Qt interface, mainly with temporary profiles, synthetic examples and simulated service responses. The JavaScript counts refer to individual test cases.
+Each source ZIP was checked for excluded files before extracting it. The matching developer tests were copied into separate working directories after extraction. Neither the desktop packages nor the named source ZIPs include these test cases.
 
-## Additional checks
+Python counts exclude a Windows-only drive test skipped on Linux. The Windows build runs that check separately. The Linux tests include a real network isolation check. Both packages have overlapping coverage. The desktop tests drive the actual Qt interface, mainly with temporary profiles, synthetic examples and simulated service responses. The JavaScript counts refer to individual test cases.
+
+## Installation checks
+
+| Environment | What the checks cover |
+| --- | --- |
+| Windows x64 | Verify Sandbox profile creation on a local drive without starting a guest, compile Setup, install to an empty per-user folder, compare staged and installed files, start the desktop with external access locked, uninstall and check removal. |
+| Intel Mac | Inspect both architectures in the universal desktop, verify ad-hoc signatures, mount the DMG read-only, copy the app, compare the copied files and links and start the copy. The runner’s IconServices process sometimes stalled on focus. When that specific stack was detected, the startup check retried with a visible, unfocused window. This fallback only applies to verification. |
+| Linux x86-64 | Inspect dynamic library dependencies, open Qt through X11 on a virtual display, extract the Debian package and portable archive, compare files and links and start the extracted applications. No system package installation as root was performed. |
+| All | Check for development files, test modules in the Python bundle, private data formats and generative weights. Verify packaging and source checksums. The startup check loads the actual desktop interface with a temporary profile. It cannot test all hardware or third-party services. |
+
+## Application checks
+
+These include hands-on checks performed during development and regression checks against both editions. The table distinguishes local inference from simulated responses.
 
 | Area | What was exercised |
 | --- | --- |
 | Models | Queried Hugging Face public metadata and verified the files listed below. Tested one local chat model and a pair of models. Hardware labels are estimates. |
 | Committee | Ran both Qwen fixtures concurrently and one after the other, verified replies and released temporary workers. Tested memory warnings, mixed-provider consent, groups and synthesis using simulated services. |
 | Style preferences | Two actual local chat requests received standing response instructions once per request. The simulated checks cover cloud opt-out and structured outputs. |
-| Studio | Rendered a 384 × 384 image with Stable Diffusion 1.5 on CPU inside a private network namespace. Checked settings reuse, the preview and the saved PNG. |
+| Studio | Rendered Stable Diffusion 1.5 on a network-isolated CPU. Tested prompt-only and starting-image requests with the bundled renderer and a local ComfyUI 0.50.0 service. Checked two LoRAs and a separate VAE, settings reuse, previews and PNG output. |
+| Training | Ran a one-step BF16 LoRA exercise with local ComfyUI, imported the resulting adapter and reused it. The FP32 trial did not complete on this host. This confirms that training can export an adapter. It cannot establish the quality of the resulting images. |
+| Turbo | Verified publisher metadata and SafeTensors headers for SD Turbo, SDXL Turbo and the three Z-Image Turbo components. Rendered a two-step 512 × 512 CPU image using an FP16 SD Turbo conversion. Checked the Z-Image starter against local ComfyUI node schemas with stand-in files. The UI checks simulate generation responses. |
+| Tips and downloads | Navigated both editions, including the model picker and narrow windows. Tested file-set selection, cancellation, retry of missing files, exact component routing, local checkpoint import and README consistency. |
 | Notes and Inbox | Used synthetic accounts and local fixtures to test refresh, draft generation and refinement. Checked local Markdown indexing, backlinks, graph navigation and reviewed edits. |
 | Market desk | After approval, retrieved Coinbase Exchange candles, CoinDesk titles and the Alternative.me index using the optional system proxy. A local Qwen 1.5B ran the six roles. A second approval refreshed just SOL for a Skeptic follow-up without news. No simulation was recorded by either round. |
 | Network isolation | Compared private and host loopback, verified absence of external IP routes and tested a child on private loopback. Launched packaged Linux applications normally and in isolation. |
-| Release packaging | Checked the six pinned runtime archives for the three build targets. Compared the pinned Python 3.12 hashes with published wheel metadata for Windows x64, Linux x86-64 and Apple silicon. The Full macOS build needs macOS 15 for the OCR wheel. Verified source editions, local documentation links, app asset lists, edition controls and omitted private state formats. |
+| Release packaging | Checked pinned runtime archives and Python 3.12 wheels. Verified local documentation links, app asset lists, edition controls and omitted private state formats. The Full macOS build needs macOS 15 for its OCR wheel. |
 
 <!-- full:start -->
 Full also exercised manual nutrition entry, on-device OCR against a generated English label, changes to the recognized values, meal planning, water, calendar, workouts and journal screens. A real local model drafted a workout, which remained a proposal until approval. Phone compatibility checks covered synthetic health data and companion export logic. HealthKit, Health Connect permissions and paired watches still require testing on real devices.
@@ -46,4 +62,6 @@ Receiving a reply checks connectivity and inference. It does not establish answe
 
 ## Remaining platform checks
 
-Native Windows launch, Windows Sandbox, macOS launch and signing, GPU acceleration, authenticated mailbox access, live cloud inference and billing, system speech and user-installed Ollama, LM Studio and ComfyUI instances still need testing on the intended machines. No independent security audit or code signing was performed on this preview. Read the [security notes](../SECURITY.md) before using sensitive information. See the [build guide](build.md#verification) to repeat the checks.
+The Windows installer lacks a publisher signature. Mac applications have local ad-hoc signatures and lack Apple notarization. Leave operating system protections enabled. Normal foreground activation on a physical Mac, Apple silicon inference, Windows Sandbox and real GPU rendering still need verification.
+
+Full-size SDXL Turbo, FLUX.1 and Z-Image inference, third-party accounts, live cloud billing, system speech and user-managed runtimes still need tests on their target systems. Memory and model family estimates cannot guarantee compatibility. There has been no independent security audit. Read the [security notes](../SECURITY.md) before using sensitive information.

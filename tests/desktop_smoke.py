@@ -241,7 +241,7 @@ def main():
                     assert saved.exists() and saved.read_bytes() == PNG, "Could not save preview"
             if args.test_library:
                 click('[data-screen="library"]')
-                click("#library .tabs button:nth-child(3)")
+                by_text(f"Installed ({len(app.hub.inventory())})")
                 by_text("Start & test")
                 click("#dialogactions .primary")
                 wait('!document.querySelector("#chat").hidden', 90)
@@ -274,18 +274,13 @@ def main():
                     "detailed landscape illustration, soft atmospheric light"
                 )
                 write(".studioform textarea", prompt)
-                click(".studio-switch button:nth-child(2)")
+                by_text("Advanced")
                 write(
                     ".params input[type=text]", "text, words, signature, frame, border, watermark"
                 )
-                for index, value in enumerate([384, 384, 724, 12, 7]):
-                    js(
-                        '{const el=document.querySelectorAll(".studioform input[type=number]")['
-                        + str(index)
-                        + "];el.value="
-                        + str(value)
-                        + ';el.dispatchEvent(new Event("input"))}'
-                    )
+                settings = dict(width=384, height=384, seed=724, steps=12, cfg=7)
+                for name, value in settings.items():
+                    write(f".studioform input[name={name}]", str(value))
                 by_text("Generate image")
                 by_text("Render locally")
                 print("Rendering a local image in the desktop…", flush=True)
@@ -300,7 +295,7 @@ def main():
                 write(".studioform textarea", "Other draft")
                 by_text("Reuse settings")
                 assert js('document.querySelector(".studioform textarea").value') == prompt
-                assert js('document.querySelector(".params input[type=number]").value') == "724"
+                assert js('document.querySelector(".studioform input[name=seed]").value') == "724"
                 rendered = root / "render.png"
                 with patch.object(QFileDialog, "getSaveFileName", return_value=(str(rendered), "")):
                     by_text("Save as…")
