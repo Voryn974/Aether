@@ -32,6 +32,7 @@ class FakeMic:
     opened = 0
     closed = 0
     speaking = False
+    voiced_reads = 0
 
     def __init__(self, parent):
         assert self.opened == self.closed
@@ -41,6 +42,8 @@ class FakeMic:
         FakeMic.closed += 1
 
     def read(self):
+        if self.speaking:
+            FakeMic.voiced_reads += 1
         return (LOUD if self.speaking else QUIET) * 2
 
 
@@ -67,9 +70,13 @@ def exercise(ui):
 
     def say():
         wait_native(lambda: native.device is not None)
+        # Count captured frames. Timer ticks can be delayed on busy build hosts.
+        end = FakeMic.voiced_reads + 8
         FakeMic.speaking = True
-        QTest.qWait(310)
-        FakeMic.speaking = False
+        try:
+            wait_native(lambda: FakeMic.voiced_reads >= end)
+        finally:
+            FakeMic.speaking = False
 
     def close():
         ui.click("#close")

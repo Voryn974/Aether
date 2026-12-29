@@ -116,6 +116,9 @@ async function runJob(action, body, control, report) {
     result = await collect(action, body, control, report);
     return result;
   } finally {
+    // Validation or a bridge error can interrupt submission before the worker
+    // consumes its one-use approval. Revoking an already-used grant is safe.
+    if (!result && body.approval) await releaseApprovals(workspaceTools, [body]);
     if (session === epoch) track(body, result, control, started);
   }
 }

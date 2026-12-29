@@ -223,7 +223,13 @@ export function initCommittee(ctx) {
       "Stop",
       "stop",
       () => {
-        if (!run) return;
+        if (!run) {
+          // Approval is still in flight. Invalidate it before unlocking the editor.
+          ++generation;
+          busy = false;
+          draw();
+          return;
+        }
         run.stop();
         stop.disabled = true;
         stop.textContent = "Stopping…";
@@ -649,9 +655,13 @@ export function initCommittee(ctx) {
     if (busy) return;
     busy = true;
     const mine = ++generation;
-    const valid = () => mine === generation && ctx.active() === "committee";
+    const valid = () =>
+      mine === generation && ctx.active() === "committee" && !document.querySelector("dialog[open]");
     let approved = false;
+    let held = [];
     try {
+      // Freeze the chosen models and rates before opening the first review.
+      draw();
       const costs = targets.map((member) => ({
         member,
         prompt: ctx.prepare(prompts?.get(member.key) || prompt, "chat", !member.local),
@@ -660,6 +670,7 @@ export function initCommittee(ctx) {
       const request = await approveMembers(ctx, targets, prompt, mode, valid, prompts, {
         allowRemoval: start,
       });
+      if (request?.reviews) held = [...request.reviews.values()];
       if (!request || !valid()) return;
       if (request.remove) {
         request.remove.forEach((id) => picks.delete(id));
@@ -671,7 +682,6 @@ export function initCommittee(ctx) {
         edited.some((item, i) => item.prompt !== costs[i].prompt) &&
         (!(await budget.approve(edited, start)) || !valid())
       ) {
-        await releaseApprovals(ctx, [...request.reviews.values()]);
         return;
       }
       budget.commit(start);
@@ -727,6 +737,7 @@ export function initCommittee(ctx) {
     } catch (e) {
       if (mine === generation) problem(e);
     } finally {
+      if (held.length) await releaseApprovals(ctx, held);
       if (mine === generation) {
         if (run?.stopped)
           for (const item of cards) if (!item.text && !item.error) item.error = "Stopped.";

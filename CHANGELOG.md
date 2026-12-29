@@ -11,6 +11,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Fixed
 
+- Stopped Committee and Market desk runs release pending permissions. Committee freezes the roster and budget during review. In Full, leaving a planning editor prevents a late approval from reopening it, even on a quick return. Failed submissions now discard unused permissions across the workspace.
 - Sending text to a Studio image draft now explains when Finish only has hidden the prompt. The existing picture and draft stay intact.
 - Removing a model now requires a fresh review if another copy or a managed dependency changed after confirmation opened. Running models and other active model operations are protected.
 

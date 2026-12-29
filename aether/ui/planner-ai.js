@@ -1,4 +1,5 @@
 import { makeEffort } from "./effort.js";
+import { releaseApprovals } from "./sharing.js";
 import { approveMembers, createRun, getMembers, promptLimit } from "./members.js";
 // Only an explicit submit sends the displayed request to one chosen provider.
 // Model output is never a command. Select known fields and review them before writing.
@@ -127,7 +128,11 @@ export function modelForm(
         "chat",
         typeof feature === "function" ? feature() : feature,
       );
-      if (ctx.root.hidden || d.open) return;
+      // Returning to the same page still starts a different planner view.
+      if (ctx.root.hidden || !ctx.canOpen()) {
+        if (approved) await releaseApprovals(ctx, approved);
+        return;
+      }
       if (!approved) return present();
       Object.assign(target, approved[0]);
     }
@@ -194,6 +199,8 @@ export function modelForm(
       d.removeEventListener("cancel", stop);
       d.removeEventListener("close", cancel);
       changes.disconnect();
+      // A failed job submission can leave its single-use approval unconsumed.
+      if (running && target.approval) await releaseApprovals(ctx, [target]);
     }
   });
   submit.id = "draft-go";

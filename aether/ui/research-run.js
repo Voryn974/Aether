@@ -165,6 +165,9 @@ export function researchJob(ctx, round, current, repaint) {
       let grant = approvals.get(role[0]);
       if (!model.local && plan.reviewCloud) {
         const accepted = await ctx.authorize([{ ...model, prepared: true }], prompt, "chat", "market");
+        // Stop may arrive while the approval crosses the desktop bridge.
+        // Include the grant in start()'s cleanup before checking this round.
+        if (accepted?.length) approvals.set(role[0], { approval: accepted[0].approval });
         ensure();
         if (!accepted) throw Error("Cloud request declined. Remaining roles were stopped.");
         grant = accepted[0];
