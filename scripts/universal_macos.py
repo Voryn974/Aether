@@ -1,6 +1,6 @@
 """Build both Mac desktop slices in a disposable Intel-hosted Python 3.12 venv.
 
-The Qt and PyInstaller wheels are already Universal2. Only psutil and, in Full,
+The Qt, PyNaCl and PyInstaller wheels are Universal2. psutil, cffi and, in Full,
 tesserocr ship separate Intel and Apple silicon wheels. Keep the Intel package
 layout and combine each corresponding library with its pinned ARM counterpart.
 The separately bundled chat and image engines are Apple silicon only.
@@ -21,6 +21,12 @@ ARM_WHEELS = {
         "f5af4c1ca8c1eeb2e92ccca14ce8effdeec651d5ab6053c589b074eda6e1/"
         "psutil-7.2.2-cp36-abi3-macosx_11_0_arm64.whl",
         "1a7b04c10f32cc88ab39cbf606e117fd74721c831c98a27dc04578deb0c16979",
+    ),
+    "cffi": (
+        "https://files.pythonhosted.org/packages/54/7d/"
+        "16e5a096677b5e313ca80cd5e5170efa3ea44624a82bb111925522da64b1/"
+        "cffi-2.1.1-cp312-cp312-macosx_11_0_arm64.whl",
+        "f81b3b8f3d4e343550fa4baa0e479bba9f2d29ce9c2e9b51d1ce1718d7442fcf",
     ),
     "tesserocr": (
         "https://files.pythonhosted.org/packages/ee/3e/"
@@ -75,9 +81,11 @@ def merge_wheel(environment: Path, package: str, wheel: Path) -> None:
         raise ValueError("Use a fresh build environment and a pinned package.")
     site = environment / "lib" / "python3.12" / "site-packages"
     base = site / package
+    # cffi installs a single extension beside its package.
+    binaries = site.glob("_cffi_backend.*.so") if package == "cffi" else base.rglob("*")
     expected = {
         path.relative_to(site).as_posix(): path
-        for path in base.rglob("*")
+        for path in binaries
         if path.is_file() and path.suffix in LIBRARIES
     }
     with zipfile.ZipFile(wheel) as archive:

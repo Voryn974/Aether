@@ -9,6 +9,7 @@ from pathlib import Path
 
 from . import __version__, generation, image_options, models
 from .appearance import DEFAULTS, AppearanceStore
+from .chat_history import ChatHistory
 from .committee import Committee
 from .edition import FULL
 from .groups import ModelGroups
@@ -24,7 +25,21 @@ from .vault import Vault
 class Workspace:
     """A single session. Model files, saved preferences and planner entries are local."""
 
-    def __init__(self, root: Path, *, isolated=False, offline=False, data_root: Path | None = None):
+    def __init__(
+        self,
+        root: Path,
+        *,
+        isolated=False,
+        offline=False,
+        data_root: Path | None = None,
+        profile_store=None,
+    ):
+        self.data_root = data_root
+        self.profile_store = profile_store
+        self.profile_id = profile_store.uid if profile_store else "default"
+        self.profile_label = profile_store.label if profile_store else "Standard"
+        if profile_store is not None:
+            data_root = profile_store
         self.appearance = AppearanceStore(data_root)
         self.vault = Vault()
         self.paper = PaperJournal(data_root)
@@ -51,6 +66,7 @@ class Workspace:
         }
         self.providers.update({p["id"]: p for p in generation.providers()})
         self.groups = ModelGroups(data_root, self.providers)
+        self.history = ChatHistory(profile_store, self.providers)
         self._defaults = {
             uid: p["modes"]["chat"].copy()
             for uid, p in self.providers.items()
@@ -513,6 +529,8 @@ class Workspace:
                 raise ValueError("Isolated sessions use the managed ComfyUI service on port 8188.")
             p = p.copy()
             del p["comfyDesktop"]
+        if action in ("chat-history", "chat-record", "chat-forget", "chat-erase", "chat-associate"):
+            return self.history.handle(action, p)
         if action == "paper" or action.startswith("paper-"):
             return self.paper.handle(action, p)
         if action == "vault-sync":
@@ -743,6 +761,8 @@ class Workspace:
 
     def close(self):
         with self.lock:
+            if self.closed:
+                return
             self.closed = True
             self.image_inputs.clear()
             self.vault.close()
@@ -759,3 +779,5 @@ class Workspace:
         self.hub.stop()
         if FULL:
             self.planner.close()
+        if self.profile_store is not None:
+            self.profile_store.close()

@@ -1,0 +1,227 @@
+"""Profile storage and history behavior with only temporary, synthetic local records."""
+
+import json
+import secrets
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from aether.app import Workspace
+from aether.edition import FULL
+from aether.profile_session import ProfileSession
+from aether.protected import ProfileFolder
+
+
+class StorageTests(unittest.TestCase):
+    def setUp(self):
+        self.path = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.folder = ProfileFolder(self.path)
+        self.password = secrets.token_urlsafe(24)
+
+    def test_portable_backup_and_password_change(self):
+        profile = self.folder.create("Design", self.password)
+        self.addCleanup(profile.close)
+        detail = {"title": "private field notes"}
+        profile.write("sample.json", detail)
+        profile.read("sample.json").clear()
+        backup = self.path / "save.aether"
+        profile.backup(backup)
+        raw = backup.read_bytes()
+        self.assertNotIn(self.password.encode(), raw)
+        self.assertNotIn(detail["title"].encode(), raw)
+        self.assertNotIn(b"sample.json", raw)
+        updated = secrets.token_urlsafe(24)
+        with self.assertRaises(ValueError):
+            profile.change_password(updated, self.password)
+        profile.change_password(self.password, updated)
+        profile.close()
+        with self.assertRaises(ValueError):
+            profile.read("sample.json")
+        with self.assertRaises(ValueError):
+            self.folder.unlock(profile.uid, self.password)
+        reopened = self.folder.unlock(profile.uid, updated)
+        self.addCleanup(reopened.close)
+        self.assertEqual(reopened.read("sample.json"), detail)
+        other = self.folder.restore(backup, "Archive", self.password)
+        self.addCleanup(other.close)
+        self.assertNotEqual(other.uid, profile.uid)
+        self.assertEqual(other.read("sample.json"), detail)
+        self.assertEqual(backup.read_bytes(), raw)
+        other.write("sample.json", None)
+        self.assertIsNone(other.read("sample.json"))
+        self.assertEqual(reopened.read("sample.json"), detail)
+
+    def test_rejects_damaged_or_unrelated_files(self):
+        profile = self.folder.create("One", self.password)
+        self.addCleanup(profile.close)
+        damaged = self.path / "damaged.aether"
+        damaged.write_bytes(b"A different file")
+        with self.assertRaises(ValueError):
+            self.folder.restore(damaged, "Two", self.password)
+        damaged.write_bytes((self.folder.root / (profile.uid + ".aether")).read_bytes()[:-1])
+        with self.assertRaises(ValueError):
+            self.folder.restore(damaged, "Two", self.password)
+        self.assertEqual(len(self.folder.choices()), 1)
+        with self.assertRaises(ValueError):
+            profile.backup(self.path / "stray.txt")
+        with self.assertRaises(ValueError):
+            profile.write("elsewhere/file.json", {"title": "invalid"})
+
+    def test_single_writer_and_conflict(self):
+        profile = self.folder.create("Device", self.password)
+        self.addCleanup(profile.close)
+        with self.assertRaises(ValueError):
+            self.folder.unlock(profile.uid, self.password)
+        path = self.folder.root / (profile.uid + ".aether")
+        path.write_bytes(b"edited externally")
+        with self.assertRaises(ValueError):
+            profile.write("settings.json", {"enabled": True})
+        self.assertEqual(path.read_bytes(), b"edited externally")
+        self.assertIsNone(profile.read("settings.json"))
+
+    def test_profile_options_only_accept_supported_types(self):
+        app = Workspace(self.path / "models", data_root=self.path)
+        session = ProfileSession(app)
+        self.addCleanup(session.close)
+        self.assertFalse(session.locked)
+        self.assertTrue(session.lock())
+        with self.assertRaises(ValueError):
+            session.submit(
+                "profile-create",
+                {"confirm": True, "label": "New", "password": self.password, "copyStandard": 1},
+            )
+        session.submit(
+            "profile-create", {"confirm": True, "label": "New", "password": self.password}
+        )
+        self.assertFalse(session.app.history.enabled)
+        before = session.status()
+        for value in (
+            None,
+            {},
+            {"minutes": True, "history": True, "days": 30},
+            {"minutes": 5, "history": 1, "days": 1},
+            {"minutes": 30, "history": True, "days": -1},
+        ):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                session.submit("profile-options", {"confirm": True, "options": value})
+        self.assertEqual(session.status(), before)
+        with self.assertRaises(ValueError):
+            session.submit("profile-standard", {"confirm": True})
+        session.close()
+        locked = ProfileSession(Workspace(self.path / "models", data_root=self.path))
+        self.addCleanup(locked.close)
+        self.assertTrue(locked.locked)
+
+    def test_unavailable_directory_opens_picker_instead_of_standard(self):
+        with patch.object(ProfileFolder, "choices", side_effect=OSError):
+            app = Workspace(self.path / "models", data_root=self.path)
+            session = ProfileSession(app)
+            self.addCleanup(session.close)
+            self.assertTrue(session.locked)
+            self.assertFalse(session.status()["choices"][0]["available"])
+            self.assertFalse(session.submit("profile-standard", {"confirm": True})["protected"])
+
+    def test_copy_standard_is_opt_in_and_settings_are_independent(self):
+        app = Workspace(self.path / "models", data_root=self.path)
+        session = ProfileSession(app)
+        self.addCleanup(session.close)
+        rules = dict(enabled=True, text="Use short paragraphs", cloud=False, creative=False)
+        app.instructions.save(rules)
+        if FULL:
+            app.planner.save([{"kind": "water", "day": "2026-01-02", "ml": 250}])
+        session.lock()
+        session.submit(
+            "profile-create",
+            dict(confirm=True, copyStandard=True, label="Copy", password=self.password),
+        )
+        self.assertEqual(session.app.instructions.read(), rules)
+        session.app.instructions.reset()
+        self.assertFalse(session.app.instructions.read()["enabled"])
+        if FULL:
+            saved = session.app.planner.snapshot()
+            self.assertEqual(saved["entries"][0]["ml"], 250)
+            with (
+                patch("aether.protected._write", side_effect=OSError),
+                self.assertRaises(ValueError),
+            ):
+                session.app.planner.save([{"kind": "water", "day": "2026-01-02", "ml": 500}])
+            self.assertEqual(session.app.planner.snapshot(), saved)
+        session.lock()
+        session.submit("profile-create", dict(confirm=True, label="Empty", password=self.password))
+        self.assertFalse(session.app.instructions.read()["enabled"])
+        if FULL:
+            self.assertFalse(session.app.planner.snapshot()["entries"])
+        session.lock()
+        session.submit("profile-standard", {"confirm": True})
+        self.assertEqual(session.app.instructions.read(), rules)
+
+
+class TranscriptTests(unittest.TestCase):
+    def setUp(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        store = ProfileFolder(root).create("Research", secrets.token_urlsafe(24))
+        self.app = Workspace(root / "models", data_root=root, profile_store=store)
+        self.addCleanup(self.app.close)
+        self.history = self.app.history
+        self.turn = {
+            "id": "b" * 32,
+            "question": "Typed question",
+            "prompt": "expanded prompt",
+            "answers": [
+                {
+                    "text": "Reply",
+                    "source": {
+                        "provider": "ollama",
+                        "identity": "one",
+                        "model": "first",
+                        "name": "Incorrect",
+                        "local": False,
+                    },
+                    "private": "unused",
+                }
+            ],
+        }
+        self.uid = "a" * 32
+        self.data = dict(confirm=True, id=self.uid, turn=self.turn)
+
+    def test_no_default_history_and_no_hidden_payloads(self):
+        with self.assertRaises(ValueError):
+            self.app.dispatch("chat-record", self.data)
+        self.history.configure({"days": 30, "history": True})
+        for _ in range(2):
+            self.app.dispatch("chat-record", self.data)
+        chats = self.app.dispatch("chat-history", {})["chats"]
+        self.assertEqual(len(chats), 1)
+        self.assertEqual(len(chats[0]["turns"]), 1)
+        source = chats[0]["turns"][0]["answers"][0]["source"]
+        self.assertEqual(source["name"], "Ollama")
+        self.assertTrue(source["local"])
+        encoded = json.dumps(chats)
+        self.assertNotIn("expanded prompt", encoded)
+        self.assertNotIn("unused", encoded)
+        self.assertFalse(self.app.dispatch("chat-history", {"summary": True})["chats"])
+        self.history.configure({"days": 30, "history": False})
+        self.assertEqual(
+            self.app.dispatch("chat-history", {}), {"count": 1, "enabled": False, "chats": []}
+        )
+        self.app.dispatch("chat-erase", {"confirm": True})
+        self.assertEqual(self.app.dispatch("chat-history", {})["count"], 0)
+
+    def test_project_association_and_deletion(self):
+        self.history.configure({"days": 30, "history": True})
+        self.app.dispatch("chat-record", self.data)
+
+        def move(destination):
+            self.app.dispatch(
+                "chat-associate", {"confirm": True, "projects": {self.uid: destination}}
+            )
+
+        move("9" * 32)
+        with self.assertRaises(ValueError):
+            move("not a project")
+        self.assertEqual(self.app.dispatch("chat-history", {})["chats"][0]["project"], "9" * 32)
+        move("")
+        self.assertEqual(self.app.dispatch("chat-history", {})["chats"][0]["project"], "")
+        self.app.dispatch("chat-forget", {"confirm": True, "id": self.uid})
+        self.assertEqual(self.app.dispatch("chat-history", {})["count"], 0)

@@ -15,12 +15,12 @@ _BINARY = getattr(os, "O_BINARY", 0)
 _MAX_DOCUMENT = 15 << 20
 
 
-def _check_entry(info: os.stat_result, *, directory=False):
+def _check_entry(info: os.stat_result, *, directory=False, limit=_MAX_DOCUMENT):
     valid_type = stat.S_ISDIR if directory else stat.S_ISREG
     if (
         not valid_type(info.st_mode)
         or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
-        or (not directory and (info.st_nlink != 1 or info.st_size > _MAX_DOCUMENT))
+        or (not directory and (info.st_nlink != 1 or info.st_size > limit))
     ):
         raise ValueError
     if os.name == "posix":
@@ -95,12 +95,18 @@ class PrivateSettings:
         return self.validate(json.loads(data.decode("ascii")))
 
     def __init__(self, root: Path | None = None):
-        self._root = Path(root).absolute() if root is not None else None
+        from .protected import ProtectedProfile
+
+        self._protected = root if isinstance(root, ProtectedProfile) else None
+        self._root = Path(root).absolute() if root is not None and not self._protected else None
         self._memory = deepcopy(self.defaults)
         self._lock = threading.Lock()
 
     def read(self) -> dict:
         with self._lock:
+            if self._protected is not None:
+                data = self._protected.read(self.name)
+                return deepcopy(self.defaults) if data is None else self.validate(data)
             if self._root is None:
                 return deepcopy(self._memory)
             try:
@@ -121,6 +127,15 @@ class PrivateSettings:
 
     def _change(self, settings: dict | None) -> dict:
         result = settings or deepcopy(self.defaults)
+        if self._protected is not None:
+            if (
+                settings is not None
+                and len(json.dumps(settings, separators=(",", ":"), allow_nan=False))
+                > self.max_bytes
+            ):
+                raise ValueError("Settings are too large.")
+            self._protected.write(self.name, settings)
+            return result
         if self._root is None:
             self._memory = deepcopy(result)
             return result

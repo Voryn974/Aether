@@ -60,7 +60,7 @@ Stopping a ComfyUI render in Aether stops monitoring. Training cancellation requ
 
 ## What survives a session
 
-Both editions share `~/.aether` under the current user’s home folder (`%USERPROFILE%\.aether` on Windows). **Aether stores these files unencrypted.** They survive **Clear session** and uninstall.
+Both editions share `~/.aether` under the current user’s home folder (`%USERPROFILE%\.aether` on Windows). **The Standard workspace stores these files unencrypted.** They survive **Clear session** and uninstall.
 
 | File or folder | Contents |
 | --- | --- |
@@ -73,6 +73,8 @@ Both editions share `~/.aether` under the current user’s home folder (`%USERPR
 <!-- full:start -->
 Full also stores planner entries, health data, goals, imported activity, workouts, recipes and journal content in `planner.sqlite3`. Database side files can exist while in use. Nutrition label recognition runs locally. Review estimates before saving or including health information in an AI request. Companion exports remain wherever you save them.
 <!-- full:end -->
+
+[Protected profiles](docs/profiles.md) use password-based encryption for their own saved documents in `~/.aether/profiles`. File names, labels and sizes remain visible. Only explicitly enabled history stores completed Assistant turns. A profile backup covers saved records inside that profile. It excludes keys and shared models. Creating a profile leaves all Standard files unchanged. Use the OS screen lock and keep copies and exports private. Full-disk encryption also protects swap and other local files.
 
 **Session memory** includes provider keys, Inbox credentials, messages, chats, drafts, usage counters, Studio previews and the note index. Aether omits key values from its settings and state responses. After about 30 minutes without a key press, pointer press or scroll in the app, external permissions expire. Background polling does not extend them. Expiration disconnects Inbox, forgets credentials and requests cancellation of external work. Loaded messages, drafts and local work can remain visible.
 

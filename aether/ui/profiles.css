@@ -1,0 +1,117 @@
+/* A fresh document opens on every lock. Keep the workspace hidden until a profile is chosen. */
+body:not([data-open]) > :not(#profile-picker, .profile-error) {
+  display: none !important;
+}
+.profile-error,
+#profile-picker::backdrop {
+  background:
+    radial-gradient(ellipse at 15% 25%, #23304d66, transparent 48%),
+    radial-gradient(ellipse at 88% 82%, #30285d5c, transparent 47%), #0b0c11;
+}
+.profile-error {
+  margin: auto;
+  max-width: 440px;
+}
+#profile-picker {
+  width: min(92vw, 470px);
+  max-height: calc(100vh - 42px);
+  background: linear-gradient(140deg, #1a1c29, #13141e 54%);
+  border-color: #37394c;
+  overflow: auto;
+  border-radius: 24px;
+  padding: clamp(18px, 3vh, 34px);
+  box-shadow: 0 22px 68px #02030c66;
+}
+#profile-picker .stack {
+  gap: 15px;
+}
+#profile-picker .tabs {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+}
+#profile-picker .tabs button {
+  flex: 1;
+  justify-content: center;
+}
+#profile-picker .profile-mark {
+  gap: 13px;
+  margin-bottom: 6px;
+}
+#profile-picker h1 {
+  margin: 0;
+  font-size: 21px;
+  letter-spacing: -0.6px;
+}
+#profile-picker form {
+  margin: 0;
+}
+#profile-picker .profile-separator {
+  border-top: 1px solid var(--edge);
+  padding-top: 15px;
+}
+#profile-picker .profile-standard {
+  justify-content: center;
+  width: 100%;
+}
+.profile-mark.row {
+  justify-content: flex-start;
+  gap: 13px;
+}
+.profile-mark > .stack {
+  gap: 3px !important;
+}
+.profile-mark .hint {
+  margin: 2px 0 0;
+}
+.profile-mark .profile-symbol {
+  background: var(--accent-bg);
+  padding: 13px;
+  border-radius: 15px;
+  color: var(--accent);
+  display: flex;
+}
+.profile-choice {
+  display: flex;
+  gap: 9px;
+  align-items: start;
+  cursor: pointer;
+}
+.profile-choice input {
+  flex: none;
+  margin: 4px 0;
+}
+.profile-choice .hint {
+  margin-top: 4px;
+  display: block;
+}
+.profile-manage {
+  gap: 16px;
+}
+.profile-manage .row {
+  flex-wrap: wrap;
+}
+.profile-manage .profile-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.profile-manage .profile-group {
+  background: var(--field);
+  border: 1px solid var(--edge);
+  border-radius: 15px;
+  padding: 15px;
+}
+.profile-manage .profile-group .field select {
+  background: var(--card);
+}
+#profiles .profile-active {
+  margin-left: auto;
+  color: var(--accent);
+  max-width: 100px;
+}
+@media (max-height: 675px) {
+  #profile-picker .stack {
+    gap: 11px;
+  }
+}

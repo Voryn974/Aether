@@ -38,7 +38,10 @@ class MacBuildTests(unittest.TestCase):
         args = SimpleNamespace(
             output=self.root / "app", wheels=self.root, archives=self.root, ui_only=False
         )
-        for full, packages in [(False, ["psutil"]), (True, ["psutil", "tesserocr"])]:
+        for full, packages in [
+            (False, ["psutil", "cffi"]),
+            (True, ["psutil", "cffi", "tesserocr"]),
+        ]:
             with (
                 self.subTest(full=full),
                 patch.object(build, "OCR", full),

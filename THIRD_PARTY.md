@@ -7,6 +7,8 @@ Aether's desktop shell, interface, artwork, provider adapters, job manager, hard
 | CPython | Application runtime | [PSF terms](notices/Python.txt), [source](https://www.python.org/downloads/source/) |
 | PySide6, Shiboken6 and Qt | Desktop widgets, private WebEngine renderer | [Qt for Python](https://doc.qt.io/qtforpython-6/licenses.html), [Qt sources](https://download.qt.io/official_releases/qt/6.12/6.12.1/), [Qt for Python sources](https://download.qt.io/official_releases/QtForPython/pyside6/), [LGPL 3](notices/LGPL-3.txt) and [GPL 3](notices/GPL-3.txt) |
 | Qt WebEngine and Chromium | Displaying bundled assets | [Qt WebEngine licensing and Chromium third-party notices](https://doc.qt.io/qt-6/qtwebengine-licensing.html) |
+| PyNaCl and libsodium | Authenticated local profile storage and password-based key derivation | [PyNaCl license](notices/pynacl.txt), [libsodium license](notices/libsodium.txt), [source](https://github.com/pyca/pynacl) |
+| cffi and pycparser | Bindings for local profile protection | [cffi license](notices/cffi.txt), [pycparser license](notices/pycparser.txt) |
 | psutil | Local system readings | [BSD 3-Clause](notices/psutil.txt), [source](https://github.com/giampaolo/psutil) |
 | Manrope, Latin variable font | Local typography | [SIL OFL 1.1](notices/Manrope.txt), from @fontsource-variable/manrope 6.0.0 |
 | Inno Setup 7.1.1 | Windows installer | [Jordan Russell and Martijn Laan, installer terms](https://github.com/jrsoftware/issrc/blob/is-7_1_1/license.txt) |

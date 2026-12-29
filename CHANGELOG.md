@@ -2,6 +2,21 @@
 
 This file tracks user-visible changes and known issues. Both editions include each change unless a section names an edition. In the app, open **Getting started → What’s new** to read the notes for your installation.
 
+## 0.4.0 · In development
+
+### Added
+
+- Use Profiles to create an encrypted local workspace, change its password, lock on inactivity, save an encrypted backup or restore a separate copy. Standard remains available. Lock immediately with Ctrl or Command + L.
+- In a protected profile, turn on optional Assistant chat history. Keep completed questions and replies for a day, week, month, 90 days, year or until deleted. Saved conversations retain the model icons and reply counts.
+
+### Fixed
+
+- Protected profile backups and retention changes remove expired saved turns first. The planner restores habits before checks, including a check moved to a newer habit.
+
+### Known issues
+
+- Profile names are visible when locked. Standard data, downloads, exports, earlier backups and external apps have separate storage. Keep your password safe. Aether cannot recover it.
+
 ## 0.3.1 · 2026-12-29
 
 ### Added

@@ -19,3 +19,4 @@ aether/ui/Manrope-LICENSE.txt -text -whitespace
 /companions/android/verify.py export-ignore
 /companions/ios/Tests export-ignore
 /.github export-ignore
+/AGENTS.md export-ignore

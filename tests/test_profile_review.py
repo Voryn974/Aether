@@ -1,0 +1,235 @@
+"""Profile lifecycle regressions using temporary local data and actual workspace handlers."""
+
+import secrets
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+from aether.app import Workspace
+from aether.edition import FULL
+from aether.profile_session import ProfileSession
+
+START = 1_800_000_000
+DAY = 86_400
+
+
+def at(seconds):
+    return patch("aether.chat_history.time.time", return_value=START + seconds)
+
+
+class ProfileReview(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        app = Workspace(self.root / "models", data_root=self.root / "standard", offline=True)
+        self.session = ProfileSession(app)
+        self.addCleanup(self.session.close)
+        self.password = secrets.token_urlsafe(18)
+        self.session.lock()
+
+    def action(self, name, chosen=None, **payload):
+        return self.session.submit("profile-" + name, {"confirm": True, **payload}, chosen)
+
+    def create(self, label="Reading", **settings):
+        self.action("create", label=label, password=self.password, **settings)
+        return self.session.app.profile_id
+
+    def open(self, uid):
+        self.session.lock()
+        self.action("unlock", id=uid, password=self.password)
+
+    def retention(self, days):
+        options = {"minutes": 5, "history": True, "days": days}
+        self.action("options", options=options)
+
+    def record(self, n):
+        source = {"provider": "ollama", "model": "sample", "identity": "sample"}
+        turn = {
+            "id": f"{n:032x}",
+            "question": f"Sample question {n}",
+            "answers": [{"source": source, "text": f"Answer {n}"}],
+        }
+        self.session.app.dispatch("chat-record", {"confirm": True, "id": "a" * 32, "turn": turn})
+
+    def expire_first_turn(self):
+        # The session is reopened seconds before the first turn expires.
+        uid = self.create()
+        with at(0):
+            self.retention(1)
+            self.record(1)
+        with at(DAY - 5):
+            self.open(uid)
+            self.record(2)
+        return uid
+
+    def test_backup_omits_expired_turns_before_a_chat_refresh(self):
+        self.expire_first_turn()
+        with at(DAY + 5):
+            backup = self.root / "copy.aether"
+            self.action("backup", chosen=backup)
+            # Read the stored backup before opening it in a workspace, where
+            # the ordinary on-open retention pass would mask the bug.
+            restored = self.session.folder.restore(backup, "Restored", self.password)
+            self.addCleanup(restored.close)
+            rows = restored.read("chat-history.json")["chats"]
+            self.assertEqual([t["question"] for t in rows[0]["turns"]], ["Sample question 2"])
+
+    def test_longer_retention_does_not_recover_expired_questions(self):
+        uid = self.expire_first_turn()
+        with at(DAY + 5):
+            self.retention(0)
+            self.open(uid)
+            result = self.session.app.dispatch("chat-history", {})
+            self.assertEqual(result["count"], 1)
+            turns = result["chats"][0]["turns"]
+            self.assertEqual([t["question"] for t in turns], ["Sample question 2"])
+
+    def test_history_and_retention_roll_back_together_if_saving_fails(self):
+        uid = self.create()
+        with at(0):
+            self.retention(30)
+            self.record(1)
+        with at(2 * DAY):
+            with (
+                patch("aether.protected._write", side_effect=OSError),
+                self.assertRaises(ValueError),
+            ):
+                self.retention(1)
+            for reopen in (False, True):
+                if reopen:
+                    self.open(uid)
+                self.assertEqual(self.session.status()["options"]["days"], 30)
+                self.assertEqual(self.session.app.dispatch("chat-history", {})["count"], 1)
+
+    def test_standard_name_is_reserved_for_the_unprotected_workspace(self):
+        with self.assertRaises(ValueError):
+            self.create("  StAnDaRd ")
+        self.assertEqual(self.session.status()["choices"], [])
+        self.assertFalse(self.action("standard")["protected"])
+
+    def test_retry_create_and_backup_after_save_failure(self):
+        with patch("aether.protected.os.fsync", side_effect=OSError), self.assertRaises(ValueError):
+            self.create()
+        self.assertEqual(self.session.status()["choices"], [])
+        self.create()
+        backup = self.root / "copy.aether"
+        with patch("aether.protected.os.fsync", side_effect=OSError), self.assertRaises(ValueError):
+            self.action("backup", chosen=backup)
+        self.assertFalse(backup.exists())
+        self.action("backup", chosen=backup)
+        saved = backup.read_bytes()
+        with self.assertRaises(ValueError):
+            self.action("backup", chosen=backup)
+        self.assertEqual(backup.read_bytes(), saved)
+
+    def test_profile_switch_does_not_inherit_history_or_unlock_the_offline_policy(self):
+        first = self.create()
+        self.retention(7)
+        self.record(1)
+        previous = self.session.app
+        self.session.lock()
+        self.create("Planning")
+        with self.assertRaises(ValueError):
+            previous.dispatch("chat-history", {})
+        self.assertTrue(self.session.app.locked)
+        self.assertEqual(self.session.app.dispatch("chat-history", {})["count"], 0)
+        self.open(first)
+        self.assertTrue(self.session.app.locked)
+        self.assertEqual(self.session.app.dispatch("chat-history", {})["count"], 1)
+
+    @unittest.skipUnless(FULL, "Planner is only included in Full.")
+    def test_reassigned_habit_check_survives_reopen(self):
+        uid = self.create()
+        planner = self.session.app.planner
+        habit = {"kind": "habit", "name": "Read", "start": "2025-01-01"}
+        (first,) = planner.save([habit])
+        (check,) = planner.save([{"kind": "check", "day": "2025-01-02", "habit": first["id"]}])
+        (second,) = planner.save([{**habit, "name": "Walk"}])
+        (moved,) = planner.save([{**check, "habit": second["id"]}])
+        self.open(uid)
+        entries = self.session.app.planner.snapshot()["entries"]
+        self.assertCountEqual(entries, [first, second, moved])
+
+
+class DesktopProfileReview(unittest.TestCase):
+    def test_lock_picker_and_idle_activity_are_independent_of_busy_api_workers(self):
+        from PySide6.QtCore import QBuffer, QUrl
+
+        from aether import desktop
+
+        session = SimpleNamespace(locked=False, generation=7, lock=Mock(return_value=True))
+        handler = SimpleNamespace(
+            session=session,
+            app=Mock(),
+            reply=Mock(),
+            slots=Mock(),
+            last_activity=0,
+            maintain=Mock(),
+            profile_locked=Mock(),
+            picker_ready=Mock(),
+        )
+        handler.slots.acquire.return_value = False
+
+        def send(action, data=b"{}"):
+            request = Mock()
+            request.requestUrl.return_value = QUrl("aether://app/api/" + action)
+            request.requestMethod.return_value = b"POST"
+            request.initiator.return_value = QUrl("aether://app")
+            device = QBuffer()
+            device.setData(data)
+            request.requestBody.return_value = device
+            handler.reply.reset_mock()
+            desktop.Protocol.requestStarted(handler, request)
+            handler.reply.assert_called_once_with(request, "application/json", b"{}")
+
+        send("activity")
+        handler.maintain.assert_called_once()
+        self.assertGreater(handler.last_activity, 0)
+        send("profile-lock", b'{"confirm": true}')
+        session.lock.assert_called_once()
+        handler.profile_locked.emit.assert_called_once()
+        session.locked = True
+        send("profile-ready")
+        handler.picker_ready.emit.assert_called_once()
+        handler.slots.acquire.assert_not_called()
+        handler.slots.release.assert_not_called()
+
+    def test_lock_or_switch_during_export_discards_the_previous_profile_output(self):
+        from aether import desktop
+
+        session = SimpleNamespace(locked=False, generation=1)
+        view = SimpleNamespace(handler=SimpleNamespace(session=session))
+        for locked in (True, False):
+            with self.subTest(locked=locked):
+                session.locked = False
+                request = Mock()
+                request.mimeType.return_value = "text/plain"
+                request.url.return_value.toString.return_value = "blob:aether://app/test"
+
+                def choose(*args, **kwargs):
+                    # Native file pickers can run a nested event loop.
+                    session.generation += 1
+                    session.locked = locked
+                    return "synthetic-export.txt", ""
+
+                with (
+                    patch.object(
+                        desktop.QFileDialog, "getSaveFileName", side_effect=choose
+                    ) as picker,
+                    patch.object(desktop, "isValid", return_value=True),
+                ):
+                    desktop.Window.save_media(view, request)
+                picker.assert_called_once()
+                request.accept.assert_not_called()
+                request.cancel.assert_called_once()
+
+    def test_queued_desktop_result_only_reaches_its_own_profile(self):
+        from aether import desktop
+
+        handler = SimpleNamespace(session=SimpleNamespace(generation=9), reply=Mock())
+        request = object()
+        desktop.Protocol._deliver(handler, request, "application/json", b"{}", 8)
+        handler.reply.assert_not_called()
+        desktop.Protocol._deliver(handler, request, "application/json", b"{}", 9)
+        handler.reply.assert_called_once_with(request, "application/json", b"{}")

@@ -13,6 +13,8 @@ These counts describe the release candidate built from the 0.3.1 source. Later d
 
 Python counts exclude a Windows-only drive test skipped on Linux. The Windows build runs that check separately. The Linux tests include a real network isolation check. Both packages have overlapping coverage. The desktop tests drive the actual Qt interface, mainly with temporary profiles, synthetic examples and simulated service responses. The JavaScript counts refer to individual test cases.
 
+All eleven public download hashes matched the signed GitHub provenance and the release commit. Both GitHub-generated source archives matched the 252-file Full export. The Base source contains 182 files. Neither edition includes test cases. The published portable and Debian packages each passed the offline and isolated launches for both editions. Both Intel Mac jobs needed the unfocused launch check after the hosted IconServices block.
+
 ## Checks added for 0.3.1
 
 - Verified single-model chat, switching models and explicit comparisons through the desktop with synthetic replies. Checked duplicate names across providers, repeat answers, error handling, drafts, the model list and light mode.

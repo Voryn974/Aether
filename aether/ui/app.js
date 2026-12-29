@@ -1,3 +1,6 @@
+import { api } from "./desktop-api.js";
+import { profiles } from "./profiles.js";
+import { transcripts } from "./transcripts.js";
 import { comfyGuide, loraCatalog, publicResults } from "./adapters.js";
 import { loraFiles } from "./adapter-options.js";
 import { initStudio } from "./studio.js";
@@ -60,25 +63,6 @@ for (const x of document.querySelectorAll("[data-icon]")) {
   x.prepend(icon(x.dataset.icon, size));
 }
 drawOrb($("orb"));
-async function api(action, data = {}) {
-  let res;
-  try {
-    res = await fetch("/api/" + action, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(data),
-      credentials: "omit",
-      redirect: "error",
-      cache: "no-store",
-    });
-  } catch {
-    throw Error("Aether cannot reach its desktop service. Restart the app.");
-  }
-  if (action === "media" && res.headers.get("content-type") !== "application/json") return res.blob();
-  const result = await res.json();
-  if (result.error) throw Error(result.error);
-  return result;
-}
 // A throttled, empty message to the local Qt protocol. Never record the key,
 // pointer position or target. Background API calls are not user activity.
 let lastInput = -Infinity;
@@ -352,7 +336,9 @@ function sync() {
   $("compare").classList.toggle("on", selection.length > 1);
   $("note").textContent = selectedCloud().length
     ? "Review the full prompt and any custom instructions before sending to the cloud."
-    : "Aether keeps chats in memory for this session.";
+    : transcripts.enabled
+      ? "Completed chats are saved in this encrypted profile."
+      : "Aether keeps chats in memory for this session.";
   $("context").disabled = selection.length > 0 && selectedCloud().length === selection.length;
   $("context").lastChild.textContent = $("context").disabled
     ? "Prompt only"
@@ -726,6 +712,12 @@ function sessions() {
         ))
       )
         return;
+      try {
+        await transcripts.forget(chat);
+      } catch (error) {
+        problem(error);
+        return;
+      }
       chat.pending.forEach(stop);
       chats = chats.filter((c) => c !== chat);
       if (chat === current) {
@@ -748,7 +740,7 @@ function renderChat() {
   $("hero").hidden = $("quick").hidden = !!current;
   $("messages").hidden = !current;
   $("chat").classList.toggle("talking", !!current);
-  $("messages").replaceChildren(...(current?.turns.map((t) => t.node) || []));
+  $("messages").replaceChildren(...(current?.turns.map(turnNode) || []));
   $("messages").scrollTop = $("messages").scrollHeight;
   $("send").replaceChildren(icon(current?.pending.length ? "stop" : "send", 21));
   $("send").title = current?.pending.length ? "Stop replies" : "Send message (Enter)";
@@ -809,7 +801,11 @@ function newChat() {
 }
 $("new").onclick = newChat;
 document.addEventListener("keydown", (e) => {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "n" && !document.querySelector("dialog[open]")) {
+  if (
+    (e.ctrlKey || e.metaKey) &&
+    e.key.toLowerCase() === "n" &&
+    !document.querySelector("dialog[open]")
+  ) {
     e.preventDefault();
     newChat();
   }
@@ -898,6 +894,45 @@ function history(chat, t, length) {
   }
   return items;
 }
+function answerFrame(answer, count, out) {
+  const model = box(
+    "grow truncate",
+    count > 1 ? answer.source.model : answer.source.name + " · " + answer.source.model,
+  );
+  model.title = sourceLabel(answer.source);
+  const head = row(modelMark(answer.source), model);
+  const panel = box("answer", head, out);
+  return { head, panel };
+}
+function completeAnswer(answer, count, { head, panel }, out) {
+  out.replaceWith(prose(answer.text));
+  if (count > 1)
+    panel.append(
+      make("span", "answer-host", answer.source.name + (answer.source.local ? " · Local" : " · Cloud")),
+    );
+  if (answer.text.length <= 4000)
+    head.append(
+      tool("Open in speech studio", "wave", () => {
+        studio.speech(answer.text);
+        go("studio", "speech");
+      }),
+    );
+  head.append(tool("Save to Obsidian", "book", () => saveNote(answer.text, "Assistant response")));
+  head.append(tool("Copy response", "copy", () => copy(answer.text)));
+}
+function turnNode(turn) {
+  if (turn.node) return turn.node;
+  const count = turn.answers.length;
+  const list = box("answers" + (count > 1 ? " multi" : ""));
+  for (const answer of turn.answers) {
+    const out = box("");
+    const frame = answerFrame(answer, count, out);
+    list.append(frame.panel);
+    completeAnswer(answer, count, frame, out);
+  }
+  turn.node = box("turn", box("question", turn.question), list);
+  return turn.node;
+}
 async function send() {
   const text = $("prompt").value.trim();
   if (!text) {
@@ -932,7 +967,10 @@ async function send() {
   const chat = current;
   if (!chat.turns.length) chat.name = text.slice(0, 65);
   const answers = box("answers" + (targets.length > 1 ? " multi" : ""));
+  const record = transcripts.recorder(chat, text);
+  let remaining = targets.length;
   const turn = {
+    question: text,
     prompt,
     answers: [],
     node: box("turn", box("question", text, attachment ? hint(attachment.name) : null), answers),
@@ -941,13 +979,7 @@ async function send() {
     const control = {},
       answer = { target, source: answerSource(target, provider(target.provider), labelModel(target)) },
       out = box("waiting", "Thinking…");
-    const model = box(
-      "grow truncate",
-      targets.length > 1 ? answer.source.model : answer.source.name + " · " + answer.source.model,
-    );
-    model.title = sourceLabel(answer.source);
-    const head = row(modelMark(answer.source), model);
-    const panel = box("answer", head, out);
+    const { head, panel } = answerFrame(answer, targets.length, out);
     answers.append(panel);
     chat.pending.push(control);
     turn.answers.push(answer);
@@ -975,24 +1007,7 @@ async function send() {
     )
       .then((result) => {
         answer.text = result.text;
-        out.replaceWith(prose(answer.text));
-        if (targets.length > 1)
-          panel.append(
-            make(
-              "span",
-              "answer-host",
-              answer.source.name + (answer.source.local ? " · Local" : " · Cloud"),
-            ),
-          );
-        if (answer.text.length <= 4000)
-          head.append(
-            tool("Open in speech studio", "wave", () => {
-              studio.speech(answer.text);
-              go("studio", "speech");
-            }),
-          );
-        head.append(tool("Save to Obsidian", "book", () => saveNote(answer.text, "Assistant response")));
-        head.append(tool("Copy response", "copy", () => copy(answer.text)));
+        completeAnswer(answer, targets.length, { head, panel }, out);
       })
       .catch((e) => {
         out.replaceWith(box("bad", control.stop ? "Stopped." : e.message));
@@ -1016,6 +1031,7 @@ async function send() {
       })
       .finally(() => {
         chat.pending = chat.pending.filter((c) => c !== control);
+        if (--remaining === 0 && chats.includes(chat)) record(turn.answers);
         if (current === chat) {
           const scroll = $("messages").scrollTop;
           renderChat();
@@ -1036,6 +1052,7 @@ async function copy(text) {
   }
 }
 function clearMemory() {
+  transcripts.revokePending();
   epoch++;
   planner?.clearSession();
   committee?.clearSession();
@@ -1200,7 +1217,7 @@ async function showPrivacy() {
         !(await confirmAction(
           "Clear this session?",
           para(
-            "This stops the managed chat model, forgets prompts, chats, keys, previews, Inbox messages, drafts and vault access, turns off external access and requests cancellation. Already sent prompts, downloaded models and files saved by runtimes are unaffected.",
+            "This stops the managed model, disconnects services and clears session chats, keys, previews, messages, drafts and vault access. Already sent prompts, saved chats, downloaded models and runtime files are unaffected. Erase saved chats in Profiles.",
           ),
           "Clear session",
           "danger",
@@ -1251,6 +1268,7 @@ async function showPrivacy() {
 }
 async function start() {
   await Promise.all([refresh(), appearance.load(), instructions.load()]);
+  chats = await profiles.init(sync);
   renderChat();
   if (state.full) {
     const { initPlanner } = await import("./planner.js");
@@ -1682,7 +1700,13 @@ function machine() {
           g.name,
           g.unified ? "Unified memory" : format(g.vram) + " VRAM · " + format(g.free) + " free",
         ])
-      : [["Graphics", "GPU details unavailable", "Check local devices below. Some drivers omit memory readings."]]),
+      : [
+          [
+            "Graphics",
+            "GPU details unavailable",
+            "Check local devices below. Some drivers omit memory readings.",
+          ],
+        ]),
   ];
   return stack(
     box("cards", ...values.map((v) => box("card stack", title(v[0]), heading(v[1]), hint(v[2])))),

@@ -339,7 +339,10 @@ class InboxSessionTests(unittest.TestCase):
         self.enable()
         self.connect()
         handler = SimpleNamespace(
-            app=self.app, expired=Mock(), last_activity=time.monotonic() - 1200
+            app=self.app,
+            session=SimpleNamespace(locked=False),
+            expired=Mock(),
+            last_activity=time.monotonic() - 1200,
         )
         Protocol.maintain(handler)
         handler.expired.emit.assert_not_called()

@@ -35,7 +35,8 @@
     <link rel="stylesheet" href="workouts.css" />
     <!-- full:end -->
     <link rel="stylesheet" href="tips.css" />
-    <script src="app.js" type="module"></script>
+    <link rel="stylesheet" href="profiles.css" />
+    <script src="boot.js" type="module"></script>
   </head>
   <body data-workspace="planner" data-page="today">
     <div id="backdrop" aria-hidden="true"><div id="wallpaper"></div></div>
@@ -62,6 +63,7 @@
         <button data-screen="library" data-icon="cube">Models</button>
       </nav>
       <div class="spacer"></div>
+      <button id="rail-profiles" data-icon="lock" aria-haspopup="dialog">Profiles</button>
       <button
         class="rail-look"
         data-appearance
@@ -99,7 +101,7 @@
         <button data-screen="usage" data-icon="chart">Usage</button>
       </nav>
       <section class="recents">
-        <div class="smalltitle">Session chats</div>
+        <div class="smalltitle" id="chat-list-label">Session chats</div>
         <div id="sessions"></div>
       </section>
       <button id="device" title="View hardware details">
@@ -113,6 +115,7 @@
           Appearance
         </button>
         <button data-screen="privacy" data-icon="shield">Privacy &amp; keys</button>
+        <button id="profiles" data-icon="lock" aria-haspopup="dialog">Profiles</button>
         <button id="guide" data-icon="help">Getting started</button>
       </nav>
     </aside>

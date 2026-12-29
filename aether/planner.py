@@ -404,11 +404,48 @@ def _disk(root, create):
             temp.unlink(missing_ok=True)
 
 
+def _snapshot(db):
+    # Keep the planner portable without saving a SQLite file, journal or SQL
+    # statement. Re-validate rows on both sides of the protected boundary.
+    return {
+        "goals": _read_goals(db),
+        "entries": [_decode(row) for row in db.execute("SELECT * FROM entries ORDER BY rowid")],
+    }
+
+
+def _memory_planner(profile):
+    data = profile.read("planner.json") if profile is not None else None
+    db = _connect()
+    if data is None:
+        return db
+    try:
+        if set(data) != {"goals", "entries"} or not isinstance(data["entries"], list):
+            raise ValueError(_UNREADABLE)
+        with db:
+            db.execute("BEGIN")
+            _write_goals(db, _goals(data["goals"]))
+            items = [_entry(item) for item in data["entries"]]
+            # A check can be reassigned to a habit created after the check.
+            # Keep relative order within each group while restoring parents first.
+            for item in sorted(items, key=lambda entry: entry["kind"] != "habit"):
+                if "id" not in item:
+                    raise ValueError(_UNREADABLE)
+                _write_entry(db, item, update=False)
+            _check_starts(db, items)
+        return db
+    except (ValueError, TypeError, KeyError, sqlite3.Error):
+        db.close()
+        raise ValueError(_UNREADABLE) from None
+
+
 class Planner:
     """Serialized local transactions. Use an isolated memory database for a temporary session."""
 
     def __init__(self, root: Path | None = None):
-        self._root = Path(root).absolute() if root is not None else None
+        from .protected import ProtectedProfile
+
+        self._protected = root if isinstance(root, ProtectedProfile) else None
+        self._root = Path(root).absolute() if root is not None and not self._protected else None
         self._memory = None
         self._closed = False
         self._lock = threading.Lock()
@@ -421,13 +458,16 @@ class Planner:
             try:
                 if self._root is None:
                     if self._memory is None:
-                        self._memory = _connect()
+                        self._memory = _memory_planner(self._protected)
                     connection = nullcontext(self._memory)
                 else:
                     connection = _disk(self._root, create)
                 with connection as db, db:
                     db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
                     yield db
+                    if self._protected is not None and write:
+                        # A failed save rolls the SQLite transaction back too.
+                        self._protected.write("planner.json", _snapshot(db))
             except sqlite3.IntegrityError:
                 raise ValueError("This habit or grocery item has already been checked.") from None
             except (OSError, sqlite3.Error, UnicodeError):
@@ -449,6 +489,10 @@ class Planner:
                 if entry["kind"] == "habit"
             }
             return {"entries": entries, "goals": _read_goals(db), "streaks": streaks}
+
+    def snapshot(self) -> dict:
+        with self._transaction() as db:
+            return _snapshot(db)
 
     def save(self, entries: list[dict]) -> list[dict]:
         _batch(entries)
