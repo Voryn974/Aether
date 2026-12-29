@@ -15,6 +15,7 @@ Python counts exclude a Windows-only drive test skipped on Linux and one planner
 
 ## Checks added for 0.7.0
 
+- Delayed the local device scan while refreshing Hardware and completing a checkpoint import. Checked dismissal, immediate retries, late errors and keyboard focus. The test uses simulated hardware and requires approval before each render.
 - At 720 × 580, edited a personal Activity note with the keyboard, filtered the agent out and refreshed the list during Save and Escape. Checked that focus remained visible at 1× and at 1.5× with 18 px minimum text. The offscreen test simulated a roster refresh without running a model.
 - Rehearsed Linux package upgrades from 0.5 to 0.6 with both public Debian packages in separate temporary roots. Checked paths, links, contents and removal while keeping a synthetic profile. This used unprivileged ownership mapping and did not configure system dependencies.
 

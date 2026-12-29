@@ -81,13 +81,13 @@ export function initRenderCheck(ctx, busy, redraw) {
   let history = [],
     current = null,
     epoch = 0;
-  let hardwareUpdate, studioUpdate;
+  let hardwareUpdate, hardwareButton, studioUpdate;
 
   function clear() {
     epoch++;
     if (current) ctx.stop(current.control);
     history = [];
-    current = hardwareUpdate = studioUpdate = null;
+    current = hardwareUpdate = hardwareButton = studioUpdate = null;
   }
 
   function status() {
@@ -248,6 +248,45 @@ export function initRenderCheck(ctx, busy, redraw) {
       ),
       [btn("Close", null, closeModal), go],
     );
+    if (!draft) model.focus();
+  }
+
+  function focusHardwareCheck() {
+    if (ctx.active() !== "library" || !hardwareButton?.isConnected || hardwareButton.disabled) return;
+    const dialog = $("dialog");
+    const active = document.activeElement;
+    if (!dialog.open && (active === document.body || dialog.contains(active))) hardwareButton.focus();
+  }
+
+  // Hardware can repaint from a newer inventory while the local scan is running.
+  // The open dialog owns the response, even if the original button is replaced.
+  async function scanHardware() {
+    const ticket = epoch;
+    const dialog = $("dialog");
+    const pending = para("Reading local checkpoints and render devices…");
+    pending.setAttribute("role", "status");
+    modal("Check render speed", pending, [btn("Close", null, closeModal)]);
+    const ownsDialog = () =>
+      ticket === epoch && ctx.active() === "library" && dialog.open && pending.isConnected;
+    function returnFocus() {
+      if (dialog.open) return; // A queued close from an earlier dialog.
+      dialog.removeEventListener("close", returnFocus);
+      if (ticket === epoch) focusHardwareCheck();
+    }
+    dialog.addEventListener("close", returnFocus);
+    try {
+      const data = await ctx.api("image-components", { provider: "diffusion" });
+      if (!ownsDialog()) return null;
+      // A completed import can switch the library to Installed during a scan.
+      if (!hardwareButton?.isConnected || hardwareButton.disabled) {
+        pending.textContent = "The model library changed. Reopen Hardware and try again.";
+        return null;
+      }
+      return data;
+    } catch (error) {
+      if (ownsDialog()) pending.textContent = error.message || "Could not read local devices.";
+      return null;
+    }
   }
 
   function trigger(draft, available) {
@@ -256,24 +295,29 @@ export function initRenderCheck(ctx, busy, redraw) {
       draft
         ? history.find((r) => r.model === draft.model && r.device === (draft.device || "cpu"))
         : history[0];
-    const button = commitButton(
+    const makeButton = draft ? commitButton : btn;
+    const button = makeButton(
       "Check render speed",
       "clock",
       async () => {
+        if (!button.isConnected || $("dialog").open) return;
         if (current) return progress(current);
         if (busy()) return toast("Finish the active job first.");
         const ticket = epoch;
         const screen = ctx.active();
-        const data = available || (await ctx.api("image-components", { provider: "diffusion" }));
-        if (ticket !== epoch || screen !== ctx.active() || !button.isConnected || $("dialog").open)
-          return;
+        const data = draft
+          ? available || (await ctx.api("image-components", { provider: "diffusion" }))
+          : await scanHardware();
+        if (!data || ticket !== epoch || screen !== ctx.active()) return;
+        if (draft && (!button.isConnected || $("dialog").open)) return;
         const models = data.checkpoints || [];
         if (!models.length || (draft && !models.some((m) => m.id === draft.model))) {
-          return modal(
+          modal(
             "Check render speed",
             para("Install and select a complete SD checkpoint first."),
             [btn("Close", null, closeModal), btn("Browse models", "cube", ctx.browseImages)],
           );
+          return $("close").focus();
         }
         const previous = draft
           ? latest()
@@ -298,7 +342,15 @@ export function initRenderCheck(ctx, busy, redraw) {
       summary.hidden = !summary.textContent;
     };
     if (draft) studioUpdate = update;
-    else hardwareUpdate = update;
+    else {
+      // A dismissed scan can return focus before the refreshed panel is attached.
+      if (hardwareButton === document.activeElement)
+        queueMicrotask(() => {
+          if (hardwareButton === button) focusHardwareCheck();
+        });
+      hardwareButton = button;
+      hardwareUpdate = update;
+    }
     update();
     return { panel: row(button, summary), update };
   }

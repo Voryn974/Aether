@@ -18,7 +18,7 @@ The CPU engine is separate on Windows and Linux. A missing Vulkan driver leaves 
 
 ## Check render speed
 
-1. Open **Model library → Hardware → Check render speed** or choose **Check render speed** under **Render device** in Studio. Select an installed SD checkpoint, a CPU or GPU, and a square resolution. Start at 256 × 256 if memory is tight.
+1. Open **Model library → Hardware → Check render speed** or choose **Check render speed** under **Render device** in Studio. Hardware reads the local checkpoints and devices first. You can close this scan and try again. Rendering starts only after approval. Select an installed SD checkpoint, a CPU or GPU, and a square resolution. Start at 256 × 256 if memory is tight.
 2. Review the settings and choose **Run local check**. Allow seconds to several minutes. The engine has a 30-minute limit after verification and setup. Use **Cancel check** to stop. **Hide** leaves the job running. Open **Check render speed** again to cancel it.
 3. To compare cards, run the same checkpoint and size on each one. The dialog identifies the shortest total time among the most recent matching checks. In Studio, **Use this device and size** updates just the main render device, width and height. Review any existing stage overrides before generating.
 

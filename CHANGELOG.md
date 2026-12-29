@@ -16,6 +16,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Fixed
 
+- **Check render speed** now opens on the first click even while the hardware list refreshes. You can close the device scan and retry without waiting for the previous results.
 - Saving or canceling a private Activity note now brings its button back into view, even when a task finishes during the edit. If the note stops matching your search, focus returns to the search field.
 - Linux launchers now use a single menu category to avoid duplicate entries on some desktops.
 - A chat now stays in its new project after a quick reply, even if you close the move dialog during a slow save. Other chats remain usable. Moving a chat away and back or changing one-time references cancels pending cloud approval without losing the draft.
