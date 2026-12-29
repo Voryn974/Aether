@@ -112,7 +112,9 @@ class MacBuildTests(unittest.TestCase):
             patch.object(desktop_build.platform, "machine", return_value="x86_64"),
             patch.object(mac, "_require_arches") as check,
             patch.object(mac.subprocess, "run") as run,
+            patch.object(mac.subprocess, "Popen") as opened,
         ):
+            opened.return_value.__enter__.return_value.wait.return_value = 0
             desktop_build.check_launch(self.root)
             self.assertEqual(
                 dict(call.args for call in check.call_args_list),
@@ -120,10 +122,28 @@ class MacBuildTests(unittest.TestCase):
             )
             commands = [call.args[0] for call in run.call_args_list]
             self.assertIn("--all-architectures", commands[0])
-            self.assertEqual(commands[-1], [str(app), "--offline", "--check"])
+            self.assertEqual(opened.call_args.args[0], [str(app), "--offline", "--check"])
             self.assertFalse(any("--version" in cmd for cmd in commands))
             for engine in engines:
                 self.assertIn(["/usr/bin/codesign", "--verify", "--strict", str(engine)], commands)
             helper.unlink()
             with self.assertRaisesRegex(ValueError, "QtWebEngineProcess"):
                 mac.verify_application(contents, universal=True)
+
+    def test_macos_only_retries_an_iconservices_focus_timeout(self):
+        with (
+            patch.object(desktop_build.sys, "platform", "darwin"),
+            patch.object(mac.subprocess, "Popen") as opened,
+            patch.object(mac.subprocess, "run") as run,
+        ):
+            desktop = opened.return_value.__enter__.return_value
+            timeout = mac.subprocess.TimeoutExpired("Aether", 75)
+            desktop.wait.side_effect = [timeout, 1, timeout]
+            desktop.poll.return_value = None
+            trace = self.root / "sample.txt"
+            trace.write_text("Call graph: becomeKeyWindow ISIconManager", "utf-8")
+            desktop_build._launch_desktop(self.root / "program", {}, str(self.root))
+            self.assertEqual(run.call_args.kwargs["env"]["AETHER_CHECK_INACTIVE"], "1")
+            trace.write_text("Call graph: SomeOtherError", "utf-8")
+            with self.assertRaises(mac.subprocess.TimeoutExpired):
+                desktop_build._launch_desktop(self.root / "program", {}, str(self.root))

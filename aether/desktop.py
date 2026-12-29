@@ -6,6 +6,7 @@ No listening UI port, general-purpose JS/Python bridge, or browser profile.
 from __future__ import annotations
 
 import json
+import os
 import sys
 import threading
 import time
@@ -388,6 +389,11 @@ def run(workspace, *, check=False):
     qt.setApplicationName(NAME)
     window = Window(workspace)
     frame = frame_for(window)
+    if check and sys.platform == "darwin" and os.environ.get("AETHER_CHECK_INACTIVE") == "1":
+        # Some hosted Mac sessions have no responsive IconServices agent when
+        # AppKit requests a key window. Still show the real Cocoa web view.
+        frame.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        frame.setWindowFlag(Qt.WindowType.WindowDoesNotAcceptFocus)
     frame.show()
     if check:
         # Verify required native dependencies as well as the desktop bridge.

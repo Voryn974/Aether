@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 from . import __version__, isolation
@@ -56,14 +57,20 @@ def main(argv=None):
     ):
         os.environ.pop(name, None)
     app = None
+    check_home = None
     try:
         if args.isolated:
             isolation.enter()
+        # A packaging check must never read the operator's settings or model
+        # index. Keep the real OS home intact for native services on macOS.
+        if args.check:
+            check_home = tempfile.TemporaryDirectory(prefix="aether-check-")
+        data_root = Path(check_home.name) if check_home else Path.home() / ".aether"
         app = Workspace(
-            args.models.expanduser().absolute(),
+            data_root / "models" if check_home else args.models.expanduser().absolute(),
             isolated=args.isolated,
             offline=args.offline,
-            data_root=Path.home() / ".aether",
+            data_root=data_root,
         )
         if args.isolated:
             isolation.start_services(
@@ -89,6 +96,8 @@ def main(argv=None):
             app.close()
         if args.isolated:
             isolation.shutdown()
+        if check_home:
+            check_home.cleanup()
 
 
 if __name__ == "__main__":

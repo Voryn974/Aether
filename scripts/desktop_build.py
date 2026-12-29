@@ -87,7 +87,11 @@ def check_launch(root: Path, *, mac_name="Aether.app") -> None:
         app = root / "Aether" / ("Aether" + ext)
         internal = app.parent / "_internal"
     with tempfile.TemporaryDirectory(prefix="aether-check-") as tmp:
-        env = dict(os.environ, HOME=tmp, USERPROFILE=tmp)
+        env = (
+            dict(os.environ)
+            if sys.platform == "darwin"
+            else dict(os.environ, HOME=tmp, USERPROFILE=tmp)
+        )
         if sys.platform == "linux":
             env.update(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software")
         engines = [("runtime", "llama-server"), ("diffusion", "sd-cli")]
@@ -128,6 +132,7 @@ def _launch_desktop(app: Path, env: dict, tmp: str) -> None:
         try:
             result = desktop.wait(timeout=75)
         except subprocess.TimeoutExpired:
+            callgraph = ""
             trace = Path(tmp) / "sample.txt"
             try:
                 subprocess.run(
@@ -143,7 +148,17 @@ def _launch_desktop(app: Path, env: dict, tmp: str) -> None:
             finally:
                 if desktop.poll() is None:
                     desktop.kill()
-            raise
+            if "ISIconManager" not in callgraph or "becomeKeyWindow" not in callgraph:
+                raise
+            print(
+                "IconServices blocked window activation. Retrying with an inactive Cocoa window.",
+                flush=True,
+            )
+            desktop.wait(timeout=15)
+            subprocess.run(
+                command, check=True, env=dict(env, AETHER_CHECK_INACTIVE="1"), cwd=tmp, timeout=120
+            )
+            return
         if result:
             raise subprocess.CalledProcessError(result, command)
 
