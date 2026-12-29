@@ -35,11 +35,14 @@
     <link rel="stylesheet" href="workouts.css" />
     <!-- full:end -->
     <link rel="stylesheet" href="tips.css" />
+    <link rel="stylesheet" href="theme.css" />
     <link rel="stylesheet" href="profiles.css" />
     <script src="boot.js" type="module"></script>
   </head>
   <body data-workspace="planner" data-page="today">
-    <div id="backdrop" aria-hidden="true"><div id="wallpaper"></div></div>
+    <div id="backdrop" aria-hidden="true">
+      <div id="wall-motion"><div id="wallpaper"></div></div>
+    </div>
     <!-- full:start -->
     <aside id="rail" aria-label="Daily workspace">
       <button class="rail-brand" data-screen="today" aria-label="Aether home" title="Aether home">
@@ -283,6 +286,9 @@
     <dialog id="appearance" aria-labelledby="appearance-title">
       <div class="look-head row">
         <h2 id="appearance-title" data-icon="palette">Appearance</h2>
+        <div class="spacer"></div>
+        <button id="look-undo" class="icon" data-icon="undo" aria-label="Undo change" title="Undo change"></button>
+        <button id="look-redo" class="icon" data-icon="undo" aria-label="Redo change" title="Redo change"></button>
         <button
           id="look-close"
           class="icon"
@@ -290,57 +296,64 @@
           aria-label="Close without saving"
         ></button>
       </div>
+      <div id="look-tabs" role="tablist" aria-label="Appearance settings"></div>
       <div class="look-body">
-        <div class="look-group">
-          <h3 id="mode-label">Window mode</h3>
-          <div id="modes" role="group" aria-labelledby="mode-label"></div>
-          <label class="adjust" id="opacity-field" hidden
-            >Window opacity <input id="opacity" type="range" min="10" max="95" /><output
-              for="opacity"
-            ></output>
-          </label>
-          <p id="glass-note" class="hint" hidden></p>
-        </div>
-        <div class="look-group">
-          <div class="row">
-            <h3 id="accent-label">Accent color</h3>
-            <span id="accent-hex"></span>
+        <section id="look-theme" role="tabpanel" aria-labelledby="tab-theme">
+          <div class="look-group">
+            <h3 id="mode-label">Window mode</h3>
+            <div id="modes" role="group" aria-labelledby="mode-label"></div>
+            <label class="adjust" id="opacity-field" hidden
+              >Window opacity <input id="opacity" type="range" min="10" max="95" /><output
+                for="opacity"
+              ></output>
+            </label>
+            <p id="glass-note" class="hint" hidden></p>
           </div>
-          <div id="swatches" role="group" aria-labelledby="accent-label"></div>
-        </div>
-        <div class="look-group" id="wallpaper-group">
-          <h3 id="back-label">Background</h3>
-          <div id="backgrounds" role="group" aria-labelledby="back-label"></div>
-          <input id="imagefile" type="file" accept="image/png,image/jpeg,image/webp" hidden />
-          <div class="row">
-            <button class="secondary" data-icon="image" id="choose-wall">
-              <span>Choose local image</span>
-            </button>
-            <button
-              id="remove-wall"
-              class="icon"
-              data-icon="trash"
-              title="Remove custom background"
-              aria-label="Remove custom background"
-              hidden
-            ></button>
+          <div class="look-group">
+            <div class="row">
+              <h3 id="accent-label">Accent color</h3>
+              <span id="accent-hex"></span>
+            </div>
+            <div id="swatches" role="group" aria-labelledby="accent-label"></div>
           </div>
-          <p id="custom-note" class="hint" hidden></p>
-          <div id="effects" hidden>
-            <label class="adjust"
-              >Image strength<input id="strength" type="range" min="0" max="100" /><output
-                for="strength"
-              ></output
-            ></label>
-            <label class="adjust"
-              >Image blur<input id="blur" type="range" min="0" max="24" /><output for="blur"></output
-            ></label>
+          <div class="look-group" id="wallpaper-group">
+            <h3 id="back-label">Background</h3>
+            <div id="backgrounds" role="group" aria-labelledby="back-label"></div>
+            <input id="imagefile" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+            <div class="row">
+              <button class="secondary" data-icon="image" id="choose-wall">
+                <span>Choose local image</span>
+              </button>
+              <button
+                id="remove-wall"
+                class="icon"
+                data-icon="trash"
+                title="Remove custom background"
+                aria-label="Remove custom background"
+                hidden
+              ></button>
+            </div>
+            <p id="custom-note" class="hint" hidden></p>
+            <div id="effects" hidden>
+              <label class="adjust"
+                >Image strength<input id="strength" type="range" min="0" max="100" /><output
+                  for="strength"
+                ></output
+              ></label>
+              <label class="adjust"
+                >Image blur<input id="blur" type="range" min="0" max="24" /><output for="blur"></output
+              ></label>
+            </div>
           </div>
-        </div>
-        <div class="row look-motion">
-          <label for="motion">Animate assistant orb</label>
-          <input type="checkbox" id="motion" />
-        </div>
+          <div class="row look-motion">
+            <label for="motion">Animate assistant orb</label>
+            <input type="checkbox" id="motion" />
+          </div>
+        </section>
+        <section id="look-colors" role="tabpanel" aria-labelledby="tab-colors" hidden></section>
+        <section id="look-layout" role="tabpanel" aria-labelledby="tab-layout" hidden></section>
+        <section id="look-backdrop" role="tabpanel" aria-labelledby="tab-backdrop" hidden></section>
+        <section id="look-saved" role="tabpanel" aria-labelledby="tab-saved" hidden></section>
         <p class="hint" id="look-info">Changes preview live. Save to remember them on this device.</p>
         <p id="look-error" role="alert" class="bad" hidden></p>
       </div>

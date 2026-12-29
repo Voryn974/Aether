@@ -2,7 +2,7 @@
 
 Aether is a desktop AI assistant for Windows, macOS and Linux. Chat with a model on your computer, compare answers from several models or create an image from a prompt and a reference photo. External access starts off. You choose when to use a cloud provider.
 
-**[Install Aether](docs/install.md)** · [What’s new](CHANGELOG.md) · [Roadmap](docs/roadmap.md) · [Profiles](docs/profiles.md) · [Model downloads](docs/models.md) · [Image generation](docs/studio.md) · [Privacy](SECURITY.md)
+**[Install Aether](docs/install.md)** · [What’s new](CHANGELOG.md) · [Roadmap](docs/roadmap.md) · [Profiles](docs/profiles.md) · [Appearance](docs/appearance.md) · [Model downloads](docs/models.md) · [Image generation](docs/studio.md) · [Privacy](SECURITY.md)
 
 ![Assistant with local-only mode and the Tips panel open](docs/screenshots/tips.png)
 
@@ -530,7 +530,11 @@ See the [Studio walkthrough](docs/studio.md), [CPU and GPU settings](docs/render
 
 1. Open Appearance and choose a window mode and accent. Semi-transparent adds an opacity control.
 2. Choose a background or a local image and adjust strength and blur. Transparent mode hides the background.
-3. Select Save changes to keep these settings on this device.
+3. Colors lets you adjust surfaces, text, borders and both accents. Aether adapts shades for contrast while keeping your picks.
+4. Use Layout to change fonts, spacing, corner radius and surface opacity. Backdrop controls cropping, color effects and optional motion.
+5. Try a starting point in Saved or name your own theme. JSON exports omit names, local pictures and other presets.
+6. Undo a change or choose Cancel to return to your saved look. Reset restores the defaults while keeping your collection.
+7. Select Save changes to keep these settings on this device.
 
 </details>
 

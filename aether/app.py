@@ -8,7 +8,7 @@ from collections import deque
 from pathlib import Path
 
 from . import __version__, generation, image_options, models
-from .appearance import DEFAULTS, AppearanceStore
+from .appearance import DEFAULTS, THEME_DEFAULTS, AppearanceStore, portable_theme
 from .chat_history import ChatHistory
 from .committee import Committee
 from .edition import FULL
@@ -572,7 +572,13 @@ class Workspace:
                 raise ValueError("Confirm deleting the saved instructions.")
             return self.instructions.reset()
         if action == "appearance":
-            return {"preferences": self.appearance.read(), "defaults": DEFAULTS.copy()}
+            return {
+                "preferences": self.appearance.read(),
+                "defaults": DEFAULTS.copy(),
+                "themeDefaults": THEME_DEFAULTS.copy(),
+            }
+        if action == "appearance-theme":
+            return portable_theme(p)
         if action == "appearance-save":
             self.appearance.save(p)
             return {}

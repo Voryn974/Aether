@@ -13,7 +13,13 @@ from pathlib import Path
 from unittest.mock import patch
 
 from aether import appearance, png
-from aether.appearance import DEFAULTS, MAX_APPEARANCE_BODY, AppearanceStore
+from aether.appearance import (
+    DEFAULTS,
+    MAX_APPEARANCE_BODY,
+    THEME_DEFAULTS,
+    AppearanceStore,
+    portable_theme,
+)
 
 
 def _chunk(name, data=b""):
@@ -36,6 +42,12 @@ def _png(width=1, height=1, *, color=6, extra=b"", data=None, depth=8, interlace
 
 def _custom(data):
     return {**DEFAULTS, "background": "custom", "image": base64.b64encode(data).decode("ascii")}
+
+
+def _style(**overrides):
+    values = {**DEFAULTS, **THEME_DEFAULTS}
+    del values["image"]
+    return {**values, **overrides}
 
 
 class AppearanceTests(unittest.TestCase):
@@ -125,6 +137,114 @@ class AppearanceTests(unittest.TestCase):
         self.store.save(expected)
         self.store.reset()
         self.assertFalse(self.path.exists())
+
+    def test_legacy_profile_round_trip_and_update_to_advanced_settings(self):
+        legacy = {**_custom(_png()), "accent": "#bEa07C", "motion": False}
+        self.store.save(legacy)
+        original = self.path.read_bytes()
+        self.assertEqual(AppearanceStore(self.root).read(), legacy)
+        self.assertEqual(self.path.read_bytes(), original)
+        edited = {
+            **legacy,
+            "theme": {
+                **THEME_DEFAULTS,
+                "font": "mono",
+                "animation": "pan",
+                "spacing": "airy",
+                "wallZoom": 180,
+                "panelAlpha": 65,
+                "wallFit": "contain",
+                "radius": 0,
+            },
+            "presets": [{"name": f"Étude {i}", "settings": _style(fontSize=18)} for i in range(8)],
+        }
+        result = self.store.save(edited)
+        self.assertEqual(AppearanceStore(self.root).read(), edited)
+        self.assertEqual(self.path.read_bytes().count(legacy["image"].encode()), 1)
+        result["theme"]["wallFit"] = "cover"
+        result["presets"][0]["settings"]["fontSize"] = 12
+        self.assertEqual(self.store.read(), edited)
+        self.assertEqual(edited["presets"][0]["settings"]["fontSize"], 18)
+        self.assertEqual(self.store.reset(), DEFAULTS)
+
+    def test_preset_names_match_editor_lowercase_comparison(self):
+        presets = [{"name": name, "settings": _style()} for name in ("Straße", "Strasse")]
+        self.store.save({**DEFAULTS, "theme": THEME_DEFAULTS, "presets": presets})
+        self.assertEqual(self.store.read()["presets"], presets)
+
+    def test_advanced_fields_and_presets_are_strict_before_atomic_replace(self):
+        baseline = {**DEFAULTS, "theme": THEME_DEFAULTS, "presets": []}
+        self.store.save(baseline)
+        for key, values in {
+            "radius": (-1, 29, 0.5, None, True),
+            "fontSize": (11, 19, "17"),
+            "leading": (124, 201, 163.0),
+            "animation": ("pulse", {}, False),
+            "spacing": ("extra", []),
+            "canvasColor": ("#F0F", "white", "file:///private", True),
+            "textColor": (None, "url(https://example.invalid)"),
+            "secondAccent": ("#ff00fff0", "var(--accent)"),
+            "extra": ("unused",),
+        }.items():
+            for value in values:
+                with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                    self.store.save({**baseline, "theme": {**THEME_DEFAULTS, key: value}})
+
+        valid = {"name": "Saved one", "settings": _style()}
+        for presets in (
+            {},
+            None,
+            [None],
+            [dict(valid, path="private")],
+            [valid, dict(valid, name="SAVED ONE")],
+            [dict(valid, name="../file")],
+            [dict(valid, name=" ")],
+            [dict(valid, name="x" * 33)],
+            [dict(valid, settings=_style(image=""))],
+            [dict(valid, settings=_style(background="custom"))],
+            [dict(valid, name=str(i)) for i in range(9)],
+        ):
+            with self.assertRaises(ValueError):
+                self.store.save({**baseline, "presets": presets})
+        self.assertEqual(self.store.read(), baseline)
+        self.path.write_bytes(self.path.read_bytes().replace(b'"radius":', b'"radius":1,"radius":'))
+        self._refuse_unrecognized_entry()
+
+    def test_versioned_theme_validation_is_read_only_and_omits_personal_data(self):
+        style = _style(mode="semi", animation="drift", sidebarColor="#256A42", speed=90)
+        encoded = {"format": "aether-theme-v1", **style}
+        document = json.dumps(encoded, indent=2)
+        self.assertEqual(portable_theme({"document": document}), style)
+        for extra in (
+            {"file": "/private"},
+            {"background": "custom"},
+            {"image": ""},
+            {"presets": []},
+            {"prompt": "private"},
+            {"label": "private"},
+            {"font": "url(https://example.invalid)"},
+            {"panelAlpha": "80%"},
+            {"format": "aether-theme-v2"},
+            {"speed": False},
+            {"animation": "custom"},
+        ):
+            with self.assertRaises(ValueError) as caught:
+                portable_theme({"document": json.dumps({**encoded, **extra})})
+            self.assertNotIn("private", str(caught.exception))
+        for payload in (
+            None,
+            [],
+            {"document": encoded},
+            {"document": document, "extra": True},
+            {"document": document + " " * 4096},
+            {"document": document[:-1]},
+            {"document": document[:-1] + ', "speed":90}'},
+            {"document": json.dumps(style)},
+            {"document": "[" * 3000},
+        ):
+            with self.assertRaises(ValueError):
+                portable_theme(payload)
+        self.assertFalse(self.root.exists())
 
     def test_full_size_rgb_and_rgba_wallpapers(self):
         for width, height, color in ((1920, 1200, 6), (1200, 1920, 2)):

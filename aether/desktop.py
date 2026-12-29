@@ -46,6 +46,10 @@ ASSETS = {
     "/profiles.js": ("profiles.js", "text/javascript"),
     "/appearance.css": ("appearance.css", "text/css"),
     "/appearance.js": ("appearance.js", "text/javascript"),
+    "/theme-model.js": ("theme-model.js", "text/javascript"),
+    "/theme-controls.js": ("theme-controls.js", "text/javascript"),
+    "/theme-presets.js": ("theme-presets.js", "text/javascript"),
+    "/theme.css": ("theme.css", "text/css"),
     "/kit.js": ("kit.js", "text/javascript"),
     "/chat-models.js": ("chat-models.js", "text/javascript"),
     "/studio-raster.js": ("studio-raster.js", "text/javascript"),
@@ -501,17 +505,26 @@ class Window(QWebEngineView):
         if self.handler.session.locked:
             request.cancel()
             return
-        # A reviewed text export is a wildcard list, never a provider media response.
-        wildcard = request.mimeType() == "text/plain"
-        ext = "txt" if wildcard else MEDIA.get(request.mimeType())
-        if not ext or not request.url().toString().startswith("blob:aether://app/"):
+        # Reviewed local exports have separate, fixed extensions. Never add
+        # text or theme JSON to the media formats accepted from AI services.
+        exports = {
+            "text/plain": ("txt", "Save wildcard list", "Aether wildcards.txt", "Text"),
+            "application/json": ("json", "Save theme", "Aether theme.json", "Theme"),
+        }
+        mime = request.mimeType()
+        if mime in exports:
+            ext, caption, filename, label = exports[mime]
+        elif mime in MEDIA:
+            ext = MEDIA[mime]
+            caption, filename, label = "Save output", f"Aether.{ext}", "Media"
+        else:
+            request.cancel()
+            return
+        if not request.url().toString().startswith("blob:aether://app/"):
             request.cancel()
             return
         path, _ = QFileDialog.getSaveFileName(
-            self,
-            "Save wildcard list" if wildcard else "Save output",
-            "Aether wildcards.txt" if wildcard else f"Aether.{ext}",
-            "Text (*.txt)" if wildcard else f"Media (*.{ext})",
+            self, caption, filename, f"{label} (*.{ext})"
         )
         if not isValid(request):
             return

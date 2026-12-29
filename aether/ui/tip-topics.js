@@ -230,6 +230,10 @@ export const topics = {
     "Customize your workspace",
     "Open Appearance and choose a window mode and accent. Semi-transparent adds an opacity control.",
     "Choose a background or a local image and adjust strength and blur. Transparent mode hides the background.",
+    "Colors lets you adjust surfaces, text, borders and both accents. Aether adapts shades for contrast while keeping your picks.",
+    "Use Layout to change fonts, spacing, corner radius and surface opacity. Backdrop controls cropping, color effects and optional motion.",
+    "Try a starting point in Saved or name your own theme. JSON exports omit names, local pictures and other presets.",
+    "Undo a change or choose Cancel to return to your saved look. Reset restores the defaults while keeping your collection.",
     "Select Save changes to keep these settings on this device.",
   ],
 };

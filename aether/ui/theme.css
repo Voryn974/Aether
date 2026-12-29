@@ -1,0 +1,538 @@
+/* Only active overrides replace Aether's standard color roles. The editor
+   stays solid, even while the workspace previews transparent surfaces. */
+:root[data-theme-colors] {
+  --bg: var(--pick-canvas);
+  --side: var(--pick-side);
+  --card: var(--pick-panel);
+  --panel: var(--pick-panel);
+  --field: var(--pick-field);
+  --text: var(--pick-text);
+  --muted: var(--pick-muted);
+  --low: var(--pick-muted);
+  --soft: color-mix(in srgb, var(--text) 70%, var(--muted));
+  --blue: var(--pick-secondary);
+  --hero-end: var(--pick-secondary);
+  --line: var(--pick-edge);
+  --edge: var(--pick-edge);
+  --line-hi: color-mix(in srgb, var(--pick-edge) 74%, var(--text));
+  --stroke: var(--pick-edge);
+  --border-glass: var(--pick-edge);
+  --lift: color-mix(in srgb, var(--panel) 92%, var(--accent));
+  --lift-hi: color-mix(in srgb, var(--panel) 85%, var(--accent));
+  --scrollbar: color-mix(in srgb, var(--side) 65%, var(--text));
+  --on-glass: var(--pick-text);
+  --on-glass-muted: var(--pick-muted);
+  --glaze-contrast: var(--pick-text);
+  --glaze: color-mix(in srgb, var(--panel) var(--theme-panels), transparent);
+  --glaze-hover: var(--panel);
+  --bar-color: color-mix(in srgb, var(--side) var(--theme-sidebar), transparent);
+}
+:root[data-theme-colors] #sidebar,
+:root[data-theme-colors] body:not([data-page="today"]) #shell > header {
+  background: var(--bar-color);
+}
+:root[data-theme-colors] #shell :is(.card, .studioform, .tabs, .multi .answer),
+:root[data-theme-colors]:is(.scenic, .glass) #shell :is(.answer, .pagehead) {
+  background: var(--glaze);
+}
+:root[data-theme-colors] #composer {
+  background: var(--glaze);
+  border-color: var(--line-hi);
+}
+:root[data-theme-colors] #composer:focus-within {
+  border-color: var(--accent);
+}
+
+/* Respect the chosen type and spacing in reading areas without enlarging
+   dense widgets such as dates, chip labels or the settings editor. */
+:root[data-theme-type] body {
+  font-family: var(--theme-font);
+  font-size: var(--theme-size);
+  line-height: var(--theme-leading);
+}
+:root[data-theme-type] #shell :is(.prose, .question, #prompt, .field textarea, .card p) {
+  font-size: var(--theme-size);
+  line-height: var(--theme-leading);
+}
+:root[data-theme-type]
+  :is(#sidebar nav button, #shell .field, #shell .hint, #shell .secondary, #shell .primary) {
+  font-size: clamp(12px, calc(var(--theme-size) - 1px), 15px);
+}
+:root[data-theme-radius]
+  #shell
+  :is(#composer, .card, .studioform, .tabs, .pagehead, .multi .answer, .question, .notice, .hardware),
+:root[data-theme-radius]:is(.glass, .scenic) #shell .answer,
+:root[data-theme-radius] dialog:not(#appearance) {
+  border-radius: var(--theme-radius);
+}
+:root[data-theme-radius]
+  :is(#shell, #sidebar)
+  :is(
+    .primary,
+    .secondary,
+    .danger,
+    nav button,
+    .field input,
+    .field select,
+    .field textarea,
+    .quick button,
+    .tabs button
+  ) {
+  border-radius: var(--theme-inner);
+}
+:root[data-theme-spacing="compact"] {
+  --page-pad: 13px;
+  --page-gap: 12px;
+  --stack-gap: 8px;
+  --nav-pad: 5px;
+}
+:root[data-theme-spacing="airy"] {
+  --page-pad: 25px;
+  --page-gap: 27px;
+  --stack-gap: 18px;
+  --nav-pad: 11px;
+}
+:root:is([data-theme-spacing="compact"], [data-theme-spacing="airy"]) #shell .stack {
+  gap: var(--stack-gap);
+}
+:root:is([data-theme-spacing="compact"], [data-theme-spacing="airy"]) #shell :is(.turn, .page) {
+  gap: var(--page-gap);
+}
+:root:is([data-theme-spacing="compact"], [data-theme-spacing="airy"])
+  #shell
+  :is(.card, #composer, .studioform) {
+  padding-block: var(--page-pad);
+}
+:root:is([data-theme-spacing="compact"], [data-theme-spacing="airy"])
+  body:not(.quick-dense)
+  #sidebar
+  nav
+  button {
+  padding-block: var(--nav-pad);
+}
+
+/* Keep the expensive image filter static. Animate only the parent transform,
+   and only while motion is enabled by the user and allowed by the system. */
+#wall-motion,
+.theme-wall-image {
+  position: absolute;
+  inset: 0;
+}
+#wallpaper,
+.theme-wall-image {
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-position: var(--wall-x, 50%) var(--wall-y, 50%);
+  filter: var(--wall-filter, blur(0px));
+  transform: scale(var(--wall-scale, 1));
+  transform-origin: var(--wall-x, 50%) var(--wall-y, 50%);
+}
+:root[data-wall-fit="contain"] :is(#wallpaper, .theme-wall-image) {
+  background-size: contain;
+}
+:root[data-wall-fit="stretch"] :is(#wallpaper, .theme-wall-image) {
+  background-size: 100% 100%;
+}
+:root.scenic :is(#backdrop, .theme-wall-preview)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse farthest-corner, transparent 25%, #000 100%);
+  opacity: var(--wall-vignette, 0);
+  pointer-events: none;
+}
+#wall-motion {
+  animation-duration: var(--wall-duration, 36s);
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+}
+:root[data-wall-motion="drift"] #wall-motion {
+  animation-name: theme-drift;
+}
+:root[data-wall-motion="pan"] #wall-motion {
+  animation-name: theme-pan;
+}
+:root[data-wall-motion="breathe"] #wall-motion {
+  animation-name: theme-breathe;
+}
+@keyframes theme-drift {
+  from {
+    transform: translate3d(-2.5%, -2%, 0) scale(1.075);
+  }
+  to {
+    transform: translate3d(2.5%, 2%, 0) scale(1.105);
+  }
+}
+@keyframes theme-pan {
+  from {
+    transform: translate3d(-6%, 0, 0) scale(1.13);
+  }
+  to {
+    transform: translate3d(6%, 0, 0) scale(1.13);
+  }
+}
+@keyframes theme-breathe {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.12);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #wall-motion,
+  #orb {
+    animation: none !important;
+  }
+}
+.theme-wall-preview {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  aspect-ratio: 3 / 1;
+  border: 1px solid var(--edge);
+  background: var(--bg);
+  border-radius: 13px;
+}
+.theme-wall-image {
+  inset: calc(-2 * var(--image-blur));
+  opacity: var(--image-alpha);
+}
+:root[data-wall="alpine"] .theme-wall-image,
+[data-sample="alpine"] {
+  background-image: url("alpine.png");
+}
+:root[data-wall="aurora"] .theme-wall-image,
+[data-sample="aurora"] {
+  background-image: url("aurora.svg");
+}
+:root[data-wall="dusk"] .theme-wall-image,
+[data-sample="dusk"] {
+  background-image: url("dusk.svg");
+}
+:root[data-wall="silk"] .theme-wall-image,
+[data-sample="silk"] {
+  background-image: url("silk.svg");
+}
+:root[data-wall="custom"] .theme-wall-image {
+  background-image: var(--custom-image);
+}
+#look-backdrop .hint:not([hidden]) + .theme-wall-preview {
+  display: none;
+}
+
+/* Editor */
+:root {
+  --look-width: 404px;
+}
+#appearance {
+  font:
+    500 14px/1.5 Manrope,
+    system-ui,
+    sans-serif;
+}
+#appearance .look-head {
+  gap: 3px;
+  padding: 15px 17px 10px 21px;
+  border: 0;
+}
+#look-redo svg {
+  transform: scaleX(-1);
+}
+body:has(#appearance[open]) #toast {
+  visibility: hidden;
+}
+#look-tabs {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  padding: 0 17px;
+  border-bottom: 1px solid var(--edge);
+}
+.look-tab {
+  flex: 1;
+  padding: 9px 4px 11px;
+  justify-content: center;
+  border-radius: 7px 7px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 680;
+  white-space: nowrap;
+}
+.look-tab[aria-selected="true"] {
+  color: var(--accent);
+  box-shadow: inset 0 -2px var(--accent);
+}
+.look-tab:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -4px;
+}
+#appearance .look-group {
+  min-width: 0;
+}
+#look-info {
+  margin-top: 13px;
+}
+#appearance .hint {
+  font-size: 12px;
+  line-height: 1.55;
+}
+#appearance .field {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 9px;
+  font-size: 12px;
+}
+#appearance .field select {
+  width: 100%;
+  padding: 7px 9px;
+}
+#look-colors :is(.hint, .look-group h3),
+#appearance .field,
+#appearance .adjust {
+  margin: 0;
+}
+.theme-ratio {
+  padding: 3px 9px;
+  font-weight: 730;
+  font-size: 12px;
+  border: 1px solid var(--selected-line);
+  background: var(--accent-bg);
+  color: var(--selected-text);
+  border-radius: 50px;
+  font-variant-numeric: tabular-nums;
+}
+.theme-color {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 27px minmax(0, 1fr) 87px 30px;
+  gap: 10px;
+  color: var(--soft);
+  font-size: 12px;
+  font-weight: 610;
+}
+.theme-dot {
+  position: relative;
+  height: 27px;
+  border-radius: 8px;
+  background: var(--picked);
+  outline: 1px solid var(--line-hi);
+  outline-offset: 2px;
+  margin-left: 2px;
+}
+.theme-dot:focus-within {
+  outline: 2px solid var(--accent);
+}
+.theme-dot input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  opacity: 0;
+}
+#appearance .theme-color input[type="text"] {
+  padding: 6px 5px;
+  text-align: center;
+  border-radius: 7px;
+  font:
+    550 12px/1.5 ui-monospace,
+    Consolas,
+    monospace;
+  letter-spacing: 0.025em;
+}
+.theme-color .adjusted::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin-left: 6px;
+  vertical-align: middle;
+  background: var(--accent);
+}
+.theme-color .icon:disabled {
+  opacity: 0.25;
+}
+.theme-type-sample {
+  font-family: var(--theme-font);
+  font-size: var(--theme-size);
+  line-height: var(--theme-leading);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  padding: 13px 16px;
+  border-radius: var(--theme-radius);
+}
+.theme-type-sample strong {
+  color: var(--accent);
+}
+.theme-type-sample p {
+  margin: 4px 0 0;
+  color: var(--soft);
+}
+#look-layout .adjust,
+#look-backdrop .adjust {
+  font-weight: 570;
+}
+#look-layout .look-group,
+#look-backdrop .look-group {
+  gap: 10px;
+}
+
+/* Theme previews use local built-ins only. */
+.theme-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.theme-card {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 7px;
+  background: var(--field);
+  padding: 6px 6px 8px;
+  border: 1px solid var(--edge);
+  border-radius: 11px;
+  font-size: 12px;
+  text-indent: 4px;
+}
+.theme-card:hover {
+  border-color: var(--accent);
+}
+.theme-sample {
+  width: 100%;
+  height: 60px;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 7px;
+  background-position: center;
+  background-size: cover;
+  background-color: var(--sample-bg);
+}
+.theme-sample::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--sample-bg);
+  opacity: 0.45;
+}
+.sample-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 22%;
+  background: var(--sample-bar);
+}
+.sample-pane,
+.sample-accent {
+  position: absolute;
+  height: 24%;
+  bottom: 13%;
+  left: 30%;
+  right: 9%;
+  border-radius: 5px;
+  background: var(--sample-card);
+  outline: 1px solid #7773;
+}
+.sample-accent {
+  bottom: 55%;
+  left: 48%;
+  width: 24%;
+  height: 7%;
+  background: var(--sample-accent);
+}
+.theme-load {
+  flex: 1;
+  min-width: 0;
+  padding: 4px;
+  font-size: 12px;
+}
+.theme-saved {
+  gap: 3px;
+}
+.theme-saved .theme-sample,
+#theme-import-preview .theme-sample {
+  flex: none;
+  width: 68px;
+  height: 36px;
+}
+#look-saved .stack {
+  gap: 2px;
+}
+#look-saved .secondary {
+  padding: 9px 12px;
+}
+#look-saved .theme-transfer button {
+  flex: 1;
+}
+#theme-import-preview:not(:empty),
+#theme-status:not([hidden]) {
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1px solid var(--selected-line);
+  background: var(--accent-bg);
+}
+#theme-status {
+  flex: none;
+  margin: 8px 16px;
+  color: var(--selected-text);
+  overflow-wrap: anywhere;
+}
+#appearance:has(#look-saved[hidden]) #theme-status {
+  display: none;
+}
+#theme-import-preview:empty {
+  display: none;
+}
+#theme-import-preview:not(:empty) {
+  gap: 11px;
+}
+@media (max-width: 900px) {
+  :root {
+    --look-width: min(326px, 100vw);
+  }
+  #appearance .look-head {
+    padding: 12px 11px 8px 15px;
+    gap: 0;
+  }
+  #appearance .look-head h2 {
+    font-size: 17px;
+  }
+  #appearance .look-head button {
+    padding: 6px;
+  }
+  #look-tabs {
+    gap: 0;
+    padding-inline: 10px;
+  }
+  .look-tab {
+    font-size: 11px;
+    padding-inline: 2px;
+  }
+  .look-actions {
+    padding: 11px;
+  }
+  #look-saved .secondary,
+  #theme-import-preview .primary {
+    font-size: 12px;
+    padding: 9px;
+  }
+  .theme-color {
+    gap: 8px;
+    grid-template-columns: 27px minmax(0, 1fr) 79px 30px;
+  }
+  .theme-color > span {
+    font-size: 11px;
+  }
+}
+@media (max-width: 550px) {
+  :root {
+    --look-width: 100vw;
+  }
+  body:has(#appearance[open]) {
+    padding-right: 0;
+  }
+}

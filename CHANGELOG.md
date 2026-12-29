@@ -6,6 +6,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Added
 
+- Fine-tune colors, contrast, type size, line height, page width, spacing, corners, motion and backdrop effects in Appearance. Preview changes, undo or redo, save up to eight themes and exchange small theme files without sharing your wallpaper.
 - Use Profiles to create an encrypted local workspace, change its password, lock on inactivity, save an encrypted backup or restore a separate copy. Standard remains available. Lock immediately with Ctrl or Command + L.
 - In a protected profile, turn on optional Assistant chat history. Keep completed questions and replies for a day, week, month, 90 days, year or until deleted. Saved conversations retain the model icons and reply counts.
 
