@@ -213,6 +213,7 @@ export function initAgents(ctx) {
     space = next;
     selected = null;
     paint();
+    $("ag-space")?.focus();
   }
   function open() {
     if (!spaces.length) {
@@ -265,6 +266,7 @@ export function initAgents(ctx) {
         ),
       );
       if (item === space) pick.append(icon("check", 16));
+      if (item === space) pick.setAttribute("aria-current", "true");
       const rename = tool("Rename " + item.name, "edit", () => workspaceEdit(item));
       const remove = tool("Delete " + item.name, "trash", async () => {
         const message =
@@ -375,6 +377,7 @@ export function initAgents(ctx) {
           selected = null;
           space.map.auto = true;
           paint();
+          $("ag-add")?.focus();
         }),
         spacer(),
       );
@@ -411,6 +414,7 @@ export function initAgents(ctx) {
         selected = item;
         closeModal();
         paint();
+        focusProfile();
       },
       "primary",
     );
@@ -450,6 +454,7 @@ export function initAgents(ctx) {
         item.links = new Set(choices.filter((x) => x.check.checked).map((x) => x.r.id));
         closeModal();
         paint();
+        $("ag-edit-links")?.focus();
       },
       "primary",
     );
@@ -598,7 +603,10 @@ export function initAgents(ctx) {
             async () => {
               const list = await ctx.scan(p.id);
               if (!config.isConnected || which.value !== p.id || revision !== mine) return;
+              const restore =
+                document.activeElement === document.body || config.contains(document.activeElement);
               populate();
+              if (restore) (list.length ? model : which).focus();
               if (!list.length) toast("Load a chat model in " + p.name + " and scan again.");
             },
             "secondary",
@@ -861,6 +869,7 @@ export function initAgents(ctx) {
     const edit = tool("Edit agent", "edit", () => editRole(item));
     edit.disabled = !!item.job;
     const links = tool("Edit connections", "agents", () => editLinks(item));
+    links.id = "ag-edit-links";
     links.disabled = space.roles.length < 2;
     const close = tool("Close profile", "close", closeInspector);
     const state = hint(status(item));
@@ -876,6 +885,7 @@ export function initAgents(ctx) {
     const allowed = usable(item.target);
     const choose = btn("", null, () => modelPicker(item), "ag-model-button");
     choose.id = "ag-choose";
+    choose.setAttribute("aria-haspopup", "dialog");
     choose.disabled = !!item.job;
     choose.append(
       icon(provider && !provider.local ? "cloud" : "cube", 17),
@@ -1007,6 +1017,7 @@ export function initAgents(ctx) {
         error: "",
       });
       paint();
+      $("ag-task")?.focus();
     });
     clear.disabled = !!item.job;
     const policy = hint(
@@ -1029,6 +1040,11 @@ export function initAgents(ctx) {
     if (prior) scene.nodes.get(prior)?.focus({ preventScroll: true });
   }
 
+  function focusProfile() {
+    const choose = $("ag-choose");
+    (choose?.disabled ? $("ag-task") : choose)?.focus();
+  }
+
   function place(node, point) {
     node.style.setProperty("--ag-x", point.x + "px");
     node.style.setProperty("--ag-y", point.y + "px");
@@ -1042,7 +1058,7 @@ export function initAgents(ctx) {
       () => {
         selected = item;
         paint();
-        $("ag-choose")?.focus({ preventScroll: true });
+        focusProfile();
       },
       (map ? "ag-orb" : "ag-card") + " ag-c" + item.tone,
     );
@@ -1075,9 +1091,12 @@ export function initAgents(ctx) {
   function updateNode(item) {
     const old = scene?.nodes.get(item);
     if (!old) return;
+    const focused = document.activeElement === old;
     const next = agentNode(item);
+    next.inert = old.inert;
     old.replaceWith(next);
     scene.nodes.set(item, next);
+    if (focused) next.focus({ preventScroll: true });
     if (scene.meta) scene.meta.textContent = summary();
   }
   function summary() {
@@ -1114,6 +1133,7 @@ export function initAgents(ctx) {
     if (monitoring) selected = null;
     else space.view = view;
     paint();
+    $("ag-" + view)?.focus({ preventScroll: true });
   }
   function topBar() {
     const workspace = btn("", null, workspacePicker, "ag-space ag-glass");
@@ -1122,6 +1142,8 @@ export function initAgents(ctx) {
     workspace.title = "Manage workspaces";
     workspace.append(icon("stack", 18), make("span", "truncate", space.name), icon("down", 15));
     const views = box("ag-modes ag-glass");
+    views.setAttribute("role", "group");
+    views.setAttribute("aria-label", "Workspace views");
     for (const [name, label, glyph] of [
       ["map", "Map", "agents"],
       ["canvas", "Canvas", "shapes"],
@@ -1163,6 +1185,7 @@ export function initAgents(ctx) {
         grid(space.roles);
         space.canvas.auto = true;
         paint();
+        $("ag-arrange")?.focus();
       });
       tidy.id = "ag-arrange";
       tools.append(tidy);
@@ -1186,6 +1209,54 @@ export function initAgents(ctx) {
       height: Math.max(132, height - 152),
     };
   }
+  // The narrow layout draws the profile over the map. Don't let Tab land on
+  // covered controls. Keep any exposed cards available for switching roles.
+  function profileOverlap() {
+    if (!scene?.pane) return;
+    const { stage, pane, footer } = scene;
+    const overlaid = pane.offsetLeft < stage.clientWidth;
+    if (!overlaid && !scene.overlaid) return;
+    scene.overlaid = overlaid;
+    stage.tabIndex = overlaid ? -1 : 0;
+    const edge = pane.getBoundingClientRect().left;
+    const buttons = [...stage.querySelectorAll("button"), ...footer.querySelectorAll("button")];
+    const covered = buttons.filter((button) => {
+      if (!overlaid) return false;
+      const rect = button.getBoundingClientRect();
+      return rect.left + rect.width / 2 > edge;
+    });
+    // Move focus first when resizing, before the old control becomes inert.
+    if (overlaid && (stage === document.activeElement || covered.includes(document.activeElement)))
+      focusProfile();
+    for (const button of buttons) {
+      const hidden = covered.includes(button);
+      if (button.inert !== hidden) button.inert = hidden;
+    }
+  }
+
+  // Zooming and panning can leave a card outside the viewport. A keyboard
+  // user should be able to Tab back to it without having to reset the map.
+  function revealFocusedRole() {
+    const node = document.activeElement;
+    if (!scene?.plane.contains(node) || !node.matches("button:focus-visible")) return;
+    const bounds = scene.stage.getBoundingClientRect();
+    const rect = node.getBoundingClientRect();
+    const width = scene.overlaid ? scene.pane.offsetLeft : bounds.width;
+    const area = frame();
+    const dx = bounds.left + width / 2 - (rect.left + rect.width / 2);
+    const dy = bounds.top + area.y - (rect.top + rect.height / 2);
+    if (
+      Math.abs(dx) <= Math.max(1, (width - rect.width) / 2 - 8) &&
+      Math.abs(dy) <= Math.max(1, (area.height - rect.height) / 2)
+    )
+      return;
+    const cam = camera();
+    cam.auto = false;
+    cam.x += dx;
+    cam.y += dy;
+    transform();
+  }
+
   function transform() {
     if (!scene || !scene.stage.clientWidth) return;
     const cam = camera(),
@@ -1214,6 +1285,7 @@ export function initAgents(ctx) {
     scene.stage.style.setProperty("--ag-grid", dots + "px");
     scene.stage.style.setProperty("--ag-offset", `${cam.x % dots}px ${cam.y % dots}px`);
     scene.zoomLabel.textContent = Math.round(cam.zoom * 100) + "%";
+    profileOverlap();
   }
   function zoom(level, x = 0, y = 0) {
     const cam = camera();
@@ -1232,9 +1304,11 @@ export function initAgents(ctx) {
     const lines = connections(space);
     scene.links.replaceWith(lines);
     scene.links = lines;
+    profileOverlap();
   }
   function controls(stage) {
     let suppress = false;
+    stage.addEventListener("focusin", revealFocusedRole);
     stage.onwheel = (e) => {
       e.preventDefault();
       const bounds = stage.getBoundingClientRect(),
@@ -1323,6 +1397,7 @@ export function initAgents(ctx) {
         cam.auto = true;
         transform();
       } else return;
+      if (e.target !== stage && (!direction || space.view === "canvas")) revealFocusedRole();
       e.preventDefault();
     };
   }
@@ -1392,8 +1467,12 @@ export function initAgents(ctx) {
         ),
       );
     }
-    root.replaceChildren(stage, topBar(), footer());
-    if (selected) root.append(inspector(selected));
+    scene.footer = footer();
+    root.replaceChildren(stage, topBar(), scene.footer);
+    if (selected) {
+      scene.pane = inspector(selected);
+      root.append(scene.pane);
+    }
     transform();
   }
   root.addEventListener("keydown", (e) => {
@@ -1402,6 +1481,9 @@ export function initAgents(ctx) {
       closeInspector();
     }
   });
-  new ResizeObserver(transform).observe(root);
+  new ResizeObserver(() => {
+    transform();
+    revealFocusedRole();
+  }).observe(root);
   return { open, clearSession };
 }

@@ -88,6 +88,7 @@ export function initQuickAccess(ctx) {
         () => $("profiles").click(),
         "password restore backup lock",
       ),
+      command("Compare models", "Assistant", () => ctx.picker(true), "multiple providers"),
       command("Hardware", "Model library", () => ctx.openLibrary("device"), "GPU CPU RAM"),
       command("LoRAs", "Model library", () => ctx.openLibrary("loras"), "adapters"),
       command("Text to speech", "Create studio", () => ctx.go("studio", "speech")),

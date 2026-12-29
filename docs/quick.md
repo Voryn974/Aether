@@ -10,6 +10,8 @@ Search includes the current profile’s loaded conversations, typed drafts, proj
 2. Use **Up** or **Down** to move between results, **Home** or **End** for the first or last result and **Enter** to open. **Tab** reaches the source switches and the layout button.
 3. Press **Escape** to close. Closing clears the query, results and any extra sources you selected. Reopen Search to start fresh.
 
+For one Assistant model, search for **Select model**. To compare replies, type `>compare`, choose **Compare models**, pick at least two providers and confirm. Opening the chooser leaves your current selection in place until you confirm. You still choose when to send the message. The same **Compare** button in the Assistant header shows just its icon when space is tight.
+
 <!-- full:start -->
 Full also searches calendar events, planned meals and workouts across dates. Search by name or ISO date such as `2031-04-16`. Search can also match event times and notes on events or workouts. Open a result to jump to that day. Calendar search returns up to 12 matches, newest dates first. Journal entries, recovery data and food logs stay outside this search.
 <!-- full:end -->

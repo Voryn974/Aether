@@ -603,7 +603,11 @@ body:has(#appearance[open]) {
   #topmodel {
     min-width: 0;
   }
-  #compare,
+  #compare {
+    font-size: 0;
+    gap: 0;
+    padding: 8px;
+  }
   #theme-shortcut,
   #home-shortcut {
     display: none !important;

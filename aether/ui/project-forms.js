@@ -196,15 +196,16 @@ export function memoryEditor(data, memory, save, storage, answer = "") {
 
 export function contextEditor({ project, items, chosen, allowCloud, limit, apply, manage }) {
   const list = box("reference-list");
-  const rows = items.map((item) => {
+  const rows = items.map((item, index) => {
     const mark = input("", "", "checkbox");
     mark.checked = chosen.includes(item.id);
     const type = { note: "Note", file: "File snapshot", brief: "Brief", memory: "Memory" }[item.kind];
-    const label = box(
-      "grow",
-      make("strong", "", item.title),
-      hint(type + " · " + item.text.length.toLocaleString() + " characters"),
-    );
+    // Keep Tab announcements short. Full reference text is still available in
+    // the reading order and in the exact preview, including for long files.
+    const length = item.text.length.toLocaleString() + " characters";
+    const name = item.kind === "note" || item.kind === "file" ? item.title + " · " + type : item.title;
+    mark.setAttribute("aria-label", name + " · " + length + " · " + (index + 1) + " of " + items.length);
+    const label = box("grow", make("strong", "", item.title), hint(type + " · " + length));
     list.append(
       make("label", "reference-choice", mark, label, make("span", "reference-excerpt", item.text)),
     );

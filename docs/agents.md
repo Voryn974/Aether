@@ -34,7 +34,8 @@ Activity follows work started in the current desktop session. Background Inbox r
 
 - **Map** groups roles by color around the workspace name. Select a role for its profile. **Edit connections** draws or removes outgoing arrows. Arrows only show relationships and suggest a handoff destination.
 - **Canvas** shows the same roles as cards. Drag a card to move it, or choose **Arrange cards** to restore a grid. Drag the background to pan. Use the wheel or zoom buttons, click the percentage for 100%, or choose **Fit workspace**.
-- With keyboard focus on the workspace, use arrow keys to pan, `+` or `-` to zoom, and `0` to fit. Arrow keys move a focused canvas card. Hold Shift for larger steps. Escape closes the active profile.
+- Use **Tab** or **Shift+Tab** to reach a role, then **Enter** to open its profile. On narrow screens, Tab skips controls covered by the profile. **Escape** closes it and returns focus to the role.
+- With keyboard focus on the workspace, use arrow keys to pan, `+` or `-` to zoom, and `0` to fit. Arrow keys move a focused canvas card. Hold Shift for larger steps.
 - Open the workspace name to switch, add, rename or delete a workspace. Each session allows eight workspaces with twelve roles each. Start empty or with five editable roles. **Edit agent** changes the name, symbol, color and instructions, and includes a delete action.
 
 ## Privacy

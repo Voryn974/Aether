@@ -307,6 +307,7 @@ def run(ui):
             finally:
                 finish_delete.set()
             ui.wait("!document.querySelector('.project-nav').innerText.includes('Storyboards')", 12)
+        assert ui.js("document.activeElement.matches('.project-link[aria-pressed=true]')")
 
         ui.wait("document.querySelectorAll('.project-chats .model-stack').length === 2")
         ui.click(".project-conversation:nth-child(2) .model-stack")
@@ -411,6 +412,7 @@ def run(ui):
             finally:
                 release.set()
             ui.wait("document.querySelector('.project-nav').innerText.includes('Another project')")
+        assert ui.js("document.activeElement.matches('.project-link[aria-pressed=true]')")
         assert (
             ui.js("document.querySelector('.project-link[aria-pressed=true]').textContent")
             == "General"

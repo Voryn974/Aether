@@ -94,6 +94,8 @@
           id="collapse"
           class="icon"
           aria-label="Collapse sidebar"
+          aria-controls="sidebar"
+          aria-expanded="true"
           title="Collapse sidebar"
           data-icon="side"
         ></button>
@@ -112,7 +114,7 @@
           data-icon="folder"
         ></button>
       </div>
-      <nav>
+      <nav aria-label="Assistant tools">
         <button data-screen="chat" data-icon="bubble" class="active">Assistant</button>
         <button data-screen="projects" data-icon="folder">Projects</button>
         <button data-screen="committee" data-icon="committee">Committee</button>
@@ -124,7 +126,7 @@
         <button data-screen="library" data-icon="cube">Model library</button>
         <button data-screen="usage" data-icon="chart">Usage</button>
       </nav>
-      <section class="recents">
+      <section class="recents" aria-labelledby="chat-list-label">
         <div class="smalltitle" id="chat-list-label">Session chats</div>
         <div id="sessions"></div>
       </section>
@@ -133,7 +135,7 @@
         <span id="memory">Reading hardware…</span>
         <progress id="ram" max="1" value="0" aria-label="RAM in use"></progress>
       </button>
-      <nav class="bottom">
+      <nav class="bottom" aria-label="Settings and help">
         <button data-screen="instructions" data-icon="sliders">Custom instructions</button>
         <button data-appearance data-icon="palette" aria-haspopup="dialog" title="Appearance (Ctrl+,)">
           Appearance
@@ -151,6 +153,8 @@
           data-icon="side"
           title="Expand sidebar"
           aria-label="Expand sidebar"
+          aria-controls="sidebar"
+          aria-expanded="false"
         ></button>
         <!-- full:start -->
         <button
@@ -183,7 +187,15 @@
           title="Appearance (Ctrl+,)"
           aria-label="Appearance"
         ></button>
-        <button id="compare" data-icon="compare" aria-haspopup="dialog">Compare</button>
+        <button
+          id="compare"
+          data-icon="compare"
+          title="Compare models"
+          aria-label="Compare models"
+          aria-haspopup="dialog"
+        >
+          Compare
+        </button>
         <button
           id="tips-toggle"
           data-icon="help"

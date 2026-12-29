@@ -461,14 +461,19 @@ function sync() {
       ? "Completed chats are saved in this encrypted profile."
       : "Aether keeps chats in memory for this session.";
   $("context").disabled = selection.length > 0 && selectedCloud().length === selection.length;
+  $("context").setAttribute("aria-pressed", String(context && !$("context").disabled));
   $("context").lastChild.textContent = $("context").disabled
     ? "Prompt only"
     : context
       ? "Session context"
       : "No context";
   $("attach").disabled = selectedCloud().length > 0;
-  for (const n of document.querySelectorAll("[data-screen]"))
-    n.classList.toggle("active", n.dataset.screen === screen);
+  for (const n of document.querySelectorAll("[data-screen]")) {
+    const active = n.dataset.screen === screen;
+    n.classList.toggle("active", active);
+    if (active) n.setAttribute("aria-current", "page");
+    else n.removeAttribute("aria-current");
+  }
   tips.update();
 }
 async function refresh() {
@@ -564,8 +569,14 @@ $("models").onclick = () => {
   libTab = "browse";
   go("library");
 };
-$("collapse").onclick = () => document.body.classList.add("collapsed");
-$("expand").onclick = () => document.body.classList.remove("collapsed");
+$("collapse").onclick = () => {
+  document.body.classList.add("collapsed");
+  $("expand").focus();
+};
+$("expand").onclick = () => {
+  document.body.classList.remove("collapsed");
+  $("collapse").focus();
+};
 if (innerWidth < 960) document.body.classList.add("collapsed");
 async function showChanges() {
   const feed = box("stack release-feed", hint("Reading release notes…"));
@@ -642,10 +653,10 @@ function guide() {
 }
 $("guide").onclick = guide;
 const ports = { ollama: "Ollama · 11434", lmstudio: "LM Studio · 1234", comfy: "ComfyUI · 8188" };
-async function scan(id) {
+async function scan(id, current = () => true) {
   const session = epoch;
   const { models } = await api("discover", { provider: id });
-  if (session !== epoch) return [];
+  if (session !== epoch || !current()) return [];
   discoveries[id] = models;
   const live = selection.filter((t) => t.provider !== id || models.includes(t.model));
   if (live.length !== selection.length) {
@@ -660,6 +671,15 @@ function picker(multi = false) {
   const list = stack(),
     actions = [];
   const picks = selection.slice(0, multi ? 6 : 1).map((t) => ({ ...t }));
+  const scans = new Map();
+  const open = () => list.isConnected && $("dialog").open;
+  // Discovery may finish out of order. A later choice wins in single-model
+  // chat. In Compare each provider owns just its own checkbox and model.
+  function supersede(id) {
+    for (const [provider, request] of scans) {
+      if (!multi || id === provider) request.select = false;
+    }
+  }
   const apply = btn(
     multi ? "Compare models" : "Use model",
     "check",
@@ -671,8 +691,19 @@ function picker(multi = false) {
     },
     "primary",
   );
-  const update = () => (apply.disabled = picks.length < (multi ? 2 : 1));
+  function update() {
+    apply.disabled =
+      picks.length < (multi ? 2 : 1) || [...scans.values()].some((request) => request.select);
+  }
   function render() {
+    // A model change rebuilds the rows. Keep the active control in its own
+    // provider, including when an asynchronous scan completes after a Tab.
+    const origin = list.contains(document.activeElement) ? document.activeElement.dataset.picker : null;
+    const focusTargets = new Map();
+    function remember(node, key) {
+      node.dataset.picker = key;
+      focusTargets.set(key, node);
+    }
     list.replaceChildren(
       hint(
         multi
@@ -687,6 +718,7 @@ function picker(multi = false) {
         const checked = input("", "", "checkbox");
         checked.checked = !!target;
         checked.setAttribute("aria-label", p.name);
+        remember(checked, p.id);
         let models =
           p.id === "llama"
             ? state.running?.status === "tested"
@@ -699,6 +731,7 @@ function picker(multi = false) {
         const panel = box("choice" + (target ? " chosen" : ""));
         const name = make("label", "row", checked, box("grow", p.name));
         function pick(value) {
+          supersede(p.id);
           if (!multi) picks.length = 0;
           const idx = picks.findIndex((t) => t.provider === p.id);
           if (idx !== -1) picks.splice(idx, 1);
@@ -713,6 +746,8 @@ function picker(multi = false) {
             btn(state.locked ? "Locked" : "Set up", "lock", () => go("privacy"), "subtle"),
           );
           panel.lastChild.disabled = state.locked;
+          panel.lastChild.setAttribute("aria-label", (state.locked ? "Locked · " : "Set up ") + p.name);
+          remember(panel.lastChild, p.id + "-setup");
         } else if (p.id === "llama" && !models.length) {
           panel.append(
             name,
@@ -726,45 +761,65 @@ function picker(multi = false) {
               "subtle",
             ),
           );
+          remember(panel.lastChild, p.id + "-library");
         } else {
           panel.append(name);
           const scanButton = btn(
             models.length ? "Refresh" : "Scan",
             "refresh",
             async () => {
-              scanButton.disabled = true;
-              const msg = hint("Checking " + ports[p.id] + "…");
-              panel.after(msg);
+              if (scans.has(p.id)) return;
+              supersede(p.id);
+              const request = { select: true };
+              scans.set(p.id, request);
+              render();
               try {
-                const found = await scan(p.id);
-                if (!list.isConnected) return;
-                if (found.length) pick(found.includes(target?.model) ? target.model : found[0]);
+                const found = await scan(p.id, open);
+                scans.delete(p.id);
+                if (!open()) return;
+                if (found.length && request.select)
+                  pick(found.includes(target?.model) ? target.model : found[0]);
                 else {
-                  const index = picks.findIndex((t) => t.provider === p.id);
+                  const index = picks.findIndex((t) => t.provider === p.id && !found.includes(t.model));
                   if (index !== -1) picks.splice(index, 1);
                   render();
-                  list.append(hint("No local models found. Load one first, then scan again."));
+                  if (!found.length) toast("No local models found. Load one first, then scan again.");
                 }
               } catch (e) {
-                msg.textContent = e.message;
-              } finally {
-                scanButton.disabled = false;
+                scans.delete(p.id);
+                if (!open()) return;
+                render();
+                problem(e);
               }
             },
             "subtle",
           );
+          scanButton.setAttribute("aria-label", (models.length ? "Refresh " : "Scan ") + p.name);
+          scanButton.disabled = scans.has(p.id);
+          remember(scanButton, p.id + "-scan");
+          focusTargets.set(p.id + "-result", scanButton);
           if (models.length) {
             const modelSelect = select(
               models.map((m) => [m, labelModel({ provider: p.id, model: m })]),
               target?.model,
             );
             modelSelect.setAttribute("aria-label", p.name + " model");
+            remember(modelSelect, p.id + "-model");
+            focusTargets.set(p.id + "-result", modelSelect);
             modelSelect.onchange = () => pick(modelSelect.value);
             panel.append(modelSelect);
             if (p.local && p.id !== "llama") panel.append(scanButton);
           } else panel.append(scanButton);
         }
         list.append(panel);
+        if (scans.has(p.id)) {
+          const msg = hint("Checking " + ports[p.id] + "…");
+          msg.tabIndex = -1;
+          msg.setAttribute("role", "status");
+          remember(msg, p.id + "-result");
+          focusTargets.set(p.id + "-scan", msg);
+          list.append(msg);
+        }
         if (target && !p.local && !needKey) {
           const effort = makeEffort(workspaceTools, {
             provider: p.id,
@@ -774,12 +829,16 @@ function picker(multi = false) {
               target.effort = value;
             },
           });
+          remember(effort.root.querySelector("input"), p.id + "-effort");
           list.append(effort.root);
         }
       }
     }
-    list.append(btn("Manage cloud models", "sliders", () => go("privacy"), "subtle"));
+    const manage = btn("Manage cloud models", "sliders", () => go("privacy"), "subtle");
+    remember(manage, "manage");
+    list.append(manage);
     update();
+    focusTargets.get(origin)?.focus();
   }
   render();
   actions.push(
@@ -849,6 +908,7 @@ function sessions() {
         return;
       }
       chat.pending.forEach(stop);
+      const restoreIndex = document.activeElement === del ? chats.indexOf(chat) : -1;
       chats = chats.filter((c) => c !== chat);
       const wasCurrent = chat === current;
       if (wasCurrent) {
@@ -857,6 +917,10 @@ function sessions() {
       }
       projects.chatDeleted(wasCurrent);
       renderChat();
+      if (restoreIndex >= 0) {
+        const rows = s.querySelectorAll(".session-open");
+        (rows[Math.min(restoreIndex, rows.length - 1)] || $("new")).focus();
+      }
     };
     open.append(projects.chatLabel(chat));
     open.title = [chat.name, chat.project && projects.titleFor(chat.project), ...models.map(sourceLabel)]

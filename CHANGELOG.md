@@ -12,6 +12,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Fixed
 
+- Keyboard navigation now keeps the selected agent visible, follows the project or chat after an edit, and returns to the sidebar after expanding it. Find Compare from search on a narrow screen. A late local model scan no longer changes a more recent selection.
 - If you switch projects while a deletion or a dismissed editor is still saving, your new selection and its chats stay visible.
 - Reopening the same chat from Projects retains one-turn references. Changing a failed agent’s task now clears the previous error while keeping the last successful reply.
 - If an engine download fails during a desktop build because of a temporary network error or interrupted transfer, the builder tries twice more. Certificate errors and checksum mismatches still stop the build.

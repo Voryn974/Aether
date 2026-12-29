@@ -116,6 +116,8 @@ export function initProjects(ctx) {
       "reference-label",
     );
     label.title = "Choose references for this message";
+    label.setAttribute("aria-label", label.title + " · " + label.textContent);
+    label.setAttribute("aria-haspopup", "dialog");
     bar.append(label);
     if (chosen.length) {
       bar.append(
@@ -123,7 +125,10 @@ export function initProjects(ctx) {
           count(chosen.length, "item") + " · " + (allowCloud ? "Cloud review" : "Local only"),
           allowCloud ? "warn" : "good",
         ),
-        tool("Remove references", "close", consume),
+        tool("Remove references", "close", () => {
+          consume();
+          $("project-picker").focus();
+        }),
       );
     } else bar.append(hint("No references"));
   }
@@ -185,6 +190,7 @@ export function initProjects(ctx) {
     if (moving) throw new Error("Wait for the chat move to finish.");
     const ticket = session;
     const editor = $("dialogbody").firstChild;
+    const prior = document.activeElement;
     const result = await ctx.api("project-change", {
       ...request,
       revision: data.revision,
@@ -210,7 +216,20 @@ export function initProjects(ctx) {
     else indicator();
     if (owner) closeModal();
     if (removed || request.op === "save-project") ctx.refreshSessions();
-    if (ctx.active() === "projects") draw();
+    if (ctx.active() === "projects") {
+      const restore = owner || (root.contains(prior) && prior === document.activeElement);
+      const selectedLink = ".project-link[aria-pressed=true]";
+      const keepSelection = root.querySelector(selectedLink) === document.activeElement;
+      draw();
+      if ((restore || keepSelection) && !$("dialog").open) {
+        const record =
+          restore &&
+          Array.from(root.querySelectorAll(".project-record")).find(
+            (button) => button.dataset.reference === result.id,
+          );
+        (record || root.querySelector(selectedLink))?.focus();
+      }
+    }
     const message = {
       "delete-project": "Project deleted. Its chats are now unassigned.",
       "save-project": "Project saved.",
@@ -310,6 +329,15 @@ export function initProjects(ctx) {
     if (chat?.pending?.length) return toast("Wait for this reply to finish before moving the chat.");
     const current = chat && ctx.current() === chat;
     const revision = data.revision;
+    const page = ctx.active();
+    function restoreFocus() {
+      if ($("dialog").open || ctx.active() !== page) return;
+      if (fromProject) root.querySelector(".project-link[aria-pressed=true]")?.focus();
+      else {
+        const index = ctx.chats().indexOf(chat);
+        $("sessions").querySelectorAll(".session-move")[index]?.focus();
+      }
+    }
     const next = chat
       ? {
           label: "Create & move",
@@ -321,6 +349,7 @@ export function initProjects(ctx) {
             } catch (error) {
               toast("Project created. " + error.message);
             }
+            restoreFocus();
           },
         }
       : {
@@ -342,12 +371,7 @@ export function initProjects(ctx) {
       if (menu.isConnected) {
         closeModal();
         toast("Chat moved to “" + (id ? titleFor(id) : "General") + "”.");
-        if (fromProject && ctx.active() === "projects") {
-          root.querySelector(".project-link[aria-pressed=true]")?.focus();
-        } else {
-          const index = ctx.chats().indexOf(chat);
-          $("sessions").querySelectorAll(".session-move")[index]?.focus({ preventScroll: true });
-        }
+        restoreFocus();
       }
     });
     menu.onchange = () => {
@@ -520,6 +544,7 @@ export function initProjects(ctx) {
         "project-record grow",
       );
       open.title = "Review or edit “" + source.title + "”";
+      open.dataset.reference = source.id;
       const del = tool("Delete " + source.title, "trash", () =>
         remove(
           { op: "delete-source", id: source.id, project: entry.id },
@@ -558,16 +583,19 @@ export function initProjects(ctx) {
           : "Available across projects. Each memory needs your approval to save and a separate choice to use.",
       ),
     );
-    for (const memory of records) {
+    for (const [index, memory] of records.entries()) {
+      const open = btn(
+        make("span", "memory-text", memory.text),
+        null,
+        () => memoryEditor(data, memory, editorSave(), storage),
+        "project-record grow",
+      );
+      open.dataset.reference = memory.id;
+      open.setAttribute("aria-label", "Review memory " + (index + 1) + " · " + memory.text.slice(0, 80));
       list.append(
         box(
           "project-entry row",
-          btn(
-            make("span", "memory-text", memory.text),
-            null,
-            () => memoryEditor(data, memory, editorSave(), storage),
-            "project-record grow",
-          ),
+          open,
           chatTool(id, memory),
           tool("Edit memory", "edit", () => memoryEditor(data, memory, editorSave(), storage)),
           tool("Forget memory", "trash", () =>

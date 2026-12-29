@@ -19,6 +19,8 @@ Use **Edit project** to rename it, change the brief or update the default for th
 
 In **Projects → Chats** select the folder beside a conversation. You can also hover over a sidebar conversation or use Tab to focus it. Choose **Move to project**, pick a destination and select **Move chat**. **General** removes the association. **New project** followed by **Create & move** makes a fresh destination. A project name appears under each assigned chat title. Select the stacked model icons as before to see the models used.
 
+For keyboard navigation, **Expand sidebar** returns focus to the sidebar. Use **Tab** to reach the folder for the chat you want to move. **Escape** closes the destination picker without moving it. After a sidebar move, focus returns to that chat’s folder.
+
 Moving a different conversation keeps the open chat, its draft and chosen references in place. Moving the active chat turns off local conversation context and clears pending references. Earlier replies and the draft stay with the moved chat. You can also open a destination in Projects and choose **Move current chat here**. Wait for an in-progress reply to finish before moving its chat.
 
 ## Add references
