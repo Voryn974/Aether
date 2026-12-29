@@ -179,6 +179,9 @@ def main():
         backup = ui.root / "copy.aether"
         with patch.object(QFileDialog, "getSaveFileName", return_value=(str(backup), "")):
             ui.click("#profiles")
+            ui.wait("document.querySelector('.profile-manage')")
+            disclosure = ui.js("document.querySelector('.profile-manage').innerText")
+            assert "saved Studio prompts" in disclosure and "planner records from Full" in disclosure
             ui.by_text("Save backup")
             ui.wait("document.querySelector('#dialog-status').textContent.includes('backup saved')")
             ui.click("#close")

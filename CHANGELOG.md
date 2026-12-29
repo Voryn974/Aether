@@ -13,6 +13,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Fixed
 
+- The backup dialog in both editions now explains that an encrypted backup includes the whole profile, including any Studio prompts saved in presets and Full planner records.
 - In Full, reopening a completed calendar event checks for new conflicts. Workout comparisons use consecutive 28-day periods. Recovery compares equal periods of up to 30 days and leaves out missing readings.
 - Full tracks already logged meals outside the displayed week so Calendar and Meal plan both recognize them. Conflicting or changed dishes block a stale save or undo.
 - Committee locks the model roster, spending limits and rate editor during approval. A late review cannot replace another open dialog or reuse an outdated price estimate.

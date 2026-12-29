@@ -29,7 +29,7 @@ A profile can hold up to 256 saved chats with 512 turns per conversation and 16 
 
 ## Back up and restore
 
-- Use **Profiles → Save backup**. Select a new local filename ending in `.aether`. Aether refuses to replace an existing file. Keep a copy somewhere safe and separate.
+- Use **Profiles → Save backup**. Select a new local filename ending in `.aether`. Aether refuses to replace an existing file. Keep a copy somewhere safe and separate. Both editions back up the whole protected profile. That includes Studio presets and any prompts saved in them. A backup made in Base also contains any planner records previously saved in this profile using Full.
 - Choose **Restore** on the picker, enter a new profile name and the password that protected the backup, then choose the backup file. The existing profile and backup are unchanged. A new ID and salt keep the restored copy separate.
 - Changing a password protects future writes and backups. Existing backups still use the password from when you created them.
 - Reconnect accounts and reselect local folders as needed. Model files, runtime outputs and files stored in an external vault stay separate. One window can edit a given profile at a time.

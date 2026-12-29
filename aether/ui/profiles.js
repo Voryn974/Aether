@@ -28,8 +28,8 @@ import {
 let state, refreshStatus;
 const hasPlanner = () => !!$("rail");
 const protectedItems = () =>
-  "Settings, projects, saved chats, Committee groups, instructions, the paper journal" +
-  (hasPlanner() ? " and planner records" : "");
+  "Settings, projects, saved chats, Committee groups, Studio presets, instructions" +
+  (hasPlanner() ? ", the paper journal and planner records" : " and the paper journal");
 function password(id, placeholder = "At least 12 characters") {
   const control = input(placeholder, "", "password");
   Object.assign(control, { id, minLength: 12, maxLength: 256, required: true });
@@ -340,9 +340,7 @@ async function manage() {
     ),
     actions,
     hint(
-      "Backups include " +
-        protectedItems().toLowerCase() +
-        ". API keys, external folders and model files stay separate.",
+      "A backup contains the entire protected profile, including saved Studio prompts and any planner records from Full. API keys, external folders and model files stay separate.",
     ),
     hint(
       "Ctrl / ⌘ + L locks immediately and discards unsaved work. Automatic lock uses the same behavior.",
