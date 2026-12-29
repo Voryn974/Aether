@@ -29,6 +29,7 @@ CLOUD_HOSTS = {
 }
 COMMITTEE_LIMIT = 6
 LOCAL_PORTS = {"ollama": 11434, "lmstudio": 1234, "llama": 8086, "comfy": 8188}
+COMFY_DESKTOP_PORT = 8000
 
 
 def tls_context() -> ssl.SSLContext:
@@ -207,6 +208,13 @@ class Call:
     cancelled: Callable[[], bool] = lambda: False
 
     worker: int = 0
+    comfy_desktop: bool = False
+
+    def __post_init__(self):
+        if type(self.comfy_desktop) is not bool or (
+            self.comfy_desktop and self.provider != "comfy"
+        ):
+            raise GenerationError("Choose a supported local ComfyUI service.")
 
     def check(self):
         if self.cancelled():
@@ -240,6 +248,7 @@ class Call:
         headers = self._headers()
         if not path.startswith("/") or path.startswith("//"):
             raise GenerationError("Invalid provider endpoint.")
+        port = None
         try:
             if isinstance(body, ComfyImage):
                 if self.provider != "comfy" or path != "/api/upload/image" or binary:
@@ -248,7 +257,7 @@ class Call:
             else:
                 payload = None if body is None else json.dumps(body, allow_nan=False).encode()
             if self.provider in LOCAL_PORTS:
-                port = LOCAL_PORTS[self.provider]
+                port = COMFY_DESKTOP_PORT if self.comfy_desktop else LOCAL_PORTS[self.provider]
                 if self.worker:
                     if (
                         self.provider != "llama"
@@ -295,8 +304,7 @@ class Call:
         except TimeoutError:
             raise GenerationError("Provider took too long to respond.") from None
         except (OSError, http.client.HTTPException):
-            if self.provider in LOCAL_PORTS:
-                port = LOCAL_PORTS[self.provider]
+            if port is not None:
                 raise GenerationError(
                     f"Check that the local service is running on port {port}."
                 ) from None

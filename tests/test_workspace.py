@@ -172,6 +172,58 @@ class WorkspaceTests(unittest.TestCase):
             )
             self.assertEqual(send.call_args.kwargs["image_index"], self.app.hub.image_index)
 
+    def test_comfyui_choice_applies_to_scans_and_requires_matching_media_consent(self):
+        route = {"provider": "comfy", "comfyDesktop": True}
+        pair = {"model": "model.safetensors", "loras": []}
+        with (
+            patch("aether.comfy.components", return_value={}) as components,
+            patch("aether.comfy.checkpoints", return_value=[]) as checkpoints,
+            patch(
+                "aether.comfy.generate", return_value={"mime": "video/webm", "data": b"v"}
+            ) as run,
+        ):
+            self.api("discover", route)
+            self.assertTrue(checkpoints.call_args.args[0].comfy_desktop)
+            self.api("image-components", route)
+            self.api("image-compatibility", {**route, **pair})
+            self.assertEqual(
+                [c.args[0].comfy_desktop for c in components.call_args_list], [True, True]
+            )
+            request = {**route, "mode": "video", "model": "workflow", "prompt": "landscape"}
+            for extra in (
+                {"confirm": "comfy"},
+                {"comfyDesktop": False, "confirm": "comfy-desktop"},
+                {"confirm": "comfy-desktop", "host": "localhost"},
+            ):
+                with self.assertRaises(ValueError):
+                    self.api("generate", {**request, **extra})
+            run.assert_not_called()
+            ticket = self.api("generate", {**request, "confirm": "comfy-desktop"})
+            self.assertEqual(self.outcome(ticket)["status"], "media")
+            self.assertTrue(run.call_args.args[0].comfy_desktop)
+            self.assertFalse(run.call_args.args[0].key)
+            self.api("image-components", {"provider": "comfy"})
+            self.assertFalse(components.call_args.args[0].comfy_desktop)
+
+    def test_comfyui_switch_is_strict_and_disabled_for_managed_isolation(self):
+        route = {"provider": "comfy", "comfyDesktop": True}
+        with patch("aether.genio.Call.send") as send:
+            for invalid in (None, 0, 1, 8000, "true"):
+                with self.assertRaises(ValueError):
+                    self.api("discover", {**route, "comfyDesktop": invalid})
+            for extra in ({"provider": "ollama"}, {"port": 8188}, {"proxy": True}):
+                with self.assertRaises(ValueError):
+                    self.api("discover", {**route, **extra})
+            isolated = Workspace(self.root, isolated=True)
+            self.addCleanup(isolated.close)
+            with self.assertRaisesRegex(ValueError, "8188"):
+                isolated.dispatch("image-components", route)
+            with self.assertRaisesRegex(ValueError, "8188"):
+                isolated.dispatch(
+                    "training-scan", {"confirm": "comfy-desktop", "comfyDesktop": True}
+                )
+            send.assert_not_called()
+
     def test_local_context_and_no_credentials(self):
         self.enable()
         self.key()

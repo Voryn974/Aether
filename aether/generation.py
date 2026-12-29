@@ -79,12 +79,12 @@ def templates(inventory: list[dict] | None = None) -> dict:
     return comfy.templates(inventory)
 
 
-def comfy_components(image_index=None, selection=None) -> dict:
+def comfy_components(image_index=None, selection=None, *, comfy_desktop=False) -> dict:
     """Only called when the user asks to scan the local ComfyUI library."""
     from . import comfy
 
     try:
-        return comfy.components(Call("comfy"), image_index, selection)
+        return comfy.components(Call("comfy", comfy_desktop=comfy_desktop), image_index, selection)
     except GenerationError:
         raise
     except (KeyError, ValueError, AttributeError, TypeError, IndexError, RecursionError):
@@ -138,11 +138,11 @@ def _list_chat(call: Call) -> list[str]:
     ]
 
 
-def discover(provider: str) -> list[str]:
+def discover(provider: str, *, comfy_desktop=False) -> list[str]:
     """Only enumerate local services after an explicit user action."""
     if not isinstance(provider, str) or provider not in _PROVIDERS or provider in CLOUD_HOSTS:
         raise GenerationError("Model discovery is available for local providers only.")
-    call = Call(provider)
+    call = Call(provider, comfy_desktop=comfy_desktop)
     try:
         if provider == "llama":
             # The app checks whether its private runtime is running separately.
@@ -422,7 +422,9 @@ def generate(
     voice = options.get("voice") or (voices[0] if voices else "")
     if mode == "speech" and voice not in voices:
         raise GenerationError("Choose a voice supported by this provider.")
-    call = Call(provider, api_key, progress, cancelled)
+    call = Call(
+        provider, api_key, progress, cancelled, comfy_desktop=request.get("comfyDesktop", False)
+    )
     call.check()
     progress(0.08, f"Preparing {name}…")
     try:

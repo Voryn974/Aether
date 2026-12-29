@@ -202,6 +202,35 @@ class TrainingTests(unittest.TestCase):
         self.assertEqual(self.trainer.deleted, [{"delete": ["my-job"]}])
         self.assertNotIn("interrupt", str(self.send.call_args_list))
 
+    def test_desktop_scan_run_and_pending_job_cleanup_stay_on_approved_service(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        app = Workspace(root / "models", offline=True, data_root=root / "profile")
+        self.addCleanup(app.close)
+        desktop = {"comfyDesktop": True, "confirm": "comfy-desktop"}
+        for action, params in (("training-scan", {}), ("training-run", {"settings": settings()})):
+            for wrong in ({"confirm": True}, {"comfyDesktop": False}, {"comfyDesktop": 1}):
+                with self.assertRaises(ValueError):
+                    app.dispatch(action, {**params, **desktop, **wrong})
+        self.send.assert_not_called()
+        requests = []
+
+        def send(call, path, body=None, **kwargs):
+            requests.append((path, call.comfy_desktop))
+            if path == "/api/prompt":
+                call.cancelled = lambda: True
+            return self.trainer.send(path, body, **kwargs)
+
+        with patch.object(Call, "send", send):
+            scan = app.dispatch("training-scan", desktop)
+            app.jobs.get(scan["id"]).thread.join(5)
+            self.assertEqual(app.dispatch("status", scan)["status"], "done")
+            run = app.dispatch("training-run", {**desktop, "settings": settings()})
+            app.jobs.get(run["id"]).thread.join(5)
+            self.assertEqual(app.dispatch("status", run)["status"], "error")
+        self.assertEqual(requests[-1], ("/api/queue", True))
+        self.assertTrue(all(selected for _, selected in requests))
+        self.assertEqual(self.trainer.deleted, [{"delete": ["my-job"]}])
+
     def test_unsafe_job_identifier_never_becomes_a_request_path(self):
         send = self.trainer.send
         self.send.side_effect = lambda path, *a, **kw: (

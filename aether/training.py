@@ -77,17 +77,19 @@ def _validate(data):
     return data.copy()
 
 
-def submit(jobs, action, payload):
+def submit(jobs, action, payload, *, comfy_desktop=False):
+    consent = payload.get("confirm")
     if (
         action not in ("training-scan", "training-run")
-        or payload.get("confirm") is not True
+        or type(comfy_desktop) is not bool
+        or (consent != "comfy-desktop" if comfy_desktop else consent is not True)
         or payload.keys() != ({"confirm"} if action == "training-scan" else {"confirm", "settings"})
     ):
         raise GenerationError("Confirm the local trainer request first.")
     plan = None if action == "training-scan" else _validate(payload["settings"])
 
     def work(progress, cancelled):
-        call = Call("comfy", progress=progress, cancelled=cancelled)
+        call = Call("comfy", progress=progress, cancelled=cancelled, comfy_desktop=comfy_desktop)
         return scan(call) if plan is None else run(call, plan)
 
     # Training and image generation share one media slot.
@@ -237,7 +239,7 @@ def run(call: Call, settings: dict) -> dict:
             # Only delete our own pending request. /interrupt can abort another
             # user's running work, so running jobs must be stopped inside ComfyUI.
             try:
-                Call("comfy").send(
+                Call("comfy", comfy_desktop=call.comfy_desktop).send(
                     "/api/queue", {"delete": [uid]}, timeout=3, limit=4096, binary=True
                 )
             except GenerationError:

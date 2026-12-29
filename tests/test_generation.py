@@ -237,6 +237,20 @@ class Local(unittest.TestCase):
             "model_info": {"general.architecture": "llama"},
         }
 
+    def test_comfy_selection_has_no_automatic_probe_or_fallback(self):
+        with patch("http.client.HTTPConnection", side_effect=ConnectionRefusedError) as connect:
+            standard = Call("comfy")
+            desktop = Call("comfy", comfy_desktop=True)
+            for provider, invalid in (("comfy", 1), ("comfy", "8000"), ("ollama", True)):
+                with self.assertRaises(GenerationError):
+                    Call(provider, comfy_desktop=invalid)
+            connect.assert_not_called()
+            for service, port in ((desktop, 8000), (standard, 8188), (desktop, 8000)):
+                with self.assertRaisesRegex(GenerationError, f"port {port}"):
+                    service.send("/api/object_info/CheckpointLoaderSimple")
+                connect.assert_called_once_with("127.0.0.1", port, timeout=6)
+                connect.reset_mock()
+
     def test_ollama_discovery_removes_cloud_aliases_and_unconfirmed_formats(self):
         bad = [
             {"name": x}
@@ -477,15 +491,17 @@ class Graphs(unittest.TestCase):
             ("audio", "audio", "flac", FLAC, "audio/flac"),
             ("video", "images", "webp", WEBP, "image/webp"),
         ]:
-            self._roundtrip(mode, field, ext, data, mime)
+            for desktop in (False, True):
+                self._roundtrip(mode, field, ext, data, mime, desktop)
 
-    def _roundtrip(self, mode, field, ext, data, mime):
+    def _roundtrip(self, mode, field, ext, data, mime, desktop):
         graph = generation.templates()[mode]["workflow"]
         filename = ""
         seen = []
 
         def fake_send(call, path, body=None, **kw):
             nonlocal filename
+            self.assertIs(call.comfy_desktop, desktop)
             seen.append(path)
             if path.startswith("/api/view_metadata/"):
                 return {}
@@ -510,9 +526,12 @@ class Graphs(unittest.TestCase):
             self.assertEqual(parse_qs(urlsplit(path).query)["filename"], [filename])
             return data
 
-        with self.subTest(mode=mode), patch.object(Call, "send", fake_send):
+        with self.subTest(mode=mode, desktop=desktop), patch.object(Call, "send", fake_send):
             model = "m.safetensors" if mode == "image" else "workflow"
-            result = generation.generate(request("comfy", mode, model=model, workflow=graph))
+            payload = request("comfy", mode, model=model, workflow=graph)
+            if desktop:
+                payload["comfyDesktop"] = True
+            result = generation.generate(payload)
             self.assertEqual(result, {"data": data, "mime": mime})
             self.assertTrue(seen[-1].startswith("/api/view?"))
 
@@ -603,6 +622,16 @@ class Loopback(unittest.TestCase):
     def test_proxy_environment_is_not_used_for_loopback(self):
         with patch.dict(os.environ, {"http_proxy": "http://127.0.0.1:1", "no_proxy": ""}):
             self.assertEqual(Call("ollama", "not-forwarded").send("/ok"), {"field": "reply"})
+        self.assertNotIn("Authorization", self.requests[0][1])
+
+    def test_comfy_desktop_bypasses_proxy_and_rejects_redirects(self):
+        with (
+            patch.object(genio, "COMFY_DESKTOP_PORT", genio.LOCAL_PORTS["comfy"]),
+            patch.dict(os.environ, {"http_proxy": "http://127.0.0.1:1", "no_proxy": ""}),
+            self.assertRaisesRegex(GenerationError, "redirect"),
+        ):
+            Call("comfy", "not-forwarded", comfy_desktop=True).send("/redirect")
+        self.assertEqual([path for path, _ in self.requests], ["/redirect"])
         self.assertNotIn("Authorization", self.requests[0][1])
 
     def test_redirect_never_followed(self):

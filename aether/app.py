@@ -179,7 +179,7 @@ class Workspace:
         )
         return self._state()
 
-    def _generate(self, p):
+    def _generate(self, p, *, comfy_desktop=False):
         provider = field(p, "provider")
         info = self.providers.get(provider)
         mode = field(p, "mode")
@@ -211,10 +211,14 @@ class Workspace:
         if provider in ("comfy", "diffusion"):
             if provider == "diffusion" and p.get("confirm") != model:
                 raise ValueError("Confirm the local image model before rendering.")
-            if provider == "comfy" and p.get("confirm") != "comfy":
-                raise ValueError("Confirm the selected workflow before sending it to ComfyUI.")
             allowed = {"width", "height", "steps", "seed", "cfg", "negative"}
             if provider == "comfy":
+                if p.get("confirm") != ("comfy-desktop" if comfy_desktop else "comfy"):
+                    raise ValueError("Confirm the selected workflow and ComfyUI service first.")
+                if p.keys() - {"provider", "model", "mode", "prompt", "options", "confirm"}:
+                    raise ValueError("Unsupported ComfyUI request settings.")
+                if comfy_desktop:
+                    request["comfyDesktop"] = True
                 allowed.add("workflow")
             else:
                 allowed.update(("device", "compute"))
@@ -294,7 +298,10 @@ class Workspace:
         uid = self.jobs.submit(
             "chat" if mode == "chat" else "media", "" if local else "cloud", generate
         )
-        self._audit(info["name"], f"{'Local' if local else 'Cloud'} · {mode} request")
+        self._audit(
+            "ComfyUI Desktop" if comfy_desktop else info["name"],
+            f"{'Local' if local else 'Cloud'} · {mode} request",
+        )
         return {"id": uid}
 
     def _transfer(self, action, p):
@@ -456,6 +463,19 @@ class Workspace:
             raise ValueError("Expected an object.")
         if self.closed:
             raise ValueError("Session ended.")
+        # Bind this request to one endpoint. A later UI change cannot reroute an active job.
+        comfy_desktop = False
+        if "comfyDesktop" in p:
+            if action not in ("training-scan", "training-run") and (
+                action not in ("image-components", "image-compatibility", "discover", "generate")
+                or p.get("provider") != "comfy"
+            ):
+                raise ValueError("Select a ComfyUI service only for ComfyUI requests.")
+            comfy_desktop = flag(p, "comfyDesktop")
+            if comfy_desktop and self.isolated:
+                raise ValueError("Isolated sessions use the managed ComfyUI service on port 8188.")
+            p = p.copy()
+            del p["comfyDesktop"]
         if action == "paper" or action.startswith("paper-"):
             return self.paper.handle(action, p)
         if action == "vault-sync":
@@ -534,12 +554,16 @@ class Workspace:
             if p == {"provider": "diffusion"}:
                 return self.hub.image_components()
             if p == {"provider": "comfy"}:
-                return generation.comfy_components(self.hub.image_index)
+                return generation.comfy_components(
+                    self.hub.image_index, comfy_desktop=comfy_desktop
+                )
             raise ValueError("Choose an on-device image engine or ComfyUI.")
         if action == "image-compatibility":
             if set(p) != {"provider", "model", "loras"} or p["provider"] != "comfy":
                 raise ValueError("Choose a ComfyUI image pair to check compatibility.")
-            return generation.comfy_components(self.hub.image_index, (p["model"], p["loras"]))
+            return generation.comfy_components(
+                self.hub.image_index, (p["model"], p["loras"]), comfy_desktop=comfy_desktop
+            )
         if action == "discover":
             provider = field(p, "provider")
             if provider not in self.providers or not self.providers[provider]["local"]:
@@ -556,7 +580,9 @@ class Workspace:
                 }
             if provider == "llama":
                 return {"models": ["aether-local"] if self.hub.running() else []}
-            return {"models": generation.discover(provider)}
+            if provider == "comfy" and set(p) != {"provider"}:
+                raise ValueError("Unsupported ComfyUI discovery settings.")
+            return {"models": generation.discover(provider, comfy_desktop=comfy_desktop)}
         if action == "templates":
             return generation.templates(self.hub.inventory())
         with self.lock:
@@ -587,9 +613,9 @@ class Workspace:
             if action in ("training-scan", "training-run"):
                 from .training import submit
 
-                ticket = submit(self.jobs, action, p)
+                ticket = submit(self.jobs, action, p, comfy_desktop=comfy_desktop)
                 self._audit(
-                    "ComfyUI",
+                    "ComfyUI Desktop" if comfy_desktop else "ComfyUI",
                     "LoRA training requested"
                     if action == "training-run"
                     else "Training inputs requested",
@@ -615,7 +641,7 @@ class Workspace:
             if action == "committee-run":
                 return self._committee(p)
             if action == "generate":
-                return self._generate(p)
+                return self._generate(p, comfy_desktop=comfy_desktop)
             if action == "download" and self.jobs.active("committee"):
                 raise ValueError("Wait for the local committee to finish first.")
             if action in ("lookup", "download", "lora-search"):
