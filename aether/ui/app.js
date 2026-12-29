@@ -385,7 +385,7 @@ const projects = initProjects({
   associationChanged: transcripts.associate,
   library: () => library,
   reopen(chat) {
-    if (chat === current) projects.selectProject(chat.project || "");
+    if (chat === current) projects.selectProject(chat.project || "", { sameChat: true });
     switchChat(chat);
   },
   start: (id) => switchChat(null, id),

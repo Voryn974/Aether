@@ -84,10 +84,14 @@ export function initProjects(ctx) {
     indicator();
   }
 
-  function selectProject(id) {
+  function selectProject(id, { sameChat = false } = {}) {
     const entry = project(id);
+    const previous = active;
     active = view = entry?.id || "";
-    consume();
+    // Reopening the active chat restores its default model. Keep the pending
+    // references only for this exact conversation and project.
+    if (!sameChat || previous !== active) consume();
+    else indicator();
     selectedFile = "";
     if (entry?.model) {
       applied = availableDefault(ctx, entry.model);

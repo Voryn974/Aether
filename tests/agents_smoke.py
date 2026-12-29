@@ -376,6 +376,14 @@ def exercise(ui, generate):
     ui.click("#ag-generate")
     ui.wait("document.querySelector('.ag-topline').textContent.includes('Stopped')")
     assert ui.js("document.querySelector('#ag-reply').value.startsWith('Walk')")
+    generate.side_effect = None
+    generate.return_value = {"text": ""}
+    ui.click("#ag-generate")
+    ui.wait("document.querySelector('.ag-error')")
+    ui.write("#ag-task", "Plan the return walk.")
+    ui.wait("document.querySelector('.ag-topline').textContent.includes('Task ready')")
+    assert not ui.js("!!document.querySelector('.ag-error')")
+    assert ui.js("document.querySelector('#ag-reply').value.startsWith('Walk')")
     ui.click("#ag-space")
     ui.by_text("New workspace")
     ui.write("#dialogbody input[type=text]", "Weekend")

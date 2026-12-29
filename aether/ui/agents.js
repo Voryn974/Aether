@@ -937,6 +937,7 @@ export function initAgents(ctx) {
     validate();
     task.oninput = () => {
       item.task = task.value;
+      if (item.error) content.querySelector(".ag-error")?.remove();
       item.error = "";
       item.stopped = false;
       exact.textContent = promptFor(item);

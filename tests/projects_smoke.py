@@ -195,6 +195,14 @@ def run(ui):
 
         # Saving a cloud default never starts a request. One-message choices also need cloud review.
         ui.write("#prompt", "A draft to preserve")
+        select_first_two()
+        submit("Apply once")
+        projects()
+        ui.click(".project-chat")
+        ui.wait("document.querySelector('#modelname').textContent==='offline'")
+        context = ui.js("document.querySelector('#project-context').textContent")
+        assert "2 items" in context and "Local only" in context
+        assert len(sent) == 2
         projects()
         ui.click('button[title="Edit project"]')
         choose_default("OpenAI")
