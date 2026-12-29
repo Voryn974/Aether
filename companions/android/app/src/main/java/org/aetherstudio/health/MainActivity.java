@@ -5,6 +5,7 @@ import android.app.DatePickerDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Process;
@@ -17,6 +18,7 @@ import android.widget.TextView;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -33,16 +35,22 @@ public final class MainActivity extends Activity implements HealthReader.Result 
     private static final int PERMISSIONS = 10;
     private static final int SAVE_WORKOUT = 11;
     private static final int SAVE_RECOVERY = 12;
+    private static final int SAVE_PROTECTED = 13;
+    private static final String SAVE_INTERRUPTED = "saveInterrupted";
+    private static final String INTERRUPTED_MESSAGE =
+        "Save interrupted or key cleared. Check for an incomplete file. Export again if you need a new key.";
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM);
     private final EnumMap<HealthReader.Kind, CheckBox> boxes = new EnumMap<>(HealthReader.Kind.class);
     private Layout ui;
-    private Button from, until, load, saveWorkout, saveRecovery;
-    private TextView status, counts;
-    private LinearLayout results;
+    private Button from, until, load, saveWorkout, saveRecovery, saveProtected, clear, reveal;
+    private TextView status, counts, keyText;
+    private LinearLayout results, rowList, saved;
+    private final List<CheckBox> choices = new ArrayList<>();
     private LocalDate first, last;
     private HealthReader reader;
-    private ExportData.Preview preview;
-    private boolean foreground, awaitingConsent, readOnResume, writing;
+    private Review review;
+    private ProtectedExport transfer;
+    private boolean foreground, awaitingConsent, readOnResume, writing, interrupted;
     private int pendingDocument;
 
     @Override protected void onCreate(Bundle state) {
@@ -50,7 +58,7 @@ public final class MainActivity extends Activity implements HealthReader.Result 
         super.onCreate(state);
         ui = new Layout(this, "Export to Aether");
         ui.description(ui.page, "Read selected Health Connect data on this phone. Preview first, "
-            + "then save local CSVs for Aether Full.");
+            + "then save a protected file or CSVs for Aether Full.");
         last = LocalDate.now();
         first = last.minusDays(6);
         LinearLayout period = ui.card("Dates");
@@ -75,14 +83,33 @@ public final class MainActivity extends Activity implements HealthReader.Result 
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         results = ui.card("Preview");
         counts = ui.label(results, "", 16, true);
-        ui.description(results, "Up to 64 rows per file. CSV files are unencrypted. Select a local "
-            + "folder such as Downloads. Cloud-backed folders may sync your data.");
-        saveWorkout = ui.button(results, "Save workouts CSV", true, view -> chooseFile(SAVE_WORKOUT));
-        saveRecovery = ui.button(results, "Save recovery CSV", true, view -> chooseFile(SAVE_RECOVERY));
-        ui.button(results, "Clear preview", false, view -> reset("Preview cleared."));
+        ui.description(results, "Review the rows below. Uncheck any to leave them out of both kinds of export.");
+        rowList = new LinearLayout(this);
+        rowList.setOrientation(LinearLayout.VERTICAL);
+        results.addView(rowList);
+        ui.description(results, "Save all selected rows in one encrypted .aetherhealth file. "
+            + "Keep this screen open for your separate key. Use a local folder. Cloud folders can sync files.");
+        saveProtected = ui.button(results, "Save protected file", true, view -> chooseFile(SAVE_PROTECTED));
+        ui.description(results, "Separate CSV files are unencrypted.");
+        saveWorkout = ui.button(results, "Save workouts CSV", false, view -> chooseFile(SAVE_WORKOUT));
+        saveRecovery = ui.button(results, "Save recovery CSV", false, view -> chooseFile(SAVE_RECOVERY));
+        clear = ui.button(results, "Clear preview", false, view -> reset("Preview cleared."));
+        saved = ui.card("Protected file saved");
+        ui.description(saved, "Transfer only the file to your computer. In Aether Full, open Insights, "
+            + "then Sources. Open the file and enter the 43 characters exactly, including capitals.");
+        ui.description(saved, "Keep this key separate from the file. Clearing it or leaving the app "
+            + "loses the key. If lost, export again.");
+        keyText = ui.label(saved, "", 19, true);
+        keyText.setTypeface(Typeface.MONOSPACE);
+        keyText.setTextDirection(View.TEXT_DIRECTION_LTR);
+        keyText.setSaveEnabled(false);
+        reveal = ui.button(saved, "Show key", true, view -> toggleKey());
+        ui.button(saved, "Clear key and finish", false, view -> reset("Key and preview cleared."));
         ui.button(ui.page, "Privacy & permissions", false, view ->
             startActivity(new Intent(this, PrivacyActivity.class)));
-        reset("Select at least one type to preview.");
+        reset(state != null && state.getBoolean(SAVE_INTERRUPTED)
+            ? INTERRUPTED_MESSAGE : "Select at least one type to preview.");
+        restorePicker();
     }
 
     private void chooseDate(boolean starting) {
@@ -126,27 +153,60 @@ public final class MainActivity extends Activity implements HealthReader.Result 
     }
 
     private void updateControls() {
-        boolean idle = !awaitingConsent && !readOnResume && reader == null && pendingDocument == 0 && !writing;
+        boolean idle = !awaitingConsent && !readOnResume && reader == null && pendingDocument == 0
+            && !writing && transfer == null;
         from.setEnabled(idle);
         until.setEnabled(idle);
         for (CheckBox box : boxes.values()) box.setEnabled(idle);
         load.setEnabled(idle && !selected().isEmpty());
         load.setAlpha(load.isEnabled() ? 1f : 0.5f);
-        saveWorkout.setEnabled(idle);
-        saveRecovery.setEnabled(idle);
+        for (CheckBox box : choices) box.setEnabled(idle);
+        clear.setEnabled(idle);
+        saveProtected.setEnabled(idle && review != null && !review.empty());
+        saveProtected.setAlpha(saveProtected.isEnabled() ? 1f : 0.5f);
+        saveWorkout.setEnabled(idle && review != null && review.workouts.count() > 0);
+        saveRecovery.setEnabled(idle && review != null && review.recovery.count() > 0);
     }
 
     private void reset(String message) {
         if (reader != null) reader.cancel();
         reader = null;
-        preview = null;
+        review = null;
+        rowList.removeAllViews();
+        choices.clear();
+        clearKey();
         counts.setText("");
         results.setVisibility(View.GONE);
         status.setText(message);
         updateControls();
     }
 
+    private void clearKey() {
+        if (transfer != null) transfer.clear();
+        transfer = null;
+        hideKey();
+        saved.setVisibility(View.GONE);
+    }
+
+    private void hideKey() {
+        keyText.setText("");
+        keyText.setVisibility(View.GONE);
+        reveal.setText("Show key");
+    }
+
+    private void toggleKey() {
+        if (transfer == null || !foreground) return;
+        if (keyText.getVisibility() == View.VISIBLE) {
+            hideKey();
+            return;
+        }
+        keyText.setText(transfer.keyText());
+        keyText.setVisibility(View.VISIBLE);
+        reveal.setText("Hide key");
+    }
+
     private void requestRead() {
+        interrupted = false;
         reset("");
         if (selected().isEmpty()) return;
         if (first.isAfter(last)) {
@@ -203,23 +263,54 @@ public final class MainActivity extends Activity implements HealthReader.Result 
             reset(HealthReader.ACCESS_ERROR);
             return;
         }
-        String omissions = value.omitted > 0
-            ? "\nOmitted " + value.omitted + " incomplete, unstaged or out-of-range items." : "";
         if (value.workoutCount == 0 && value.recoveryCount == 0) {
-            reset("No usable readings in this range. Check your wearable's Health Connect sync." + omissions);
+            reset("No usable readings in this range. Check your wearable's Health Connect sync."
+                + new Review(value).omissions);
             return;
         }
-        preview = value;
-        String merged = value.mergedWorkouts > 0
-            ? "\nDuplicate workout readings merged  ·  " + value.mergedWorkouts : "";
-        counts.setText("Workout rows  ·  " + value.workoutCount + "\nRecovery days  ·  "
-            + value.recoveryCount + merged + omissions);
-        saveWorkout.setVisibility(value.workoutCount > 0 ? View.VISIBLE : View.GONE);
-        saveRecovery.setVisibility(value.recoveryCount > 0 ? View.VISIBLE : View.GONE);
+        showReview(new Review(value));
+    }
+
+    private void showReview(Review value) {
+        review = value;
+        rows(review.workouts, "workouts");
+        rows(review.recovery, "recovery days");
+        saveWorkout.setVisibility(review.workouts.size() > 0 ? View.VISIBLE : View.GONE);
+        saveRecovery.setVisibility(review.recovery.size() > 0 ? View.VISIBLE : View.GONE);
         results.setVisibility(View.VISIBLE);
         status.setText("Ready in memory. No file saved yet.");
-        updateControls();
+        recount();
         ui.scroll.post(() -> ui.scroll.smoothScrollTo(0, results.getTop()));
+    }
+
+    private void recount() {
+        counts.setText("Selected workouts  ·  " + review.workouts.count() + " of " + review.workouts.size()
+            + "\nSelected recovery days  ·  " + review.recovery.count() + " of " + review.recovery.size()
+            + review.omissions);
+        updateControls();
+    }
+
+    private void rows(Review.Table table, String name) {
+        if (table.size() == 0) return;
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setVisibility(View.GONE);
+        ui.button(rowList, "Review " + name, false, view -> {
+            boolean expand = list.getVisibility() == View.GONE;
+            list.setVisibility(expand ? View.VISIBLE : View.GONE);
+            ((Button) view).setText((expand ? "Hide " : "Review ") + name);
+        });
+        rowList.addView(list);
+        for (int i = 0; i < table.size(); i++) {
+            int index = i;
+            CheckBox check = ui.checkbox(list, table.label(i));
+            check.setChecked(table.included(i));
+            check.setOnCheckedChangeListener((box, enabled) -> {
+                table.select(index, enabled);
+                recount();
+            });
+            choices.add(check);
+        }
     }
 
     @Override public void failed(String message) {
@@ -227,7 +318,7 @@ public final class MainActivity extends Activity implements HealthReader.Result 
     }
 
     private void chooseFile(int code) {
-        if (preview == null || pendingDocument != 0 || writing) return;
+        if (review == null || review.empty() || pendingDocument != 0 || writing || transfer != null) return;
         if (!missing().isEmpty()) {
             reset(HealthReader.ACCESS_ERROR);
             return;
@@ -235,9 +326,10 @@ public final class MainActivity extends Activity implements HealthReader.Result 
         String type = code == SAVE_WORKOUT ? "workouts" : "recovery";
         Intent picker = new Intent(Intent.ACTION_CREATE_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
-            .setType("text/csv")
+            .setType(code == SAVE_PROTECTED ? "application/octet-stream" : "text/csv")
             .putExtra(Intent.EXTRA_LOCAL_ONLY, true)
-            .putExtra(Intent.EXTRA_TITLE, "aether-" + type + ".csv");
+            .putExtra(Intent.EXTRA_TITLE, code == SAVE_PROTECTED
+                ? "Aether.aetherhealth" : "aether-" + type + ".csv");
         pendingDocument = code;
         updateControls();
         try {
@@ -251,7 +343,7 @@ public final class MainActivity extends Activity implements HealthReader.Result 
 
     @Override protected void onActivityResult(int code, int resultCode, Intent intent) {
         super.onActivityResult(code, resultCode, intent);
-        if (pendingDocument == 0 || code != pendingDocument || preview == null) return;
+        if (pendingDocument == 0 || code != pendingDocument || review == null) return;
         pendingDocument = 0;
         updateControls();
         if (resultCode != RESULT_OK || intent == null) {
@@ -269,31 +361,52 @@ public final class MainActivity extends Activity implements HealthReader.Result 
             status.setText("Choose a writable local document.");
             return;
         }
-        String content = code == SAVE_WORKOUT ? preview.workouts : preview.recovery;
-        byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+        Review selected = review;
         writing = true;
+        status.setText("Saving to the selected file…");
         updateControls();
-        new Thread(() -> writeDocument(destination, bytes), "aether-save").start();
+        new Thread(() -> writeDocument(destination, code, selected), "aether-save").start();
     }
 
-    private void writeDocument(Uri destination, byte[] bytes) {
+    private void writeDocument(Uri destination, int code, Review selected) {
         boolean success = false;
+        ProtectedExport packet = null;
+        byte[] bytes = null;
         try {
+            if (code == SAVE_PROTECTED) {
+                packet = ProtectedExport.seal(selected);
+                bytes = packet.document;
+            } else {
+                Review.Table table = code == SAVE_WORKOUT ? selected.workouts : selected.recovery;
+                bytes = table.csv().getBytes(StandardCharsets.UTF_8);
+            }
             try (OutputStream stream = getContentResolver().openOutputStream(destination, "wt")) {
                 if (stream == null) throw new IOException();
                 stream.write(bytes);
             }
             success = true;
-        } catch (IOException | RuntimeException problem) {
+        } catch (IOException | GeneralSecurityException | RuntimeException problem) {
             // Filenames, provider messages and health data are never logged.
         } finally {
-            Arrays.fill(bytes, (byte) 0);
+            if (bytes != null) Arrays.fill(bytes, (byte) 0);
+            if (packet != null && !success) packet.clear();
         }
+        ProtectedExport savedPacket = success ? packet : null;
         String message = success ? "File saved. Review it in Aether Full under Insights, then Sources."
             : "Could not finish saving. Check for an incomplete file and try a local folder.";
         runOnUiThread(() -> {
-            if (isDestroyed()) return;
             writing = false;
+            if (isDestroyed() || review != selected || !missing().isEmpty()) {
+                if (savedPacket != null) savedPacket.clear();
+                if (!isDestroyed()) reset("Save interrupted. Check the file and export again.");
+                return;
+            }
+            if (savedPacket != null) {
+                transfer = savedPacket;
+                results.setVisibility(View.GONE);
+                saved.setVisibility(View.VISIBLE);
+                ui.scroll.post(() -> ui.scroll.smoothScrollTo(0, saved.getTop()));
+            }
             status.setText(message);
             updateControls();
         });
@@ -305,7 +418,7 @@ public final class MainActivity extends Activity implements HealthReader.Result 
         if (readOnResume) {
             readOnResume = false;
             beginRead();
-        } else if (preview != null && !missing().isEmpty()) {
+        } else if (review != null && !missing().isEmpty()) {
             pendingDocument = 0;
             reset(HealthReader.ACCESS_ERROR);
         }
@@ -313,19 +426,69 @@ public final class MainActivity extends Activity implements HealthReader.Result 
 
     @Override protected void onPause() {
         foreground = false;
+        hideKey();
         if (reader != null) reset("Preview cancelled. Keep Aether Health in the foreground.");
         super.onPause();
     }
 
     @Override protected void onStop() {
-        if (pendingDocument == 0 && preview != null) reset("Preview cleared.");
+        if (pendingDocument == 0 && review != null) {
+            interrupted = writing || transfer != null;
+            reset(interrupted ? INTERRUPTED_MESSAGE : "Preview cleared.");
+        }
         super.onStop();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        // A process restart, or rotation during a blocking provider write, loses
+        // the in-memory key. Restore only an explanation, never a key or rows.
+        if (pendingDocument != 0 || writing || transfer != null || interrupted) {
+            state.putBoolean(SAVE_INTERRUPTED, true);
+        }
     }
 
     @Override protected void onDestroy() {
         if (reader != null) reader.cancel();
         reader = null;
-        preview = null;
+        review = null;
+        clearKey();
         super.onDestroy();
+    }
+
+    /** Survive a rotation in the system picker without putting health data in saved state. */
+    private static final class Picker {
+        final int code;
+        final LocalDate first, last;
+        final EnumSet<HealthReader.Kind> types;
+        Review review;
+
+        Picker(MainActivity activity) {
+            code = activity.pendingDocument;
+            first = activity.first;
+            last = activity.last;
+            types = activity.selected();
+            review = activity.review;
+        }
+    }
+
+    @Override public Object onRetainNonConfigurationInstance() {
+        return pendingDocument != 0 && review != null ? new Picker(this) : null;
+    }
+
+    private void restorePicker() {
+        if (!(getLastNonConfigurationInstance() instanceof Picker state)) return;
+        Review previous = state.review;
+        state.review = null;
+        first = state.first;
+        last = state.last;
+        datesChanged();
+        for (HealthReader.Kind type : state.types) boxes.get(type).setChecked(true);
+        if (previous == null || !missing().isEmpty()) {
+            reset(HealthReader.ACCESS_ERROR);
+            return;
+        }
+        pendingDocument = state.code;
+        showReview(previous);
     }
 }

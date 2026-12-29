@@ -7,6 +7,7 @@ xcuserdata/
 *.p12
 *.mobileprovision
 *.csv
+*.aetherhealth
 *.xcresult
 *.cer
 *.xcodeproj/project.xcworkspace/

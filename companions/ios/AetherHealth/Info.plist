@@ -23,7 +23,27 @@
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>NSHealthShareUsageDescription</key>
-    <string>Read your selected workouts, sleep, resting heart rate and heart rate variability so you can review and save CSV files for Aether Full. You choose which records to save.</string>
+    <string>Read your selected workouts, sleep, resting heart rate and heart rate variability so you can review and save a protected file or CSVs for Aether Full. You choose which records to save.</string>
+    <key>UTExportedTypeDeclarations</key>
+    <array>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>org.aetherstudio.health.transfer</string>
+            <key>UTTypeDescription</key>
+            <string>Protected Aether Health file</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.data</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>aetherhealth</string>
+                </array>
+            </dict>
+        </dict>
+    </array>
     <key>UIApplicationSceneManifest</key>
     <dict>
         <key>UIApplicationSupportsMultipleScenes</key>

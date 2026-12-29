@@ -54,10 +54,13 @@ def run():
     build.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=build) as output:
         compiler.extend(["-d", output])
-        subprocess.run(
-            [*compiler, SOURCE / "ExportData.java", ROOT / "tests/ExportDataTest.java"], check=True
-        )
-        subprocess.run([java, "-cp", output, "org.aetherstudio.health.ExportDataTest"], check=True)
+        core = [SOURCE / f"{name}.java" for name in ("ExportData", "Review", "ProtectedExport")]
+        tests = [ROOT / "tests" / f"{name}Test.java" for name in ("ExportData", "ProtectedExport")]
+        subprocess.run([*compiler, *core, *tests], check=True)
+        for test in tests:
+            subprocess.run(
+                [java, "-cp", output, f"org.aetherstudio.health.{test.stem}"], check=True
+            )
         if args.android_jar:
             if not args.android_jar.is_file():
                 raise RuntimeError("Provide an Android 14 android.jar")

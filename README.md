@@ -25,7 +25,7 @@ In **Releases → v0.6.0 → Assets**, select **Base** or **Full** and the file 
 
 ![Today with sample activities, meals and hydration](docs/screenshots/full-today.png)
 
-Optional iOS and Android companion source projects in the Full source ZIP can export selected Apple Health and Health Connect records. Review and import the resulting CSV files in **Insights → Sources**. This is a manual transfer, without direct watch pairing or continuous health sync.
+Optional [iOS](companions/ios/README.md) and [Android](companions/android/README.md) companion source projects in the Full source ZIP read selected Apple Health or Health Connect records. Check the individual rows and choose a protected `.aetherhealth` file or a plain CSV. Transfer the file to your computer, then open **Insights → Sources** to review what to add. For a protected transfer, keep the phone app open and enter its key separately on your computer. The phone projects require their own builds. Watch data must first reach the phone’s health store. Transfers start when you request them.
 <!-- full:end -->
 
 For contributors, the [build guide](docs/build.md) explains how to run from source and build the two editions. A Git checkout defaults to Full.

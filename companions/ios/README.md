@@ -21,16 +21,20 @@ xcodebuild -project AetherHealth.xcodeproj -scheme AetherHealth -configuration D
 
 1. Pick **From** and **Through**. Choose 1–31 inclusive days within the last 90. Select only the types you want. Recorded workout distance is optional. The app reads no health samples at launch.
 2. Tap **Preview selected data**. Respond to Apple's read-permission sheet. Empty results can mean no data or no read permission. HealthKit does not distinguish those cases. Review or revoke access in Health under your profile's app permissions.
-3. Review the counts, workout types and daily values. Turn off any rows you want to exclude. Save **Workouts** and **Recovery** separately using their CSV buttons.
-4. Choose **On My iPhone** in Files for local storage. The CSV files contain readable personal data. Cloud-backed destinations may upload them. The companion has no networking code, analytics, account or storage of its own.
-5. Move each file to your computer using a method you trust, such as an encrypted removable drive compatible with your devices. In Aether Full, open **Insights → Sources**. Choose the matching **Workouts** or **Recovery** file, review the proposed rows and confirm the import.
-6. Use **Clear preview** after use. Aether Health also clears its preview when you change your selection or the app enters the background. Files already saved remain wherever you chose to put them. Keep them out of Git and delete unneeded copies according to your privacy needs.
+3. Review the counts, workout types and daily values. Turn off any rows you want to exclude. **Save protected file** combines the checked rows into one encrypted `.aetherhealth` file and omits any table with no selected rows. Alternatively, save **Workouts** and **Recovery** separately with their CSV buttons. Both formats honor the same row switches.
+4. Choose **On My iPhone** in Files for local storage or a trusted removable drive for direct transfer. Connect the drive before saving. Cloud-backed destinations may sync files. CSVs contain unencrypted personal data. The companion has no networking code, analytics, account or app-managed data storage.
+5. **Keep Aether Health open after saving a protected file.** Transfer only the file to a trusted computer. In Aether Full, open **Insights → Sources** and choose the protected file. Tap **Show key** on the phone and type all 43 characters exactly, including capitals, hyphens and underscores. Keep the key separate from the file and out of filenames. For a CSV, select the matching **Workouts** or **Recovery** type.
+6. Review the proposed rows on the computer before adding them. Once you have opened the file, use **Clear key and finish** or **Clear preview** on the phone. Files already saved remain wherever you chose to put them. Delete unneeded copies on both devices.
+
+The key stays in memory and changes for every protected export. Changing date or measure selections resets the preview. The system picker can hold a pending export while you choose a location. Leaving the app after a save clears the key. If the key is lost, create a new export.
 
 The desktop skips matching completed workouts and existing recovery days. Re-exporting a day with additional recovery fields does not fill in the existing entry. Review it manually before combining data.
 
 ## File contents
 
-Both exports are UTF-8 CSV with at most 64 data rows. Narrow the date range if there are too many sessions. HealthKit reads are bounded to 256 workouts and 10,000 samples per other type. The app reports excess data and requests a shorter range.
+Each selected table is UTF-8 CSV with at most 64 data rows. In a protected file, CryptoKit encrypts the selected CSV text, a format version and an iOS source marker with ChaCha20-Poly1305 and a fresh 256-bit key. The total plaintext limit is 64 KiB. The filename and file size remain visible.
+
+Narrow the date range if there are too many sessions. HealthKit reads are bounded to 256 workouts and 10,000 samples per other type. The app reports excess data and requests a shorter range.
 
 **Workouts** use the following header.
 
@@ -52,11 +56,13 @@ Use the results as personal records. Aether does not diagnose conditions or reco
 
 ## Tests and limits
 
-From this folder, run the synthetic checks with Swift 6. They require only Foundation.
+From this folder in a development checkout, run the synthetic checks with Swift 6. Downloads omit the tests. The portable checks require Foundation. On Apple platforms they also exercise CryptoKit.
 
 ```sh
 swiftc AetherHealth/ExportCore.swift Tests/ExportCoreChecks.swift -o /tmp/aether-export-checks
 /tmp/aether-export-checks
 ```
 
-The portable code was compiled and tested with Swift 6.1.3 on Linux. The tests cover file formats, measurement opt-outs, date and size limits, row selection, repeated workouts, duplicate and conflicting sleep intervals, and a daylight saving transition. The desktop importer accepted synthetic workout and recovery files generated by this Swift code, and their stored values were checked. The project and property lists were parsed and the Swift source was syntax-checked. The app still needs an Xcode build and a device test for HealthKit authorization, Apple Watch data availability and the Files picker. No real health records were used.
+The portable checks ran with Swift 6.1.3 on Linux. They cover the protected payload, exact CSV text, selected rows, measurement opt-outs, date and size limits, repeated workouts, conflicting sleep intervals and a daylight saving transition. The CryptoKit tests check key freshness, authenticated round trips and modified files on Apple platforms.
+
+Before relying on the transfer, build with Xcode, run the CryptoKit checks and test with synthetic records on an iPhone. Verify authorization and watch data availability. Exclude rows from each table, cancel the Files picker, retry and compare protected and CSV results on the desktop. Check that leaving the app after saving clears the key and that a fresh export has a new key.

@@ -54,6 +54,8 @@ final class Layout {
         scroll = new ScrollView(activity);
         scroll.setBackgroundColor(background);
         scroll.setSaveFromParentEnabled(false);
+        scroll.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        scroll.setImportantForContentCapture(View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
         page = new LinearLayout(activity);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(20), dp(28), dp(20), dp(36));

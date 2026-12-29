@@ -24,6 +24,7 @@ wheels/
 .aether/
 *.aether
 *.aetherproject
+*.aetherhealth
 chat-history.json
 projects.json
 planner.json

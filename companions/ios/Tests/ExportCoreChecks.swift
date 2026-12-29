@@ -1,6 +1,10 @@
 // Standalone checks use synthetic fixtures only. No Apple Health permissions.
 import Foundation
 
+#if canImport(CryptoKit)
+  import CryptoKit
+#endif
+
 @main
 struct ExportCoreChecks {
   static func require(_ value: Bool, _ description: String, line: Int = #line) {
@@ -17,6 +21,45 @@ struct ExportCoreChecks {
   static func date(_ text: String) -> Date {
     guard let value = ISO8601DateFormatter().date(from: text) else { fatalError(text) }
     return value
+  }
+
+  static func checkSelection(_ preview: Preview, exclusions: Exclusions) throws {
+    let bytes = try exclusions.payload(for: preview)
+    let fields = try JSONDecoder().decode([String: String].self, from: bytes)
+    var expected = ["format": "aether.health/1", "source": "ios"]
+    if exclusions.count(preview.workouts) > 0 {
+      expected["workouts"] = String(
+        decoding: try preview.workouts.csv(excluding: exclusions.workouts), as: UTF8.self)
+    }
+    if exclusions.count(preview.recovery) > 0 {
+      expected["recovery"] = String(
+        decoding: try preview.recovery.csv(excluding: exclusions.recovery), as: UTF8.self)
+    }
+    require(fields == expected && bytes.count <= 65_536, "exact protected table contents")
+    #if canImport(CryptoKit)
+      let first = try ProtectedExport(preview, excluding: exclusions)
+      let second = try ProtectedExport(preview, excluding: exclusions)
+      require(first.document.count == bytes.count + 28, "combined sizes")
+      require(first.keyText.count == 43 && first.keyText != second.keyText, "fresh keys")
+      require(first.document.prefix(12) != second.document.prefix(12), "fresh nonces")
+      let encoded = first.keyText.replacingOccurrences(of: "-", with: "+")
+        .replacingOccurrences(of: "_", with: "/")
+      guard let decoded = Data(base64Encoded: encoded + "="), decoded.count == 32 else {
+        fatalError("Invalid export key format")
+      }
+      let key = SymmetricKey(data: decoded)
+      let context = Data("Aether Health 1".utf8)
+      let packet = try ChaChaPoly.SealedBox(combined: first.document)
+      let opened = try ChaChaPoly.open(packet, using: key, authenticating: context)
+      let actual = try JSONDecoder().decode([String: String].self, from: opened)
+      require(actual == expected, "protected file round trip")
+      var changed = first.document
+      changed[changed.count - 1] ^= 1
+      let altered = try ChaChaPoly.SealedBox(combined: changed)
+      require(
+        (try? ChaChaPoly.open(altered, using: key, authenticating: context)) == nil,
+        "modified file rejected")
+    #endif
   }
 
   static func main() throws {
@@ -77,20 +120,29 @@ struct ExportCoreChecks {
     let filtered = String(decoding: try full.workouts.csv(excluding: [0]), as: UTF8.self)
     require(!filtered.contains("5.222") && filtered.contains("Run 2"), "row deselection")
     try mustFail(.noRows) { _ = try full.workouts.csv(excluding: [0, 1]) }
+    try checkSelection(full, exclusions: Exclusions(workouts: [0], recovery: [1]))
+    try checkSelection(full, exclusions: Exclusions(workouts: [0, 1]))
+    try checkSelection(full, exclusions: Exclusions(recovery: [0, 1]))
+    try mustFail(.noRows) {
+      _ = try Exclusions(workouts: [0, 1], recovery: [0, 1]).payload(for: full)
+    }
 
     options.types = [.workouts]
     options.includeDistance = false
     let basic = try Preview(options, window: window, samples: inputs)
+    try checkSelection(basic, exclusions: Exclusions())
     let basicData = String(decoding: try basic.workouts.csv(), as: UTF8.self)
     require(
       !basicData.contains("5.222") && basic.recovery.rows.isEmpty,
       "distance and recovery are opt-in")
     options.types = [.pulse]
     let pulse = try Preview(options, window: window, samples: inputs)
+    try checkSelection(pulse, exclusions: Exclusions())
     require(pulse.workouts.rows.isEmpty, "workout opt-out")
     let pulseData = String(decoding: try pulse.recovery.csv(), as: UTF8.self)
     require(pulseData.contains("2026-02-18,,62,,,"), "only chosen measures")
     let empty = try Preview(options, window: window, samples: Samples())
+    try mustFail(.noRows) { _ = try Exclusions().payload(for: empty) }
     require(empty.recovery.rows.isEmpty && !empty.notes.isEmpty, "no readable samples")
     options.types = []
     try mustFail(.missingChoice) { _ = try Preview(options, window: window, samples: inputs) }
@@ -106,6 +158,7 @@ struct ExportCoreChecks {
     inputs.workouts.removeLast()
     let maximum = try Preview(options, window: window, samples: inputs)
     require(maximum.workouts.rows.count == 64, "64 workouts accepted")
+    try checkSelection(maximum, exclusions: Exclusions())
     let bytes = try maximum.workouts.csv()
     require(bytes.count <= 128 * 1024 && bytes.filter { $0 == 10 }.count == 65, "file limits")
 

@@ -9,15 +9,25 @@ struct AetherHealthApp: App {
   }
 }
 
-private struct CSVDocument: FileDocument {
-  static var readableContentTypes: [UTType] { [.commaSeparatedText] }
-  let data: Data
+extension UTType {
+  fileprivate static let aetherHealth = UTType(
+    exportedAs: "org.aetherstudio.health.transfer", conformingTo: .data)
+}
 
-  init(data: Data) { self.data = data }
+private struct HealthDocument: FileDocument {
+  static var readableContentTypes: [UTType] { [.commaSeparatedText, .aetherHealth] }
+  let data: Data
+  let type: UTType
+
+  init(data: Data, type: UTType) {
+    self.data = data
+    self.type = type
+  }
   init(configuration: ReadConfiguration) throws { throw ExportError.invalidFile }
 
   func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-    FileWrapper(regularFileWithContents: data)
+    guard configuration.contentType == type else { throw ExportError.invalidFile }
+    return FileWrapper(regularFileWithContents: data)
   }
 }
 
@@ -27,7 +37,10 @@ private struct ExportScreen: View {
   @State private var preview: Preview?
   @State private var pending: Task<Void, Never>?
   @State private var notice = ""
-  @State private var document: CSVDocument?
+  @State private var document: HealthDocument?
+  @State private var exclusions = Exclusions()
+  @State private var toSave: ProtectedExport?
+  @State private var saved: ProtectedExport?
   @State private var filename = ""
   @State private var exporting = false
 
@@ -35,105 +48,125 @@ private struct ExportScreen: View {
     !options.types.isEmpty && (try? DayWindow(options)) != nil
   }
 
-  var body: some View {
-    NavigationStack {
-      Form {
-        HStack(spacing: 14) {
-          Image(systemName: "waveform.path.ecg")
-            .font(.title2.bold())
-            .foregroundStyle(.white)
-            .frame(width: 52, height: 52)
-            .background(
-              LinearGradient(
-                colors: [.indigo, .teal], startPoint: .topLeading,
-                endPoint: .bottomTrailing),
-              in: RoundedRectangle(cornerRadius: 15)
-            )
-            .accessibilityHidden(true)
-          VStack(alignment: .leading, spacing: 4) {
-            Text("Apple Health").font(.headline)
-            Text("Includes authorized sources such as a paired Apple Watch.")
-              .font(.subheadline).foregroundStyle(.secondary)
-          }
-        }
-        Section {
-          DatePicker(
-            "From", selection: $options.start, in: DayWindow.available(), displayedComponents: .date
+  private var reviewForm: some View {
+    Form {
+      HStack(spacing: 14) {
+        Image(systemName: "waveform.path.ecg")
+          .font(.title2.bold())
+          .foregroundStyle(.white)
+          .frame(width: 52, height: 52)
+          .background(
+            LinearGradient(
+              colors: [.indigo, .teal], startPoint: .topLeading,
+              endPoint: .bottomTrailing),
+            in: RoundedRectangle(cornerRadius: 15)
           )
-          DatePicker(
-            "Through", selection: $options.end, in: DayWindow.available(),
-            displayedComponents: .date)
-        } header: {
-          Text("Dates")
-        } footer: {
-          Text("Choose up to 31 days from the last 90. Dates use the iPhone’s current time zone.")
-        }
-        .disabled(pending != nil)
-
-        Section {
-          ForEach(Measure.allCases, id: \.self) { type in
-            Toggle(type.rawValue, isOn: included(type))
-            if type == .workouts && options.types.contains(.workouts) {
-              Toggle("Include recorded distance", isOn: $options.includeDistance)
-                .font(.subheadline).padding(.leading, 18)
-            }
-          }
-        } header: {
-          Text("Read only")
-        } footer: {
-          Text(
-            "Aether reads these types only when you request a preview. Apple Health can return no records if access is denied or no data is available."
-          )
-        }
-        .disabled(pending != nil)
-
-        Section {
-          if pending != nil {
-            HStack {
-              ProgressView()
-              Text("Reading Apple Health…")
-            }
-            Button("Cancel read", role: .cancel, action: clear)
-          } else {
-            Button(action: read) {
-              Label(
-                preview == nil ? "Preview selected data" : "Refresh preview",
-                systemImage: "eye"
-              )
-              .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(!canRead)
-            if !canRead {
-              Text(
-                options.types.isEmpty
-                  ? "Choose at least one data type." : "Use a valid date range of 1 to 31 days."
-              ).font(.footnote)
-            }
-          }
-        }
-        if let preview {
-          Section("Review before exporting") {
-            Text(
-              "\(preview.workouts.rows.count) workouts · \(preview.recovery.rows.count) recovery days"
-            )
-            .font(.headline)
-            ForEach(preview.notes, id: \.self) { note in Text(note).font(.subheadline) }
-            Text(
-              "Only selected rows are saved. Choose On My iPhone to keep files local. Other destinations may sync them to a cloud service."
-            )
+          .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 4) {
+          Text("Apple Health").font(.headline)
+          Text("Includes authorized sources such as a paired Apple Watch.")
             .font(.subheadline).foregroundStyle(.secondary)
-            Button("Clear preview", role: .cancel, action: clear)
-          }
-          ReportSection(table: preview.workouts, save: export)
-          ReportSection(table: preview.recovery, save: export)
         }
       }
-      .navigationTitle("Aether Health")
-      .toolbar {
-        if preview != nil {
-          ToolbarItem(placement: .topBarTrailing) { Button("Clear", action: clear) }
+      Section {
+        DatePicker(
+          "From", selection: $options.start, in: DayWindow.available(), displayedComponents: .date
+        )
+        DatePicker(
+          "Through", selection: $options.end, in: DayWindow.available(),
+          displayedComponents: .date)
+      } header: {
+        Text("Dates")
+      } footer: {
+        Text("Choose up to 31 days from the last 90. Dates use the iPhone’s current time zone.")
+      }
+      .disabled(pending != nil)
+
+      Section {
+        ForEach(Measure.allCases, id: \.self) { type in
+          Toggle(type.rawValue, isOn: included(type))
+          if type == .workouts && options.types.contains(.workouts) {
+            Toggle("Include recorded distance", isOn: $options.includeDistance)
+              .font(.subheadline).padding(.leading, 18)
+          }
         }
+      } header: {
+        Text("Read only")
+      } footer: {
+        Text(
+          "Aether reads these types only when you request a preview. Apple Health can return no records if access is denied or no data is available."
+        )
+      }
+      .disabled(pending != nil)
+
+      Section {
+        if pending != nil {
+          HStack {
+            ProgressView()
+            Text("Reading Apple Health…")
+          }
+          Button("Cancel read", role: .cancel, action: clear)
+        } else {
+          Button(action: read) {
+            Label(
+              preview == nil ? "Preview selected data" : "Refresh preview",
+              systemImage: "eye"
+            )
+            .frame(maxWidth: .infinity)
+          }
+          .buttonStyle(.borderedProminent)
+          .disabled(!canRead)
+          if !canRead {
+            Text(
+              options.types.isEmpty
+                ? "Choose at least one data type." : "Use a valid date range of 1 to 31 days."
+            ).font(.footnote)
+          }
+        }
+      }
+      if let preview {
+        Section("Review before exporting") {
+          Text(
+            "\(exclusions.count(preview.workouts)) workouts · \(exclusions.count(preview.recovery)) recovery days selected"
+          )
+          .font(.headline)
+          ForEach(preview.notes, id: \.self) { note in Text(note).font(.subheadline) }
+          Text(
+            "Only selected rows are saved. Choose On My iPhone to keep files local. Other destinations may sync them to a cloud service."
+          )
+          .font(.subheadline).foregroundStyle(.secondary)
+          Button {
+            protect(preview)
+          } label: {
+            Label("Save protected file", systemImage: "lock.doc")
+              .frame(maxWidth: .infinity)
+          }
+          .buttonStyle(.borderedProminent)
+          .disabled(exclusions.count(preview.workouts) + exclusions.count(preview.recovery) == 0)
+          Text(
+            "One encrypted .aetherhealth file includes all checked rows below. Stay here after saving for your separate key. Individual CSVs are unencrypted."
+          )
+          .font(.footnote).foregroundStyle(.secondary)
+          Button("Clear preview", role: .cancel, action: clear)
+        }
+        ReportSection(table: preview.workouts, save: export, excluded: $exclusions.workouts)
+        ReportSection(table: preview.recovery, save: export, excluded: $exclusions.recovery)
+      }
+    }
+    .navigationTitle("Aether Health")
+    .toolbar {
+      if preview != nil {
+        ToolbarItem(placement: .topBarTrailing) { Button("Clear", action: clear) }
+      }
+    }
+  }
+
+  var body: some View {
+    NavigationStack {
+      if let saved {
+        TransferKeyView(packet: saved, finish: clear)
+      } else {
+        reviewForm.disabled(exporting)
       }
     }
     .privacySensitive()
@@ -142,22 +175,17 @@ private struct ExportScreen: View {
     }
     .onChange(of: options) { _, _ in clear() }
     .onChange(of: phase) { _, newPhase in
-      if newPhase == .background { clear() }
+      if newPhase == .background && !exporting { clear() }
+    }
+    .onChange(of: exporting) { _, inPicker in
+      // The system picker may have covered us before the save or cancellation callback.
+      if !inPicker && phase == .background { clear() }
     }
     .fileExporter(
       isPresented: $exporting, document: document,
-      contentType: .commaSeparatedText, defaultFilename: filename
-    ) { result in
-      document = nil
-      switch result {
-      case .success:
-        notice = "CSV saved. Review the file in Aether Full under Insights."
-      case .failure(let error):
-        if (error as? CocoaError)?.code != .userCancelled {
-          notice = "Could not save this file. Choose a writable folder and try again."
-        }
-      }
-    }
+      contentTypes: [document?.type ?? .commaSeparatedText], defaultFilename: filename,
+      onCompletion: finished, onCancellation: cancelled
+    )
     .alert(
       "Aether Health",
       isPresented: Binding(
@@ -168,6 +196,40 @@ private struct ExportScreen: View {
       Button("OK", role: .cancel) {}
     } message: {
       Text(notice)
+    }
+  }
+
+  private func discardFile() {
+    document = nil
+    toSave = nil
+    filename = ""
+    exporting = false
+  }
+
+  private func cancelled() {
+    if phase == .background { clear() } else { discardFile() }
+  }
+
+  private func finished(_ result: Result<URL, Error>) {
+    guard phase != .background else {
+      clear()
+      return
+    }
+    defer { discardFile() }
+    guard let document else { return }
+    switch result {
+    case .success:
+      if document.type == .aetherHealth {
+        saved = toSave
+        preview = nil
+        exclusions = Exclusions()
+      } else {
+        notice = "CSV saved. Review the file in Aether Full under Insights."
+      }
+    case .failure(let error):
+      if (error as? CocoaError)?.code != .userCancelled {
+        notice = "Could not save this file. Choose a writable folder and try again."
+      }
     }
   }
 
@@ -189,8 +251,9 @@ private struct ExportScreen: View {
     pending?.cancel()
     pending = nil
     preview = nil
-    exporting = false
-    document = nil
+    exclusions = Exclusions()
+    discardFile()
+    saved = nil
     notice = ""
   }
 
@@ -212,21 +275,68 @@ private struct ExportScreen: View {
   }
 
   private func export(_ table: ExportTable, excluding: Set<Int>) {
+    guard !exporting, phase == .active else { return }
     do {
       let bytes = try table.csv(excluding: excluding)
-      document = CSVDocument(data: bytes)
+      document = HealthDocument(data: bytes, type: .commaSeparatedText)
       filename = "Aether-" + table.type.rawValue
       exporting = true
     } catch {
       notice = (error as? ExportError ?? .invalidFile).localizedDescription
     }
   }
+
+  private func protect(_ selection: Preview) {
+    guard !exporting, phase == .active else { return }
+    do {
+      let protectedFile = try ProtectedExport(selection, excluding: exclusions)
+      toSave = protectedFile
+      document = HealthDocument(data: protectedFile.document, type: .aetherHealth)
+      filename = "Aether"
+      exporting = true
+    } catch {
+      discardFile()
+      notice = "Could not protect this selection. Review the rows and try again."
+    }
+  }
+}
+
+private struct TransferKeyView: View {
+  @Environment(\.scenePhase) private var phase
+  @State private var revealed = false
+  let packet: ProtectedExport
+  let finish: () -> Void
+
+  var body: some View {
+    Form {
+      Section("Protected file saved") {
+        Text(
+          "Transfer the file to your computer. In Aether Full, open Insights, then Sources. Open the file and enter the 43 characters exactly, including capitals."
+        )
+        Text(
+          "Keep the key separate from the file. Leaving the app or clearing the key loses it. If lost, export again."
+        )
+        .font(.subheadline).foregroundStyle(.secondary)
+        if revealed && phase == .active {
+          Text(verbatim: packet.keyText)
+            .font(.system(.title3, design: .monospaced)).fixedSize(
+              horizontal: false, vertical: true
+            )
+            .environment(\.layoutDirection, .leftToRight)
+        }
+        Button(revealed ? "Hide key" : "Show key") { revealed.toggle() }
+        Button("Clear key and finish", action: finish)
+      }
+    }
+    .navigationTitle("Transfer key")
+    .onChange(of: phase) { _, newPhase in if newPhase != .active { revealed = false } }
+  }
 }
 
 private struct ReportSection: View {
   let table: ExportTable
   let save: (ExportTable, Set<Int>) -> Void
-  @State private var excluded = Set<Int>()
+  @Binding var excluded: Set<Int>
 
   var body: some View {
     if !table.rows.isEmpty {

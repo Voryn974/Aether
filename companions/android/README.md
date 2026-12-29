@@ -1,6 +1,6 @@
 # Aether Health for Android
 
-This optional phone companion reads selected Health Connect data and prepares CSV files for **Aether Full → Insights → Sources**. It uses the Android 14 platform API directly. You choose when to read, what to include and where to save. No server, account or companion connection is required.
+This optional phone companion reads Health Connect data for **Aether Full → Insights → Sources**. You choose when to read, which rows to include and where to save. A single protected file can carry both workouts and recovery readings. Separate CSVs are also available. The app uses the Android 14 platform API directly and needs no server or account.
 
 ## Build the app
 
@@ -15,11 +15,19 @@ This is a development project. A production release needs reviewed signing, curr
 
 1. Open **Aether Health** and choose a start and end date. Try the last week first.
 2. Check the categories you want. **Check access and preview** requests just the selected read permissions that are missing. Deselect a denied category or change access under **Health Connect → App permissions**.
-3. Review the row counts, merged workout readings and any omissions. If there would be more than 64 rows per file, shorten the date range. Aether waits for a shorter range to avoid partial exports.
-4. Choose **Save workouts CSV** or **Save recovery CSV**. Select a local folder in Android's document picker. Each file requires its own save action. Use **Clear preview** when finished.
-5. Transfer the CSV to a trusted computer, for example over USB. In Aether Full, choose **Insights → Sources**, select the matching import type and review the rows before adding them. Remove unneeded copies from both devices.
+3. Review the counts, merged workouts and omissions. Open **Review workouts** or **Review recovery days** and clear the checkboxes beside rows to exclude. Both formats honor the same selection. Shorten the range if either table would exceed 64 rows.
+4. Choose **Save protected file** for one encrypted `.aetherhealth` file with all checked rows. Each table with no checked rows is omitted. To save a single readable table instead, choose **Save workouts CSV** or **Save recovery CSV**. Each CSV requires its own save.
+5. Choose a local destination in Android’s document picker. The companion requests local storage and has no internet permission. A file provider, synced folder, backup tool or wearable app may still transfer data. CSVs contain unencrypted health information.
 
-The companion passes a local-only preference to the picker. It has no internet permission, but a file provider, cloud-backed folder, backup tool or wearable app can still sync data. CSV files are unencrypted. Protect them like your health records. The phone app keeps its preview in memory, with no analytics, background service or Health Connect writes. Closing or rotating the activity can discard a preview. If a save is interrupted, check for an incomplete file.
+## Open a protected file
+
+1. Prepare a private transfer method, such as a USB connection to a trusted computer, before saving. **Keep Aether Health open after saving.** Move only the file to the computer. Avoid putting a key in its name or sending the key alongside it.
+2. In Aether Full, open **Insights → Sources**, choose the protected file and select **Show key** on the phone. Type all 43 characters exactly as shown, including capitals, hyphens and underscores. Hard-to-read characters can be checked with **Hide key** and **Show key**.
+3. Review the proposed rows on the computer before adding them. Choose **Clear key and finish** on the phone once the file has opened successfully. For individual CSVs, use the matching desktop import type and **Clear preview** on the phone. Delete any unneeded files on both devices.
+
+The key exists only in the companion’s memory and changes for every protected export. Leaving the app or rotating the phone after saving can clear it. If it is lost, create a new export. A rotation while the system picker is open normally preserves your selection. If a save is interrupted, check for an incomplete file before trying again. Changing the date or measure choices resets the preview. The app has no analytics, background service or Health Connect writes.
+
+The Android platform encrypts the UTF-8 payload with ChaCha20-Poly1305 and a fresh 256-bit key. The payload includes the format version, an Android source marker and the selected CSV text, up to 64 KiB total. The filename and file size remain visible.
 
 ## What is included
 
@@ -40,8 +48,8 @@ The companion passes a local-only preference to the picker. It has no internet p
 
 ## Verify without health data
 
-Run `python3 verify.py` with Python 3.11+ and a JDK 17+ installation. This checks the manifest and runs synthetic tests for same-day workout numbering, duplicate merging, dates, time zones, sleep stages, averages and CSV limits. To compile every Android Java class as well, add `--android-jar /path/to/Android/Sdk/platforms/android-34/android.jar`.
+In a development checkout, run `python3 verify.py` with Python 3.11+ and a JDK 17+ installation. The checks cover the manifest, same-day workout numbering, duplicate merging, dates, time zones, sleep stages, averages, row exclusions, size limits, protected round trips, key clearing and modified files. To compile every Android Java class as well, add `--android-jar /path/to/Android/Sdk/platforms/android-34/android.jar`. Downloads omit these test files.
 
-For a device check, start with an empty test profile. Deny a category, verify that the preview stops and retry with only permitted types. Test canceling the picker and confirm that leaving the app clears the preview. Use synthetic workouts and recovery samples to verify date boundaries and imported values before relying on the transfer.
+For a device check, start with an empty test profile. Deny a category, verify that the preview stops and retry with only permitted types. Use synthetic rows, exclude one in each table and compare both exported formats. Test canceling and rotating in the picker, losing permissions during save, and leaving the app with a key displayed. Verify that a second export has a fresh key. Check date boundaries and desktop import values before relying on the transfer.
 
 [Health Connect setup](https://developer.android.com/health-and-fitness/health-connect/get-started) · [Android read limits](https://developer.android.com/health-and-fitness/health-connect/read-data)

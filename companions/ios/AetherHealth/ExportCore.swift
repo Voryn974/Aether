@@ -1,6 +1,10 @@
 // Pure transformations. No HealthKit objects or identifiers enter the CSV layer.
 import Foundation
 
+#if canImport(CryptoKit)
+  import CryptoKit
+#endif
+
 enum ExportError: LocalizedError {
   case dates, missingChoice, unavailable, unreadable, tooManySamples, tooManyWorkouts, noRows,
     invalidFile
@@ -206,6 +210,59 @@ struct ExportTable: Hashable {
       }
   }
 }
+
+/// Keep one set of row switches for protected and individual CSV saves.
+struct Exclusions {
+  var workouts = Set<Int>()
+  var recovery = Set<Int>()
+
+  func count(_ table: ExportTable) -> Int {
+    let excluding = table.type == .workouts ? workouts : recovery
+    return table.rows.indices.filter { !excluding.contains($0) }.count
+  }
+
+  func payload(for preview: Preview) throws -> Data {
+    var fields = ["format": "aether.health/1", "source": "ios"]
+    if count(preview.workouts) > 0 {
+      fields["workouts"] = String(
+        decoding: try preview.workouts.csv(excluding: workouts), as: UTF8.self)
+    }
+    if count(preview.recovery) > 0 {
+      fields["recovery"] = String(
+        decoding: try preview.recovery.csv(excluding: recovery), as: UTF8.self)
+    }
+    guard fields["workouts"] != nil || fields["recovery"] != nil else { throw ExportError.noRows }
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .withoutEscapingSlashes
+    let bytes = try encoder.encode(fields)
+    guard bytes.count <= 65_536 else { throw ExportError.invalidFile }
+    return bytes
+  }
+}
+
+#if canImport(CryptoKit)
+  /// Only document is passed to Files. A new key and nonce are generated for every save.
+  struct ProtectedExport {
+    let document: Data
+    private let key: SymmetricKey
+
+    init(_ preview: Preview, excluding: Exclusions) throws {
+      let bytes = try excluding.payload(for: preview)
+      let fresh = SymmetricKey(size: .bits256)
+      document = try ChaChaPoly.seal(
+        bytes, using: fresh, authenticating: Data("Aether Health 1".utf8)
+      ).combined
+      key = fresh
+    }
+
+    var keyText: String {
+      key.withUnsafeBytes { Data($0).base64EncodedString() }
+        .replacingOccurrences(of: "+", with: "-")
+        .replacingOccurrences(of: "/", with: "_")
+        .replacingOccurrences(of: "=", with: "")
+    }
+  }
+#endif
 
 struct Preview {
   let workouts: ExportTable

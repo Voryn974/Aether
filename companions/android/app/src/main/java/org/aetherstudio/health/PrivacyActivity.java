@@ -15,12 +15,14 @@ public final class PrivacyActivity extends Activity {
         ui.description(read, "Only the types you select are requested. Workouts use the activity type and "
             + "session length. Sleep counts recorded sleeping stages. Resting heart rate and heart rate "
             + "variability are averaged by day.");
-        ui.description(read, "The CSV excludes routes, custom exercise titles, notes, precise timestamps, "
+        ui.description(read, "Both formats exclude routes, custom exercise titles, notes, precise timestamps, "
             + "record identifiers and device details. This app cannot write to Health Connect.");
         LinearLayout storage = ui.card("Where your data goes");
         ui.description(storage, "The app holds a preview in memory and saves only when you select a file. "
             + "It has no internet permission, accounts, advertising or analytics.");
-        ui.description(storage, "CSVs are unencrypted. Choose local device storage. A file provider or "
+        ui.description(storage, "Save a protected file to encrypt the selected rows. The separate key "
+            + "is shown on this phone after saving. Clearing it or leaving the app loses that key.");
+        ui.description(storage, "Separate CSVs are unencrypted. Choose local device storage. A file provider or "
             + "backup service may sync files. Delete copies you no longer need on both devices.");
         LinearLayout permission = ui.card("Your controls");
         ui.description(permission, "To revoke read access, open Health Connect in Android settings, "
