@@ -31,7 +31,7 @@ import {
   capitalize,
   waterSummary,
 } from "./dates.js";
-import { guardWorkoutCheck } from "./planner.js";
+import { closeAfterSave, guardWorkoutCheck } from "./planner.js";
 
 export const timeValid = (t) => typeof t === "string" && (!t || /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t));
 export function eventInputs(item) {
@@ -116,9 +116,7 @@ export function editEvent(ctx, item = {}) {
     }));
     if (item.id) entries[0].id = item.id;
     const result = await ctx.save(entries);
-    if (!save.isConnected) return;
-    closeModal();
-    if (record.day !== ctx.day) await ctx.navigate(record.day);
+    if (!(await closeAfterSave(ctx, save, record.day))) return;
     if (!item.id)
       ctx.undo(
         result,

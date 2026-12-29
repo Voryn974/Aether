@@ -933,9 +933,7 @@ async function review(ctx, kind, rows, source) {
       if (check.some(Boolean))
         throw Error("A matching record was added. Close this review and select the file again.");
       await ctx.save(items);
-      if (!commit.isConnected) return;
-      closeModal();
-      toast("Imported " + count(items.length, format.title) + " to this device.");
+      if (!commit.closest("dialog[open]")) return;
       tab = kind === "recovery" ? "recovery" : "activity";
       await ctx.navigate(
         items
@@ -943,6 +941,9 @@ async function review(ctx, kind, rows, source) {
           .sort()
           .at(-1),
       );
+      if (!commit.closest("dialog[open]")) return;
+      closeModal();
+      toast("Imported " + count(items.length, format.title) + " to this device.");
     } finally {
       saving = false;
       checkboxes.forEach((check, i) => (check.disabled = dupe[i]));

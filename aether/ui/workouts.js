@@ -1,4 +1,5 @@
 // Each activity is an independent calendar record. All summaries are calculated locally.
+import { closeAfterSave } from "./planner.js";
 import {
   make,
   box,
@@ -258,9 +259,7 @@ export function editWorkout(ctx, item = {}) {
     }));
     if (entries.some((record) => !validDay(record.day))) return toast("Choose an earlier start date.");
     await ctx.save(entries);
-    if (!save.isConnected) return;
-    closeModal();
-    if (entries[0].day !== ctx.day) await ctx.navigate(entries[0].day);
+    if (!(await closeAfterSave(ctx, save, entries[0].day))) return;
     toast(entries.length > 1 ? entries.length + " workouts planned." : "Workout saved.");
   });
   const saveLabel = make("span");
@@ -826,9 +825,7 @@ function reviewWeek(ctx, items, days, limit, origin, back) {
     if (new Set(records.map((r) => r.day)).size !== records.length)
       return toast("Use one date per activity in this draft.");
     await ctx.save(records);
-    if (!save.isConnected) return;
-    closeModal();
-    await ctx.navigate(records.map((r) => r.day).sort()[0]);
+    if (!(await closeAfterSave(ctx, save, records.map((r) => r.day).sort()[0]))) return;
     toast(records.length === 1 ? "Workout planned." : records.length + " workouts planned.");
   });
   save.id = "workout-approve";

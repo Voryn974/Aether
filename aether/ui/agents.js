@@ -1338,7 +1338,7 @@ export function initAgents(ctx) {
         }
       }
     };
-    stage.onpointermove = (e) => {
+    function updateDrag(e) {
       if (!drag || e.pointerId !== drag.id) return;
       const dx = e.clientX - drag.left,
         dy = e.clientY - drag.top;
@@ -1353,14 +1353,17 @@ export function initAgents(ctx) {
         cam.y = drag.y + dy;
         transform();
       }
-    };
-    stage.onpointerup =
-      stage.onpointercancel =
-      stage.onlostpointercapture =
-        (e) => {
-          if (e.pointerId === drag?.id) drag = null;
-          stage.classList.remove("moving");
-        };
+    }
+    function finishDrag(e) {
+      if (e.pointerId !== drag?.id) return;
+      // A fast release can arrive before the next pointermove frame.
+      // Cancellation and lost capture must not reposition the card.
+      if (e.type === "pointerup") updateDrag(e);
+      drag = null;
+      stage.classList.remove("moving");
+    }
+    stage.onpointermove = updateDrag;
+    stage.onpointerup = stage.onpointercancel = stage.onlostpointercapture = finishDrag;
     stage.addEventListener(
       "click",
       (e) => {

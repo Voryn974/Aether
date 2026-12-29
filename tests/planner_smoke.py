@@ -73,7 +73,29 @@ def exercise(ui):
     select("#dialogbody select", "ml")
     assert js("document.querySelector('#water-quantity').valueAsNumber") == 250
     select("#dialogbody select", "oz")
-    save()
+    submitted = js("document.querySelector('#water-quantity').value")
+    entered, finish = threading.Event(), threading.Event()
+    send = ui.app.dispatch
+
+    def hold_water(action, payload):
+        if action == "planner-save":
+            entered.set()
+            assert finish.wait(20)
+        return send(action, payload)
+
+    with patch.object(ui.app, "dispatch", side_effect=hold_water):
+        try:
+            click("#dialogactions .primary")
+            ui.wait_event(entered, 12)
+            write("#water-quantity", "1")
+            select("#dialogbody select", "ml")
+        finally:
+            finish.set()
+        wait("!document.querySelector('#dialog').open")
+    wait("document.querySelector('.undo-bar .truncate')")
+    assert js("document.querySelector('.undo-bar .truncate').textContent") == (
+        submitted + " fl oz of water added"
+    )
     assert [w["ml"] for w in records("water")] == [250]
     undo()
     quick("1/2 cup of water")

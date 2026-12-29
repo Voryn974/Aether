@@ -32,7 +32,7 @@ def select_model(ui, model):
     assert ui.js("document.querySelector('#ag-model').value") == model
 
 
-def drag(ui, selector, delta):
+def drag(ui, selector, delta, *, send_move=True):
     location = ui.js(
         f"(()=>{{const r=document.querySelector({json.dumps(selector)}).getBoundingClientRect();"
         "return JSON.stringify([r.x+r.width/2,r.y+r.height/2])})()"
@@ -41,9 +41,9 @@ def drag(ui, selector, delta):
     widget = ui.window.childAt(point) or ui.window
     start = widget.mapFrom(ui.window, point)
     QTest.mousePress(widget, Qt.LeftButton, Qt.NoModifier, start)
-    QTest.mouseMove(widget, start + delta, 45)
+    if send_move:
+        QTest.mouseMove(widget, start + delta, 45)
     QTest.mouseRelease(widget, Qt.LeftButton, Qt.NoModifier, start + delta)
-    QTest.qWait(120)
 
 
 def check_managed_limit(ui, nav):
@@ -228,11 +228,13 @@ def exercise(ui, generate):
     ui.wait("document.querySelectorAll('.ag-card').length===5")
     first_x = "document.querySelector('.ag-card').style.getPropertyValue('--ag-x')"
     previous = ui.js(first_x)
-    drag(ui, ".ag-card", QPoint(52, 29))
-    assert ui.js(first_x) != previous, "The native pointer should move an agent card."
-    assert not ui.js("!!document.querySelector('.ag-inspector')")
-    ui.click("#ag-arrange")
-    assert ui.js(first_x) == previous
+    # The release coordinates still matter when there was no move frame.
+    for send_move in (True, False):
+        drag(ui, ".ag-card", QPoint(52, 29), send_move=send_move)
+        ui.wait(f"{first_x} !== {json.dumps(previous)}")
+        assert not ui.js("!!document.querySelector('.ag-inspector')")
+        ui.click("#ag-arrange")
+        assert ui.js(first_x) == previous
     ui.js(
         "document.querySelector('.ag-card').dispatchEvent("
         "new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))"

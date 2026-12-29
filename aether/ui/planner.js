@@ -38,6 +38,18 @@ function greeting(day) {
   return "Good " + (h < 12 ? "morning" : h < 18 ? "afternoon" : "evening");
 }
 
+// A save already refreshed the selected day. Keep the editor open through
+// any remaining date change so a second draft cannot start on a stale view.
+export async function closeAfterSave(ctx, button, targetDay) {
+  if (!button.closest("dialog[open]")) return false;
+  if (targetDay !== ctx.day) {
+    await ctx.navigate(targetDay);
+    if (!button.closest("dialog[open]")) return false;
+  }
+  closeModal();
+  return true;
+}
+
 export function dateStepper(ctx) {
   const picker = input("", ctx.day, "date");
   Object.assign(picker, { min: "0100-01-01", max: "9998-12-31" });

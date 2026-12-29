@@ -25,7 +25,7 @@ import {
 } from "./kit.js";
 import { icon } from "./icons.js";
 import { shift, pretty, validDay } from "./dates.js";
-import { dateStepper } from "./planner.js";
+import { closeAfterSave, dateStepper } from "./planner.js";
 import { modelForm } from "./planner-ai.js";
 
 const MAX_ASK = 6;
@@ -79,9 +79,7 @@ export function editJournal(ctx, item = {}) {
     const entry = { kind: "journal", day: date.value, name: name.value.trim(), note: note.value };
     if (item.id) entry.id = item.id;
     const [stored] = await ctx.save([entry]);
-    if (!save.isConnected) return;
-    closeModal();
-    if (stored.day !== ctx.day) await ctx.navigate(stored.day);
+    if (!(await closeAfterSave(ctx, save, stored.day))) return;
     if (ctx.root.id === "journal") {
       const link = [...ctx.root.querySelectorAll(".journal-link")].find(
         (el) => el.dataset.id === stored.id,

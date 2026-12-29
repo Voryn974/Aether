@@ -352,12 +352,15 @@ def run(ui):
         ui.write("#dialogbody input", "Late save")
         saving = threading.Event()
         release = threading.Event()
+        saved = threading.Event()
         original = ui.app.projects.change
 
         def delayed(request):
             saving.set()
-            assert release.wait(10)
-            return original(request)
+            assert release.wait(20)
+            result = original(request)
+            saved.set()
+            return result
 
         with patch.object(ui.app.projects, "change", side_effect=delayed):
             try:
@@ -366,11 +369,17 @@ def run(ui):
                 ui.click("#close")
                 ui.click("#topmodel")
                 ui.wait("document.querySelector('#dialogtitle').innerText==='Select model'")
+                ui.js("document.querySelector('#sessions .session-open').dataset.beforeSave='yes'")
             finally:
                 release.set()
-            ui.wait("!document.querySelector('#new-project-chat').disabled")
+            # The sidebar button is usable before the storage worker returns.
+            ui.wait_event(saved, 12)
             assert records()["projects"][0]["title"] == "Late save"
-            QTest.qWait(180)
+            ui.wait(
+                "document.querySelector('#sessions .session-open') && "
+                "!document.querySelector('#sessions [data-before-save]')",
+                12,
+            )
         assert ui.js("document.querySelector('dialog#dialog').open")
         assert ui.js("document.querySelector('#dialogtitle').textContent") == "Select model"
         assert ui.js("document.querySelector('#prompt').value") == "Keep this draft here"
@@ -403,6 +412,7 @@ def run(ui):
         ui.write("#dialogbody input", "Another project")
         saving.clear()
         release.clear()
+        saved.clear()
         with patch.object(ui.app.projects, "change", side_effect=delayed):
             try:
                 ui.by_text("Create project")

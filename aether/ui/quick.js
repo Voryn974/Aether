@@ -1,3 +1,4 @@
+import { closeAfterSave } from "./planner.js";
 import {
   box,
   stack,
@@ -25,9 +26,7 @@ export function reviewEvents(ctx, items, back) {
   const add = commitButton("Add to calendar", "calendar", async () => {
     const values = forms.map((f) => f.record());
     const records = await ctx.save(values);
-    if (!add.isConnected) return;
-    closeModal();
-    if (ctx.active() === "calendar" && values[0].day !== ctx.day) await ctx.navigate(values[0].day);
+    if (!(await closeAfterSave(ctx, add, ctx.active() === "calendar" ? values[0].day : ctx.day))) return;
     ctx.undo(
       records,
       "Added " +

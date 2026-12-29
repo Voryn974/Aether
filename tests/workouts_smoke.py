@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import threading
 from datetime import date, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -97,7 +98,26 @@ def exercise(ui):
     ui.click(".workout-list [aria-label='Repeat Bench press']")
     fill("repeat", 4)
     contains("#dialogactions", "Plan 4 workouts")
-    submit()
+    # Hold the requested day change. Opening another form here would capture
+    # the old day and the next render would invalidate that form.
+    original = ui.app.dispatch
+    navigating, release = threading.Event(), threading.Event()
+
+    def block_new_day(action, params):
+        result = original(action, params)
+        if action == "planner" and params.get("anchor") == next_day:
+            navigating.set()
+            assert release.wait(20)
+        return result
+
+    with patch.object(ui.app, "dispatch", side_effect=block_new_day):
+        try:
+            ui.click("#dialogactions .primary")
+            ui.wait_event(navigating, 12)
+            assert ui.js("!!document.querySelector('.workout-editor[open]')")
+        finally:
+            release.set()
+        ui.wait("!document.querySelector('#dialog').open")
     active(next_day)
     planned = ui.app.planner.read(next_day, "2024-03-19")["entries"]
     assert len(planned) == 4 and not any(item["done"] for item in planned)
@@ -194,8 +214,11 @@ def exercise(ui):
         assert records(start) == before and records(next_day) == other
         ui.click(".workout-suggestion:last-child input[type=checkbox]")
         ui.write(".workout-suggestion input[type=text]", "Easy walk")
-        ui.click("#workout-approve")
-        ui.wait("!document.querySelector('#dialog').open")
+        with patch.object(ui.app, "dispatch", wraps=ui.app.dispatch) as calls:
+            ui.click("#workout-approve")
+            ui.wait("!document.querySelector('#dialog').open")
+            # Saving on the same day should refresh the planner exactly once.
+            assert [c.args[0] for c in calls.call_args_list].count("planner") == 1
         planned = [x for x in records(start) if x["name"] == "Easy walk"]
         assert len(planned) == 1 and not planned[0]["done"] and planned[0]["weight"] == 0
         assert records(next_day) == other

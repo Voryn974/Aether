@@ -34,7 +34,7 @@ import {
   validDay,
   waterSummary,
 } from "./dates.js";
-import { dateStepper, waterGlass } from "./planner.js";
+import { closeAfterSave, dateStepper, waterGlass } from "./planner.js";
 import { modelForm, listFromModel, plain, nutritionFromModel } from "./planner-ai.js";
 import { icon } from "./icons.js";
 
@@ -137,11 +137,10 @@ export function waterEditor(
   const date = dateField(entry?.day || ctx.day);
   const save = commitButton(entry ? "Save changes" : "Log water", "drop", async () => {
     if (!requireValid(quantity, date) || !validDay(date.value)) return;
+    const amount = quantity.value + " " + unitName(unit.value);
     const saved = await ctx.save([{ ...entry, kind: "water", day: date.value, ml: volume() }]);
-    if (!save.isConnected) return;
-    closeModal();
-    if (ctx.day !== date.value) await ctx.navigate(date.value);
-    if (!entry) ctx.undo(saved, quantity.value + " " + unitName(unit.value) + " of water added");
+    if (!(await closeAfterSave(ctx, save, saved[0].day))) return;
+    if (!entry) ctx.undo(saved, amount + " of water added");
   });
   modal(
     entry ? "Edit water" : "Add water",
@@ -265,9 +264,7 @@ export function reviewFoods(ctx, portions, back, slot = nowSlot()) {
         entries.push({ kind: "water", day: date.value, ml: water.volume() });
       }
       const added = await ctx.save(entries);
-      if (!save.isConnected) return;
-      closeModal();
-      if (ctx.day !== date.value) await ctx.navigate(date.value);
+      if (!(await closeAfterSave(ctx, save, added[0].day))) return;
       if (!edit)
         ctx.undo(added, "Logged " + total(records, "kcal") + " kcal" + (water ? " and water" : ""));
     },
