@@ -1,0 +1,172 @@
+"""Stage exact build artifacts on an existing draft. Publication is a separate decision.
+
+Only a manual run on main can stage a release. Download artifacts by immutable ID,
+verify GitHub's digest before opening them, and copy only the expected filenames.
+No downloaded code runs in the write-enabled job.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import tomllib
+import zipfile
+from pathlib import Path
+
+from scripts import export
+
+ROOT = Path(__file__).resolve().parents[1]
+EDITIONS = ("Base", "Full")
+SUFFIXES = {
+    "windows-2025": ("Windows-x64-Setup.exe",),
+    "ubuntu-24.04": ("Linux-x86_64.deb", "Linux-x86_64.tar.xz"),
+    "macos-26": ("macOS-arm64.dmg",),
+    "macos-15": ("macOS-arm64.dmg",),
+    "macos-latest": ("macOS-arm64.dmg",),
+    "macos-26-intel": ("macOS-universal2.dmg",),
+    "macos-15-intel": ("macOS-universal2.dmg",),
+}
+MAX_ASSET = 1 << 30
+
+
+def _api(path: str):
+    data = subprocess.check_output(["gh", "api", "repos/{owner}/{repo}/" + path])
+    return json.loads(data)
+
+
+def _digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def _artifacts(runs: str, commit: str, repo: str):
+    if not re.fullmatch(r"[1-9]\d{0,18}(?:,[1-9]\d{0,18}){0,5}", runs, re.ASCII):
+        raise ValueError("Provide one to six desktop build run IDs.")
+    result = {}
+    mac = set()
+    for run in runs.split(","):
+        build = _api(f"actions/runs/{run}")
+        if (
+            build["path"] != ".github/workflows/desktop.yml"
+            or build["conclusion"] != "success"
+            or build["event"] != "workflow_dispatch"
+            or build["head_branch"] != "main"
+            or build["head_sha"] != commit
+            or build["head_repository"]["full_name"] != repo
+        ):
+            raise ValueError("Require a successful desktop build of this exact main commit.")
+        for item in _api(f"actions/runs/{run}/artifacts")["artifacts"]:
+            name = item["name"]
+            match = re.fullmatch(r"Aether-(Base|Full)-([a-z0-9.-]+)", name)
+            if (
+                not match
+                or match[2] not in SUFFIXES
+                or item["expired"]
+                or type(item["id"]) is not int
+                or not 1 <= item["size_in_bytes"] <= 2 * MAX_ASSET
+                or not re.fullmatch("sha256:[0-9a-f]{64}", item["digest"])
+            ):
+                raise ValueError("Missing, expired or unexpected build artifact.")
+            edition, platform = match.groups()
+            key = edition, platform.split("-")[0]
+            if key in result:
+                raise ValueError("Specify only one build of each edition and platform.")
+            if key[1] == "macos":
+                mac.add(SUFFIXES[platform])
+            result[key] = (item, platform)
+    coverage = {(e, p) for e in EDITIONS for p in ("windows", "ubuntu", "macos")}
+    if set(result) != coverage or len(mac) != 1:
+        raise ValueError("Supply matching Base and Full builds for all three desktop systems.")
+    return result
+
+
+def _unpack(package: Path, destination: Path, expected: set[str], digest: str):
+    if "sha256:" + _digest(package) != digest:
+        raise ValueError("GitHub build archive checksum mismatch.")
+    with zipfile.ZipFile(package) as archive:
+        if sorted(archive.namelist()) != sorted(expected):
+            raise ValueError("Build archive contains unexpected or missing files.")
+        for entry in archive.infolist():
+            if not 1 <= entry.file_size <= MAX_ASSET:
+                raise ValueError("Unexpected installer size.")
+            with archive.open(entry) as src, (destination / entry.filename).open("xb") as target:
+                shutil.copyfileobj(src, target, 1 << 20)
+
+
+def _collect(output: Path, version: str, artifacts: dict, commit: str):
+    for (edition, _), (item, platform) in artifacts.items():
+        names = {f"Aether-{edition}-{version}-{suffix}" for suffix in SUFFIXES[platform]}
+        package = output / "build.zip"
+        with package.open("xb") as temp:
+            subprocess.run(
+                ["gh", "api", "repos/{owner}/{repo}/actions/artifacts/" + str(item["id"]) + "/zip"],
+                stdout=temp,
+                check=True,
+            )
+        _unpack(package, output, names, item["digest"])
+        package.unlink()
+        print(f"Verified {item['name']}", flush=True)
+
+    files = export.snapshot(commit)
+    for edition in EDITIONS:
+        export.export(files, output, edition)
+    manifest = {file.name: _digest(file) for file in sorted(output.iterdir())}
+    checksums = output / f"Aether-{version}-SHA256SUMS.txt"
+    checksums.write_text(
+        "".join(f"{digest}  {name}\n" for name, digest in manifest.items()), encoding="ascii"
+    )
+    print(checksums.read_text("ascii"), flush=True)
+    return {**manifest, checksums.name: _digest(checksums)}
+
+
+def _pending(release, tag, manifest):
+    if not release["draft"] or release["tag_name"] != tag:
+        raise ValueError("Require an unpublished draft matching this version.")
+    remaining = manifest.copy()
+    for item in release["assets"]:
+        name = item["name"]
+        if (
+            name not in remaining
+            or item["state"] != "uploaded"
+            or item["digest"] != "sha256:" + remaining.pop(name)
+        ):
+            raise ValueError("Unexpected draft asset. Nothing will be overwritten.")
+    return list(remaining)
+
+
+def main():
+    if (
+        os.environ.get("GITHUB_ACTIONS") != "true"
+        or os.environ.get("GITHUB_REF") != "refs/heads/main"
+        or os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch"
+        or not re.fullmatch("[1-9][0-9]{0,18}", os.environ.get("RELEASE_ID", ""))
+    ):
+        raise ValueError("Run this command through the manual staging workflow on main.")
+    repo, commit = os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_SHA"]
+    if subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip() != commit:
+        raise ValueError("The local checkout does not match this run.")
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"]["version"]
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+        raise ValueError("Expected a release version.")
+    tag = "v" + version
+    path = "releases/" + os.environ["RELEASE_ID"]
+    artifacts = _artifacts(os.environ["BUILD_RUNS"].replace(" ", ""), commit, repo)
+    with tempfile.TemporaryDirectory() as tmp:
+        output = Path(tmp)
+        manifest = _collect(output, version, artifacts, commit)
+        todo = _pending(_api(path), tag, manifest)
+        if todo:
+            filenames = [str(output / name) for name in todo]
+            subprocess.run(["gh", "release", "upload", tag, *filenames, "-R", repo], check=True)
+        if _pending(_api(path), tag, manifest):
+            raise ValueError("The uploaded assets are incomplete.")
+        print("Verified all assets on the unpublished release.", flush=True)
+
+
+if __name__ == "__main__":
+    main()

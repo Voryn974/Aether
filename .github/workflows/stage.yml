@@ -1,0 +1,33 @@
+name: Stage verified installers
+on:
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: Successful desktop build run IDs for this main commit, separated by commas
+        type: string
+        required: true
+      draft:
+        description: Numeric ID of an existing unpublished release for this version
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  stage:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the build archives and add files to the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUNS: ${{ inputs.runs }}
+          RELEASE_ID: ${{ inputs.draft }}
+        run: python3 -m scripts.stage_release

@@ -11,12 +11,15 @@ This file tracks user-visible changes and known issues. Both editions include ea
 - Added model family checks before rendering. Known checkpoint and adapter conflicts are blocked. Unknown combinations need a fresh acknowledgment.
 - Added local LoRA training through ComfyUI with dataset review, rank, steps, learning rate, precision and seed controls.
 - Added GPU selection, independent encoder and decoder device choices, memory targets, offloading and advanced compute controls.
-- Added this changelog to the project and both desktop editions.
+- Added Simple and Advanced Studio views with aspect and quality presets, editable wildcard lists, and up to six variations per run. A result can become the next starting image.
+- Added an offline **What’s new** view in Getting started and a model-library guide to connecting local ComfyUI.
+- Added an opt-in universal desktop build for macOS. Intel Macs can connect to a local ComfyUI or other installed model server. Bundled Mac engines require Apple silicon.
 - Added a manual desktop build check that inspects each edition and starts its chat engine, image engine and desktop app with outside access turned off in the app.
 - Added packaging for a Windows Setup executable, an Apple silicon disk image, a Debian package and a portable Linux archive. Installers distinguish the editions and leave personal data outside the install folder.
 
 ### Changed
 
+- Release staging accepts matching successful builds of the same commit, checks the archive contents and SHA-256 digests, and keeps publication separate.
 - Windows and Linux builds now contain a Vulkan image engine alongside the CPU engine. The Apple silicon build uses a combined Metal and CPU engine.
 
 ### Fixed
