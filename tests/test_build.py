@@ -6,6 +6,7 @@ import io
 import re
 import socket
 import ssl
+import subprocess
 import tarfile
 import tempfile
 import unittest
@@ -217,7 +218,15 @@ class StagedBuildTests(unittest.TestCase):
         docs = build.ROOT / "docs"
         output = root / "public"
         build._copy_guides(docs, output)
-        expected = {p.relative_to(docs) for p in docs.rglob("*") if p.is_file()}
+        if (build.ROOT / ".git").exists():
+            # Ignore developers' untracked notes and operating system metadata.
+            names = subprocess.check_output(
+                ["git", "ls-files", "-z", "--", "docs"], cwd=build.ROOT
+            ).decode("utf-8")
+            expected = {Path(name).relative_to("docs") for name in names.split("\0") if name}
+        else:
+            # The clean export checks run outside a Git checkout.
+            expected = {p.relative_to(docs) for p in docs.rglob("*") if p.is_file()}
         self.assertEqual(
             {p.relative_to(output) for p in output.rglob("*") if p.is_file()}, expected
         )

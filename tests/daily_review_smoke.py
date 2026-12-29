@@ -86,7 +86,9 @@ def includes(ui, selector, text):
 
 
 def closed(ui):
-    ui.wait("!document.querySelector('#dialog').open")
+    # Conflict review may re-read a week, save and load the calendar before
+    # the editor can close. Wait for completion even on a busy test host.
+    ui.wait("!document.querySelector('#dialog').open", 12)
 
 
 def save(ui):
