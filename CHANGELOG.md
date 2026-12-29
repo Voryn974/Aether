@@ -1,11 +1,16 @@
 # Aether changelog
 
-This file tracks user-visible changes and known issues. Both editions include each change unless a section names an edition. **Unreleased** records changes on the main branch since the last release.
+This file tracks user-visible changes and known issues. Both editions include each change unless a section names an edition. In the app, open **Getting started → What’s new** to read the notes for your installation.
 
-## Unreleased
+## 0.3.0 · 2026-12-29
 
 ### Added
 
+- Install Base or Full using Windows Setup, a universal macOS disk image, a Debian package or a portable Linux archive. The installers keep personal data separate from the install directory.
+- Open Tips or press F1 for steps that follow the active page, model, file set or generation mode. The Assistant model picker includes the same panel. The README shares its steps and folder guide.
+- Use Model library → File sets to choose one of nine starters. Check required and optional files, publishers, sizes, licenses and destinations. Stop and retry to fetch only the files still missing.
+- SD Turbo and SDXL Turbo have separate 512 × 512, two-step presets. Z-Image Turbo pairs its three files with a nine-step ComfyUI starter. Switching profiles keeps your previous settings.
+- Use Import checkpoint to copy a trusted, complete SD 1.x, SD 2.x or SDXL SafeTensors model into the managed library.
 - Search public image LoRAs by keyword or browse an exact repository. Aether shows the search term before sending it to Hugging Face.
 - Added ComfyUI presets for the verified all-in-one FLUX.1 Schnell and Dev FP8 checkpoints. The library omits their transformer-only variants.
 - Added local image-to-image rendering through ComfyUI and the bundled image engine. Aether strips camera metadata and previews the starting image before submission.
@@ -15,17 +20,17 @@ This file tracks user-visible changes and known issues. Both editions include ea
 - Added GPU selection, independent encoder and decoder device choices, memory targets, offloading and advanced compute controls.
 - Added Simple and Advanced Studio views with aspect and quality presets, editable wildcard lists, and up to six variations per run. A result can become the next starting image.
 - Added an offline **What’s new** view in Getting started and a model-library guide to connecting local ComfyUI.
-- Added an opt-in universal desktop build for macOS. Intel Macs can connect to a local ComfyUI or other installed model server. Bundled Mac engines require Apple silicon.
 - Added a manual desktop build check that inspects each edition and starts its chat engine, image engine and desktop app with outside access turned off in the app.
-- Added packaging for a Windows Setup executable, an Apple silicon disk image, a Debian package and a portable Linux archive. Installers distinguish the editions and leave personal data outside the install folder.
 
 ### Changed
 
+- Choose ComfyUI Standard on port 8188 or Desktop on port 8000. A change of service clears incompatible cached selections. The download shortcuts now also cover compatible VAEs, sound and video components.
 - Release staging accepts matching successful builds of the same commit, checks the archive contents and SHA-256 digests, and keeps publication separate.
 - Windows and Linux builds now contain a Vulkan image engine alongside the CPU engine. The Apple silicon build uses a combined Metal and CPU engine.
 
 ### Fixed
 
+- Fixed a narrow-window layout issue when Assistant shared space with Tips. Switching between Hardware and File sets through Tips keeps selected optional files.
 - Windows Setup checks the Microsoft Visual C++ v14 x64 runtime and offers official instructions if components are missing. Hardware now identifies affected local engines. Use version 14.44 or later.
 - Fixed an installer compilation error caused by the Windows prerequisite message.
 - A custom image workflow could disagree with the checkpoint named in the review. Aether now rejects conflicting checkpoint selections.
@@ -35,6 +40,14 @@ This file tracks user-visible changes and known issues. Both editions include ea
 - The macOS app now keeps its user guides after installation, and the packaging log shows the correct app path.
 - The Ubuntu build machine was missing graphics libraries that Qt needs to start. The native build now installs the EGL, OpenGL and X11 dependencies before packaging.
 - Source downloads previously included the development test suites. The export now leaves out desktop and phone test cases, fixtures and the Android test runner. A full Git clone still includes the tests for contributors.
+
+### Known issues
+
+- Windows Setup is unsigned. The universal Mac application is ad-hoc signed and lacks Apple notarization. Your operating system may block the app.
+- The Intel macOS runner sometimes stalled while activating the window. The verification fallback opens an unfocused window. Normal activation on a physical Mac still needs verification.
+- Intel Macs require separate inference services. Bundled Mac engines require Apple silicon and the image engine requires macOS 26 or later. GPU support depends on hardware, drivers and available memory.
+- Model compatibility checks catch known conflicts. File names, family matches and memory estimates cannot guarantee a successful render. ComfyUI requires a separate trusted installation.
+- ComfyUI can keep inputs, history and outputs. Clear those in the service if needed. Stopping a queued training job does not interrupt an already running trainer.
 
 ## 0.2.0 · 2026-12-29
 
