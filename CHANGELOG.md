@@ -24,12 +24,15 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Changed
 
+- The desktop checks exercise F1 and Escape with native keyboard events across the model picker, Appearance, four window modes and seven window widths.
 - Choose ComfyUI Standard on port 8188 or Desktop on port 8000. A change of service clears incompatible cached selections. The download shortcuts now also cover compatible VAEs, sound and video components.
 - Release staging accepts matching successful builds of the same commit, checks the archive contents and SHA-256 digests, and keeps publication separate.
 - Windows and Linux builds now contain a Vulkan image engine alongside the CPU engine. The Apple silicon build uses a combined Metal and CPU engine.
 
 ### Fixed
 
+- A slow macOS startup diagnostic could time out while resolving symbols and hide the application's actual result. The packaging check now samples less frequently, waits longer for symbols and preserves the original result. It retries without focus only when the same thread shows the window activation and IconServices calls.
+- The optional end-to-end image check now selects On-device image after exercising ComfyUI. Studio keeps your chosen provider when you open another model.
 - Fixed a narrow-window layout issue when Assistant shared space with Tips. Switching between Hardware and File sets through Tips keeps selected optional files.
 - Windows Setup checks the Microsoft Visual C++ v14 x64 runtime and offers official instructions if components are missing. Hardware now identifies affected local engines. Use version 14.44 or later.
 - Fixed an installer compilation error caused by the Windows prerequisite message.

@@ -5,7 +5,7 @@ Open **Create studio → Image**. Both editions can make images from text alone 
 ## Make an image
 
 1. In **Model library → File sets**, install [Stable Diffusion 1.5](models.md#file-sets) and choose **Use in studio**. Already have a model? [Import a complete checkpoint](models.md#import-a-checkpoint) or [connect ComfyUI](models.md#connect-the-library-to-comfyui).
-2. Confirm the **Checkpoint**. Choose **On-device image** for CPU or an [available GPU](render-devices.md). For **ComfyUI**, select **Standard** (8188) or **Desktop** (8000) and click **Connect ComfyUI**. The server manages its own devices.
+2. Check **Provider** and **Checkpoint**. Studio keeps ComfyUI selected when you open a new model from the library. Choose **On-device image** for CPU or an [available GPU](render-devices.md), then check the checkpoint again. For **ComfyUI**, select **Standard** (8188) or **Desktop** (8000) and click **Connect ComfyUI**. The server manages its own devices.
 3. Describe the scene, for example `A cabin beside a glassy alpine lake, __light__, watercolor landscape`. The `__light__` [wildcard](#wildcards) chooses a lighting phrase. Leave the starting image empty for a new scene.
 4. For SD 1.5, try 512 × 512, **Simple → Balanced** and one iteration. Some [specialized models](generation.md#specialized-image-starters) have different presets. Switch to **Advanced** for exact settings. Switching views keeps your choices.
 5. Click **Generate image**. Check the expanded text, model, destination, device and settings, then approve. Select a thumbnail to inspect the result. Save any images you want to keep.

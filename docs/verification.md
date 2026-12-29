@@ -6,10 +6,10 @@ The edition checks ran on Debian 13 x86-64 with a 16 GiB memory limit, Python 3.
 
 | Source package | Python checks passed | JavaScript checks passed | Desktop suites |
 | --- | ---: | ---: | ---: |
-| Base | 401 | 71 | 23 |
-| Full | 447 | 80 | 29 |
+| Base | 404 | 71 | 23 |
+| Full | 450 | 80 | 29 |
 
-Each source ZIP was checked for excluded files before extracting it. The matching developer tests were copied into separate working directories after extraction. Neither the desktop packages nor the named source ZIPs include these test cases.
+These counts describe the release candidate built from the 0.3.0 source. Later development checks may add more tests. Each source ZIP was checked for excluded files before extracting it. The matching developer tests were copied into separate working directories after extraction. Neither the desktop packages nor the named source ZIPs include these test cases.
 
 Python counts exclude a Windows-only drive test skipped on Linux. The Windows build runs that check separately. The Linux tests include a real network isolation check. Both packages have overlapping coverage. The desktop tests drive the actual Qt interface, mainly with temporary profiles, synthetic examples and simulated service responses. The JavaScript counts refer to individual test cases.
 
@@ -33,8 +33,8 @@ These include hands-on checks performed during development and regression checks
 | Style preferences | Two actual local chat requests received standing response instructions once per request. The simulated checks cover cloud opt-out and structured outputs. |
 | Studio | Rendered Stable Diffusion 1.5 on a network-isolated CPU. Tested prompt-only and starting-image requests with the bundled renderer and a local ComfyUI 0.50.0 service. Checked two LoRAs and a separate VAE, settings reuse, previews and PNG output. |
 | Training | Ran a one-step BF16 LoRA exercise with local ComfyUI, imported the resulting adapter and reused it. The FP32 trial did not complete on this host. This confirms that training can export an adapter. It cannot establish the quality of the resulting images. |
-| Turbo | Verified publisher metadata and SafeTensors headers for SD Turbo, SDXL Turbo and the three Z-Image Turbo components. Rendered a two-step 512 × 512 CPU image using an FP16 SD Turbo conversion. Checked the Z-Image starter against local ComfyUI node schemas with stand-in files. The UI checks simulate generation responses. |
-| Tips and downloads | Navigated both editions, including the model picker and narrow windows. Tested file-set selection, cancellation, retry of missing files, exact component routing, local checkpoint import and README consistency. |
+| Turbo | Verified publisher metadata and SafeTensors headers for SD Turbo, SDXL Turbo and the three Z-Image Turbo components. Rendered 512 × 512 CPU images at two steps and CFG 1 with both an FP16 SD Turbo conversion and the official 5,214,561,328-byte SD Turbo checkpoint. The official model used Euler with Simple scheduling and took about 164 seconds on two CPU threads in this environment. Checked the Z-Image starter against local ComfyUI node schemas with stand-in files. The UI checks simulate generation responses. |
+| Tips and downloads | Navigated both editions, including the model picker and narrow windows. Used native F1 and Escape events in both editions and checked four appearance modes at widths from 720 to 1,840 pixels. Tested file-set selection, cancellation, retry of missing files, exact component routing, local checkpoint import and README consistency. |
 | Notes and Inbox | Used synthetic accounts and local fixtures to test refresh, draft generation and refinement. Checked local Markdown indexing, backlinks, graph navigation and reviewed edits. |
 | Market desk | After approval, retrieved Coinbase Exchange candles, CoinDesk titles and the Alternative.me index using the optional system proxy. A local Qwen 1.5B ran the six roles. A second approval refreshed just SOL for a Skeptic follow-up without news. No simulation was recorded by either round. |
 | Network isolation | Compared private and host loopback, verified absence of external IP routes and tested a child on private loopback. Launched packaged Linux applications normally and in isolation. |
@@ -55,6 +55,8 @@ Aether checks files against fresh metadata during installation. These records id
 | `qwen2.5-0.5b-instruct-q4_k_m.gguf` | [Qwen 2.5 0.5B](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/tree/9217f5db79a29953eb74d5343926648285ec7e67) | `74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db` |
 | `qwen2.5-1.5b-instruct-q4_k_m.gguf` | [Qwen 2.5 1.5B](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/tree/91cad51170dc346986eccefdc2dd33a9da36ead9) | `6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e` |
 | `v1-5-pruned-emaonly.safetensors` | [Stable Diffusion 1.5](https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5/tree/451f4fe16113bff5a5d2269ed5ad43b0592e9a14) | `6ce0161689b3853acaa03779ec93eafe75a02f4ced659bee03f50797806fa2fa` |
+
+The isolated desktop check obtained a real Qwen response in both editions. In Full it also switched from the simulated ComfyUI service to the on-device provider, stopped the chat server, rendered an image, saved the PNG and restored its prompt and seed.
 
 Receiving a reply checks connectivity and inference. It does not establish answer quality. Check important answers independently.
 

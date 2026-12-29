@@ -3,6 +3,7 @@
 import tempfile
 import unittest
 import zipfile
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -130,20 +131,82 @@ class MacBuildTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "QtWebEngineProcess"):
                 mac.verify_application(contents, universal=True)
 
-    def test_macos_only_retries_an_iconservices_focus_timeout(self):
+    @contextmanager
+    def stalled_launch(self, report="", *, error=None, status=None):
+        def sample(command, **kwargs):
+            if command[0] != "/usr/bin/sample":
+                return
+            self.assertEqual(command[1:-1], ["314", "1", "50", "-file"])
+            self.assertEqual(kwargs["timeout"], 90)
+            if report:
+                Path(command[-1]).write_text(report, "utf-8")
+            if error:
+                raise error
+
         with (
+            tempfile.TemporaryDirectory(dir=self.root) as tmp,
             patch.object(desktop_build.sys, "platform", "darwin"),
             patch.object(mac.subprocess, "Popen") as opened,
-            patch.object(mac.subprocess, "run") as run,
+            patch.object(mac.subprocess, "run", side_effect=sample) as run,
         ):
             desktop = opened.return_value.__enter__.return_value
             timeout = mac.subprocess.TimeoutExpired("Aether", 75)
-            desktop.wait.side_effect = [timeout, 1, timeout]
-            desktop.poll.return_value = None
-            trace = self.root / "sample.txt"
-            trace.write_text("Call graph: becomeKeyWindow ISIconManager", "utf-8")
-            desktop_build._launch_desktop(self.root / "program", {}, str(self.root))
-            self.assertEqual(run.call_args.kwargs["env"]["AETHER_CHECK_INACTIVE"], "1")
-            trace.write_text("Call graph: SomeOtherError", "utf-8")
-            with self.assertRaises(mac.subprocess.TimeoutExpired):
-                desktop_build._launch_desktop(self.root / "program", {}, str(self.root))
+            desktop.pid = 314
+            desktop.wait.side_effect = [timeout, -9]
+            desktop.poll.return_value = status
+            yield SimpleNamespace(tmp=tmp, desktop=desktop, run=run, timeout=timeout)
+            self.assertNotIn("AETHER_CHECK_INACTIVE", opened.call_args.kwargs["env"])
+
+    def test_macos_only_retries_an_iconservices_focus_timeout(self):
+        report = (
+            "Call graph:\n20 Thread_123 com.apple.main-thread\n+ becomeKeyWindow\n+ ISIconManager"
+        )
+        for error in (None, mac.subprocess.TimeoutExpired("sample", 90)):
+            with self.subTest(error=error), self.stalled_launch(report, error=error) as test:
+                env = {"AETHER_CHECK_INACTIVE": "1"}
+                desktop_build._launch_desktop(self.root / "program", env, test.tmp)
+                test.desktop.kill.assert_called_once_with()
+                self.assertEqual(test.run.call_count, 2)
+                retry = test.run.call_args
+                self.assertEqual(
+                    retry.args[0], [str(self.root / "program"), "--offline", "--check"]
+                )
+                self.assertTrue(retry.kwargs["check"])
+                self.assertEqual(retry.kwargs["env"]["AETHER_CHECK_INACTIVE"], "1")
+
+    def test_macos_preserves_launch_timeout_if_diagnostics_fail(self):
+        for error in (OSError("sample unavailable"), mac.subprocess.TimeoutExpired("sample", 90)):
+            with self.subTest(error=error), self.stalled_launch(error=error) as test:
+                with self.assertRaises(mac.subprocess.TimeoutExpired) as caught:
+                    desktop_build._launch_desktop(self.root / "program", {}, test.tmp)
+                self.assertIs(caught.exception, test.timeout)
+                test.desktop.kill.assert_called_once_with()
+                test.run.assert_called_once()
+
+    def test_macos_never_retries_an_unrelated_hang(self):
+        for trace in (
+            "SomeOtherError",
+            "becomeKeyWindow",
+            "ISIconManager",
+            "becomeKeyWindow\nBinary Images: ISIconManager",
+            "Thread_1 becomeKeyWindow\nThread_2 ISIconManager",
+        ):
+            with self.subTest(trace=trace), self.stalled_launch("Call graph: " + trace) as test:
+                with self.assertRaises(mac.subprocess.TimeoutExpired) as caught:
+                    desktop_build._launch_desktop(self.root / "program", {}, test.tmp)
+                self.assertIs(caught.exception, test.timeout)
+                test.desktop.kill.assert_called_once_with()
+                test.run.assert_called_once()
+
+    def test_macos_uses_real_exit_status_when_app_finishes_during_sampling(self):
+        report = "Call graph: becomeKeyWindow ISIconManager"
+        for status in (0, 2):
+            with self.subTest(status=status), self.stalled_launch(report, status=status) as test:
+                if status == 0:
+                    desktop_build._launch_desktop(self.root / "program", {}, test.tmp)
+                else:
+                    with self.assertRaises(mac.subprocess.CalledProcessError) as caught:
+                        desktop_build._launch_desktop(self.root / "program", {}, test.tmp)
+                    self.assertEqual(caught.exception.returncode, status)
+                test.desktop.kill.assert_not_called()
+                test.run.assert_called_once()

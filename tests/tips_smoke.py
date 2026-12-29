@@ -4,6 +4,9 @@ import sys
 from pathlib import Path
 from unittest.mock import patch
 
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
+
 from aether import models
 from aether.genio import Call
 from tests.desktop_case import desktop_case
@@ -28,20 +31,24 @@ def main():
             )
             ui.check_size()
 
-        def key(name):
-            js(
-                f"document.dispatchEvent(new KeyboardEvent('keydown', {{key:'{name}',cancelable:true}}))"
-            )
+        def key(code):
+            QTest.keyClick(ui.window.focusProxy(), code)
 
+        ui.window.activateWindow()
+        ui.window.setFocus()
         if js("!!document.getElementById('rail')"):
             click("#rail [data-screen=chat]")
         assert js("document.querySelector('#tips-panel').hidden")
         ui.write("#prompt", "private draft data that should never appear in help")
-        key("F1")
+        key(Qt.Key_F1)
         check("Add a local chat model")
         assert not js("document.querySelector('#tips-body').innerText.includes('private draft')")
         ui.write("#prompt", "")
         ui.capture("assistant")
+        for width in (1840, 1430, 1379, 1100, 825, 720, 1380):
+            ui.window.resize(width, 900)
+            wait(f"innerWidth === {width}")
+            check("Add a local chat model")
         ui.write("#prompt", "private draft data that should never appear in help")
         click("#topmodel")
         click('#dialogactions [aria-controls="tips-panel"]')
@@ -57,12 +64,17 @@ def main():
         assert js("document.querySelector('#prompt').value.startsWith('private draft')")
         click("#sidebar [data-appearance]")
         wait("document.querySelector('#appearance').open")
-        key("F1")
+        key(Qt.Key_F1)
         wait("document.querySelector('.look-body #tips-panel')")
-        check("Customize your workspace")
-        key("Escape")
+        for mode in ("light", "dark", "semi", "transparent"):
+            click(f'#modes [data-mode="{mode}"]')
+            wait(f"document.documentElement.dataset.mode === '{mode}'")
+            check("Customize your workspace")
+        key(Qt.Key_Escape)
         wait("document.querySelector('#tips-host #tips-panel')")
-        click("#look-cancel")
+        assert js("document.querySelector('#appearance').open")
+        key(Qt.Key_Escape)
+        wait("!document.querySelector('#appearance').open")
         check("Add a local chat model")
         click("#guide")
         click('#dialogactions [aria-controls="tips-panel"]')
@@ -126,7 +138,7 @@ def main():
         wait("innerWidth <= 740")
         check("Generate sound")
         ui.capture("compact")
-        key("Escape")
+        key(Qt.Key_Escape)
         wait("document.querySelector('#tips-panel').hidden")
         assert js("document.querySelector('#tips-toggle').getAttribute('aria-expanded')==='false'")
         hub.assert_not_called()

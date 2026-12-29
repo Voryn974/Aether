@@ -120,45 +120,73 @@ def check_launch(root: Path, *, mac_name="Aether.app") -> None:
         _launch_desktop(app, env, tmp)
 
 
+def _macos_activation_stalled(pid: int, tmp: str) -> bool:
+    """Collect a small native sample. Symbol processing can outlast the recording."""
+    trace = Path(tmp) / f"sample-{pid}.txt"
+    try:
+        subprocess.run(
+            ["/usr/bin/sample", str(pid), "1", "50", "-file", str(trace)],
+            check=False,
+            timeout=90,
+        )
+    except (subprocess.TimeoutExpired, OSError) as error:
+        # A partial report may still identify the stall. A sampling error
+        # must never replace the original process timeout or exit status.
+        print(f"Startup diagnostics incomplete: {error}", flush=True)
+    try:
+        with trace.open(encoding="utf-8", errors="replace") as stream:
+            report = stream.read(512 * 1024)
+    except OSError:
+        return False
+    graph = report.partition("Call graph:")[2].partition("Binary Images:")[0]
+    graph = graph.partition("Total number in stack")[0]
+    print(graph[:8000], flush=True)
+    # Both symbols must occur on the same thread, outside the image list
+    # and summary. Neither symbol alone establishes an activation problem.
+    return any(
+        "ISIconManager" in thread and "becomeKeyWindow" in thread
+        for thread in graph.split("Thread_")
+    )
+
+
 def _launch_desktop(app: Path, env: dict, tmp: str) -> None:
     """Check the normal GUI path and give build operators actionable timeout details."""
     command = [str(app), "--offline", "--check"]
     if sys.platform != "darwin":
         subprocess.run(command, check=True, env=env, cwd=tmp, timeout=120)
         return
-    # On macOS a stuck Qt helper or a native startup dialog may never reach
-    # the in-app timer. Only sample the just-built program in its empty home.
+    # Always try normal Cocoa activation first, even if the invoking shell
+    # inherited the flag used by a previous diagnostic retry.
+    env = dict(env)
+    env.pop("AETHER_CHECK_INACTIVE", None)
     with subprocess.Popen(command, env=env, cwd=tmp) as desktop:
         try:
             result = desktop.wait(timeout=75)
         except subprocess.TimeoutExpired:
-            callgraph = ""
-            trace = Path(tmp) / "sample.txt"
             try:
-                subprocess.run(
-                    ["/usr/bin/sample", str(desktop.pid), "1", "-file", str(trace)],
-                    check=False,
-                    timeout=15,
-                )
-                if trace.is_file():
-                    callgraph = trace.read_text("utf-8", errors="replace").partition("Call graph:")[
-                        2
-                    ]
-                    print(callgraph.split("Binary Images:")[0][:8000], flush=True)
+                stalled = _macos_activation_stalled(desktop.pid, tmp)
             finally:
-                if desktop.poll() is None:
+                result = desktop.poll()
+                if result is None:
                     desktop.kill()
-            if "ISIconManager" not in callgraph or "becomeKeyWindow" not in callgraph:
-                raise
-            print(
-                "IconServices blocked window activation. Retrying with an inactive Cocoa window.",
-                flush=True,
-            )
-            desktop.wait(timeout=15)
-            subprocess.run(
-                command, check=True, env=dict(env, AETHER_CHECK_INACTIVE="1"), cwd=tmp, timeout=120
-            )
-            return
+            # The original launch can finish while sample resolves symbols.
+            # In that case its exit status takes precedence over diagnostics.
+            if result is None:
+                if not stalled:
+                    raise
+                print(
+                    "IconServices blocked window activation. Retrying with an inactive Cocoa window.",
+                    flush=True,
+                )
+                desktop.wait(timeout=15)
+                subprocess.run(
+                    command,
+                    check=True,
+                    env=dict(env, AETHER_CHECK_INACTIVE="1"),
+                    cwd=tmp,
+                    timeout=120,
+                )
+                return
         if result:
             raise subprocess.CalledProcessError(result, command)
 

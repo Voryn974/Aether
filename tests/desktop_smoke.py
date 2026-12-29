@@ -49,12 +49,16 @@ def main():
                 ui.root,
             )
 
-            def comfy():
+            def image_provider(value):
                 wait('document.querySelector(".studioform select")')
                 js(
-                    'document.querySelector(".studioform select").value="comfy";document.querySelector(".studioform select").dispatchEvent(new Event("change"))'
+                    '{const provider=document.querySelector(".studioform select");'
+                    f'provider.value="{value}";'
+                    'provider.dispatchEvent(new Event("change"))}'
                 )
-                wait('document.querySelector(".scan button")')
+                wait(f'document.querySelector(".studioform select")?.value==="{value}"')
+                if value == "comfy":
+                    wait('document.querySelector(".scan button")')
 
             if js("!!document.getElementById('rail')"):
                 capture("today")
@@ -224,7 +228,7 @@ def main():
             ):
                 click("#new")
                 click("#image")
-                comfy()
+                image_provider("comfy")
                 click(".scan button")
                 wait('document.querySelector(".scan select").value==="test.safetensors"')
                 write(".studioform textarea", "Preview check")
@@ -239,6 +243,10 @@ def main():
                             break
                         QTest.qWait(50)
                     assert saved.exists() and saved.read_bytes() == PNG, "Could not save preview"
+            if args.render:
+                # The library honors the most recent provider. Leave the simulated
+                # ComfyUI session before choosing the real on-device checkpoint.
+                image_provider("diffusion")
             if args.test_library:
                 click('[data-screen="library"]')
                 by_text(f"Installed ({len(app.hub.inventory())})")
