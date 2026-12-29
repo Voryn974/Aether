@@ -491,11 +491,10 @@ export function projectTransfer(ctx, data, project, active, updated) {
       if (!active()) return;
       const visible = current();
       token = "";
+      // Close only the original review before redrawing and restoring focus.
+      if (visible) closeModal();
       updated(result, visible);
-      if (visible) {
-        closeModal();
-        toast(count(result.added, "item") + " added to “" + title + "”.");
-      }
+      if (visible) toast(count(result.added, "item") + " added to “" + title + "”.");
     };
     const submit = outgoing
       ? run("Save encrypted file", "lock", confirmSave)

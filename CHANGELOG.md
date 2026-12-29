@@ -11,6 +11,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Fixed
 
+- After adding a project, keyboard focus follows the selected project. An earlier transfer finishing in the background preserves your newer selection and draft.
 - Importing a project skips identical copies, including a repeated import of a conflicting note you previously kept. Changing the project contents, locking a profile or changing chat retention requires a fresh review.
 
 ## 0.6.0 · 2026-12-29

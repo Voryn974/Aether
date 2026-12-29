@@ -671,7 +671,12 @@ export function initProjects(ctx) {
         // Keep the current draft, active project and one-turn reference selection intact.
         ctx.chats().unshift(...result.chats.map(transcripts.recover));
         ctx.refreshSessions();
-        if (ctx.active() === "projects") draw();
+        if (ctx.active() !== "projects") return;
+        const currentLink = ".project-link[aria-pressed=true]";
+        const restore = visible || root.querySelector(currentLink) === document.activeElement;
+        draw();
+        if (restore && !document.querySelector("dialog[open]"))
+          root.querySelector(currentLink)?.focus();
       },
     );
   }

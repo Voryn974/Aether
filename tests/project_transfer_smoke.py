@@ -100,6 +100,8 @@ def run(ui):
     def submit(label):
         ui.by_text(label)
         ui.wait(closed, 20)
+        if label == "Add selected items":
+            ui.wait("document.activeElement.matches('.project-link[aria-pressed=true]')")
 
     def open_file():
         ui.by_text("Open transfer")
