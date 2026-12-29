@@ -79,7 +79,27 @@ On-device rendering and the ComfyUI starter support one to six sequential iterat
 
 For example, set **Steps** to 12, choose three **Iterations**, switch **Vary each image** to **Steps** and enter 24 for **End steps**. The three images use 12, 18 and 24 steps. Even with seed −1, all three share the same randomly chosen seed and expanded prompt. Hardware, engine versions and model files can affect reproducibility.
 
-**Stop** skips the remaining iterations. A submitted ComfyUI job can continue on the server. The session gallery holds up to six recent outputs or 128 MiB across media types. Save your favorites before starting another series.
+**Stop** requests cancellation of the current image and pauses the remaining work. A submitted ComfyUI job can continue on its server. Check ComfyUI before retrying.
+
+## Manage the image queue
+
+1. Choose the on-device image engine or a local ComfyUI service. Review the full prompt, settings and any reference files before approving. The first batch starts immediately. While it renders, edit the next prompt and choose **Add to queue**. Aether keeps the reviewed copy for each job, including its starting image, mask and guides. Changing the draft does not change approved jobs.
+2. Queue up to six batches, with up to six images in each starter batch. Choose **Earlier** or **Later** to reorder waiting jobs. **Pause queue** leaves the current image running. **Resume queue** continues with the next unfinished image. Aether reports an approximate time when it has measured a matching local render. A slower device, larger model or different scheduler can change the time.
+3. **Stop** or a failed render holds the other work. Select **Review retry** and check the prompt and inputs for the unfinished images. Canceling leaves the failed job available. An approved retry goes to the end. Resume when ready. Remove a waiting or stopped batch with its trash button.
+4. Leaving Studio keeps approved local work running. Open **Agents → Activity** to check the current generation. Cloud requests, training, speech, audio and video stay outside this queue. They need an idle Studio.
+5. Only the last three interrupted batches keep their inputs for retry. The queue holds at most 96 MiB of distinct input pixels in cleaned PNG files. Remove old jobs to release space. Clearing the session, locking the profile or closing the app removes the queue. **Lock for session** also cancels local image batches and clears their inputs. Aether cannot remove copies from a separate service.
+
+## Gallery and presets
+
+Open **Gallery** above the preview to search output text, model labels or seed values. Filter by media type or select the heart to mark a favorite. Select **Compare** on two pictures and choose **Compare images**. Switch between side-by-side and **Wipe**, use the slider or its arrow keys, and swap sides to check an edge. Expand **Prompt and controls** to see what changed.
+
+![Side-by-side comparison using two sample images](screenshots/image-comparison.png)
+
+All media and favorites last for the session. Use **Save as…** before clearing the session or closing Aether. New work pauses when the gallery reaches 36 outputs or 128 MiB across all media. The most recent file may take the total over 128 MiB. Save and remove individual outputs to make room, then select **Resume queue**. The small gallery beneath the preview shows up to six at a time.
+
+Choose **Save preset** under an image made with the local starter controls. Name it and decide whether to include the expanded prompt and negative prompt. The default keeps text out. A protected profile saves up to 16 presets across restarts and includes them in encrypted backups. Standard keeps them in memory for the session. Delete a preset in **Presets**.
+
+To reuse one, select its engine and scan the same library, then choose **Presets → Apply**. Confirm any prompt or workflow replacement. Aether checks for missing checkpoints, adapters and VAEs. Review the current device before rendering. Presets exclude device assignments, starting images, masks, guides, LoRA timing, finish settings, custom graphs, global instructions and previous approvals.
 
 **Reuse settings** restores the expanded prompt, seed and controls for a single image. **New seed** prepares those settings with a fresh seed. **Use as input** starts another variation from a result. Review the current custom instructions and selected source before generating again.
 

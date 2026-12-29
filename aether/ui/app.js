@@ -161,7 +161,9 @@ async function collect(action, body, control, report) {
   }
 }
 function stop(control) {
+  if (control.stop) return;
   control.stop = true;
+  control.showStopping?.();
   if (control.id) api("cancel", { id: control.id }).catch(() => {});
 }
 const state = { providers: [], keys: [] };
@@ -1363,7 +1365,7 @@ async function showPrivacy() {
             !(await confirmAction(
               "Lock external permissions?",
               para(
-                "Aether will forget session keys, disconnect Inbox and block new external requests until restart. Saved OS keys stay in your account. Separate local services control their own network access.",
+                "Aether will forget session keys, disconnect Inbox and block new external requests until restart. This also stops the image queue and discards pending batches and retry inputs. Saved OS keys stay in your account. Separate local services control their own network access.",
               ),
               "Lock permissions",
             ))
@@ -1574,18 +1576,23 @@ function fitTag(item) {
 function meter(ctrl) {
   const msg = hint(ctrl.message || "Starting…"),
     progress = make("progress");
+  const cancel = btn("Stop", "stop", () => stop(ctrl), "subtle");
+  ctrl.showStopping = () => {
+    cancel.disabled = true;
+    cancel.textContent = "Stopping…";
+    ctrl.message = msg.textContent = "Waiting for cancellation…";
+  };
+  if (ctrl.stop) ctrl.showStopping();
   const outer = box(
     "meter stack",
-    row(
-      msg,
-      btn("Stop", "stop", () => stop(ctrl), "subtle"),
-    ),
+    row(msg, cancel),
     progress,
     ctrl.download
       ? hint("Stop keeps saved progress in Installed. A network read can take a moment to finish.")
       : null,
   );
   ctrl.update = (res) => {
+    if (ctrl.stop) return;
     ctrl.message = res.message;
     msg.textContent = res.message;
     if (Number.isFinite(res.progress)) progress.value = res.progress;

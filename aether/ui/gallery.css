@@ -1,0 +1,195 @@
+dialog.studio-library {
+  width: min(940px, calc(100vw - 40px));
+}
+.gallery-area {
+  gap: 14px;
+}
+.gallery-tools {
+  gap: 6px;
+}
+.gallery-tools > button {
+  min-height: 34px;
+}
+.gallery-search input {
+  flex: 1 1 210px;
+  width: auto;
+}
+.gallery-search select {
+  width: auto;
+}
+.gallery-heart[aria-pressed="true"] {
+  background: var(--selected);
+  color: var(--selected-text);
+}
+.gallery-heart[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(164px, 100%), 1fr));
+  gap: 12px;
+}
+.gallery-grid .gallery-cell,
+.preset-item {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.gallery-grid .gallery-cell {
+  gap: 6px;
+  max-width: 315px;
+}
+.gallery-cell > .hint {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.gallery-open {
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  gap: 8px;
+  min-width: 0;
+  align-items: flex-start;
+  padding: 0;
+}
+.gallery-open img,
+.gallery-media {
+  width: 100%;
+  aspect-ratio: 4/3;
+  object-fit: contain;
+  border-radius: 9px;
+  background: var(--lift);
+}
+.gallery-media {
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+}
+.gallery-open:hover {
+  color: var(--accent);
+}
+.gallery-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  font-size: 13px;
+  color: var(--soft);
+  cursor: pointer;
+}
+.gallery-check input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+.gallery-cell .icon {
+  flex-shrink: 0;
+}
+.gallery-stage,
+.gallery-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.gallery-stage {
+  position: relative;
+  height: clamp(128px, 39vh, 470px);
+}
+.gallery-stage img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  object-fit: contain;
+  background: var(--card);
+  border-radius: 11px;
+}
+.gallery-stage.wipe {
+  display: block;
+  overflow: hidden;
+  border-radius: 11px;
+}
+.gallery-stage.wipe img {
+  position: absolute;
+  inset: 0;
+  border-radius: 0;
+  background: var(--card);
+}
+.gallery-stage.wipe img:first-child {
+  z-index: 1;
+  clip-path: inset(0 calc(100% - var(--reveal)) 0 0);
+}
+.gallery-stage.wipe::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--reveal);
+  width: 2px;
+  background: #fff;
+  box-shadow: 0 0 0 1px #0007;
+  z-index: 2;
+  pointer-events: none;
+}
+.gallery-divider input {
+  flex: 1;
+  accent-color: var(--accent);
+}
+.gallery-divider span {
+  min-width: 44px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.gallery-pair > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.gallery-pair .row {
+  flex-wrap: wrap;
+}
+.gallery-caption {
+  display: grid;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+.gallery-caption strong {
+  font-size: 14px;
+}
+.gallery-text {
+  font-size: 13px;
+}
+.gallery-text summary {
+  color: var(--soft);
+  cursor: pointer;
+}
+.gallery-text pre,
+pre.gallery-text {
+  max-height: 160px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.preset-item h3 {
+  margin: 0;
+}
+.preset-item .grow {
+  min-width: 0;
+}
+@media (max-width: 720px) {
+  .gallery-pair .row button {
+    padding-inline: 8px;
+  }
+  .gallery-pair .row {
+    gap: 4px;
+  }
+  .gallery-pair {
+    gap: 8px;
+  }
+  .studio-library #dialogactions {
+    flex-wrap: wrap;
+  }
+}

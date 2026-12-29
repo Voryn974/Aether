@@ -316,12 +316,16 @@ def test_other_engines(ui, scanned, sent):
     assert req["provider"] == "comfy" and req["options"]["loras"] == [{"id": "e" * 64, "weight": 1}]
     assert req["options"]["confirmUnknown"] is True
     assert len(req["options"]["initImage"]) == 64 and req["options"]["strength"] == 0.43
-    assert ui.app.image_inputs.resolve_image(req["options"]["initImage"]).startswith(b"\x89PNG")
+    # Completed queue jobs release their own token. The draft's separate
+    # original remains editable until the user removes or replaces it.
+    original = ui.app.image_inputs._slots["source"]
+    assert original != req["options"]["initImage"]
+    assert ui.app.image_inputs.resolve_image(original).startswith(b"\x89PNG")
     assert "device" not in req["options"] and "compute" not in req["options"]
     ui.by_text("Remove")
     ui.wait("!document.querySelector('.studio-start')")
     try:
-        ui.app.image_inputs.resolve_image(req["options"]["initImage"])
+        ui.app.image_inputs.resolve_image(original)
     except GenerationError:
         pass
     else:
@@ -539,6 +543,14 @@ def main():
         patch.object(generation, "generate", return_value=PNG_OUTPUT) as sent,
         desktop_case(capture_dir=path) as ui,
     ):
+
+        def check_input(request, *args, **kwargs):
+            token = request["options"].get("initImage")
+            if token:
+                assert ui.app.image_inputs.resolve_image(token).startswith(b"\x89PNG")
+            return PNG_OUTPUT
+
+        sent.side_effect = check_input
         if ui.js("!!document.getElementById('rail')"):
             ui.click("#rail [data-screen=chat]")
         ui.by_text("Create studio")

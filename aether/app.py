@@ -21,6 +21,7 @@ from .jobs import Jobs
 from .paper import PaperJournal
 from .privacy import CloudReviews, key_value
 from .projects import Projects
+from .studio_presets import StudioPresets
 from .validation import field, flag
 from .vault import Vault
 
@@ -48,6 +49,7 @@ class Workspace:
         self.paper = PaperJournal(data_root)
         self.instructions = Instructions(data_root)
         self.projects = Projects(root=profile_store)
+        self.studio_presets = StudioPresets(profile_store)
         if FULL:
             from .planner import Planner
 
@@ -755,6 +757,12 @@ class Workspace:
                 return self.projects.change(p)
             if action == "committee-groups-save":
                 return self.groups.save(p)
+            if action == "image-presets":
+                if p:
+                    raise ValueError("Unexpected preset read options.")
+                return self.studio_presets.snapshot()
+            if action == "image-preset-change":
+                return self.studio_presets.change(p)
             if action == "image-source":
                 return self.image_inputs.choose(p)
             if action == "image-lease":
@@ -879,6 +887,7 @@ class Workspace:
             if action == "clear":
                 self.image_inputs.clear()
                 self.projects.clear_session()
+                self.studio_presets.clear_session()
                 self.vault.close()
                 self.jobs.revoke("")
                 self._policy({"cloud": False, "downloads": False, "inbox": False, "markets": False})
@@ -910,6 +919,7 @@ class Workspace:
                 return
             self.closed = True
             self.projects.clear_session()
+            self.studio_presets.clear_session()
             self.image_inputs.clear()
             self.vault.close()
             self.inbox.close()

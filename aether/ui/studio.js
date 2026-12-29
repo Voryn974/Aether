@@ -40,7 +40,6 @@ import {
 } from "./studio-controls.js";
 import {
   COMPUTE_DEFAULTS,
-  MAX_TAKES,
   imagePlan,
   samplerSettings,
   starterLists,
@@ -69,6 +68,9 @@ import {
 import { pickedSource, sourceLabel, sourcePanel, sourceReview } from "./studio-source.js";
 import { pickSource, prepareSource } from "./studio-raster.js";
 import { initImageEdits } from "./image-edit.js";
+import { studioQueue } from "./studio-queue.js";
+import { galleryRoom, galleryLimit } from "./gallery-plan.js";
+import { initGallery } from "./gallery.js";
 import { finishRun } from "./image-edit-plan.js";
 
 const mediaNames = { image: "Image", speech: "Speech", video: "Video", audio: "Sound" };
@@ -89,7 +91,6 @@ const extensions = {
   "video/webm": "webm",
 };
 const emptyComponents = { loras: [], vae: [] };
-const maxGalleryBytes = 128 * 1024 * 1024;
 const loraFull = "LoRA imported. Remove an active LoRA to add another.";
 
 function defaultDraft(provider) {
@@ -145,10 +146,18 @@ function summary(settings) {
   );
 }
 
-async function review(target, runs, note, source, editPreview) {
+async function review(target, runs, note, source, editPreview, action) {
   const detail = stack(heading(note.model), ...note.labels.map((label) => hint(label)));
   detail.classList.add("studio-review");
   if (note.fit) detail.append(hint(note.fit));
+  detail.append(hint(galleryLimit));
+  detail.append(
+    hint(
+      action === "Retry remaining"
+        ? "Only unfinished images will run again. Check these settings and inputs before retrying."
+        : "Approved local batches run one at a time, even after you leave Studio. Each keeps its own reviewed prompt, settings and input copies until finished or removed.",
+    ),
+  );
   if (source && runs[0].options.initImage)
     detail.append(sourceReview(source, target.provider === "comfy", runs.length));
   if (editPreview) detail.append(editPreview);
@@ -214,7 +223,7 @@ async function review(target, runs, note, source, editPreview) {
   const accepted = confirmAction(
     direct ? "Render on this device?" : "Render with ComfyUI?",
     detail,
-    direct ? "Render locally" : "Send to ComfyUI",
+    action || (direct ? "Render locally" : "Send to ComfyUI"),
   );
   const checks = [permit, guidePermit].filter(Boolean);
   if (checks.length) {
@@ -240,7 +249,11 @@ export function initStudio(ctx) {
   let results = [];
   let mediaJob = null;
   let training;
-  const checks = initRenderCheck(ctx, () => mediaJob || training?.busy(), draw);
+  const checks = initRenderCheck(
+    ctx,
+    () => mediaJob || queue.busy || queue.preparing || training?.busy(),
+    draw,
+  );
   let session = 0;
   let opening = 0;
   let sourceEpoch = 0;
@@ -256,6 +269,51 @@ export function initStudio(ctx) {
     visible: () => active() === "studio" && mode === "image",
   });
 
+  const queue = studioQueue(ctx, {
+    edits,
+    review,
+    remember,
+    room: () => galleryRoom(results),
+    ready: (target) =>
+      active() === "studio" &&
+      mode === "image" &&
+      !mediaJob &&
+      !training?.busy() &&
+      !checks.busy() &&
+      !changingSource &&
+      !edits.busy() &&
+      (target.provider !== "comfy" || !!target.comfyDesktop === comfyDesktop),
+    changed: () => {
+      if (active() === "studio") {
+        drawOutputs();
+        ctx.updateTips();
+      }
+    },
+  });
+
+  const collection = initGallery({
+    api,
+    restore,
+    items: () => results,
+    show: (item) => {
+      if (!results.includes(item)) return;
+      selected[item.mode] = item.take;
+      if (mode !== item.mode) return open(item.mode);
+      drawOutputs();
+      root.querySelector(".preview")?.scrollIntoView({ block: "nearest" });
+    },
+    save: saveMedia,
+    drop,
+    refresh: drawOutputs,
+    current: () => active() === "studio",
+  });
+
+  function drop(item) {
+    results = results.filter((other) => other !== item);
+    URL.revokeObjectURL(item.url);
+    drawOutputs();
+  }
+
   function serviceLabel() {
     return "ComfyUI · 127.0.0.1:" + (comfyDesktop ? "8000" : "8188");
   }
@@ -265,8 +323,8 @@ export function initStudio(ctx) {
   }
 
   function selectService(value) {
-    if (mediaJob || training?.busy()) {
-      toast("Finish the active render or training job before switching services.");
+    if (mediaJob || queue.busy || queue.preparing || training?.busy()) {
+      toast("Finish the queue or training job before switching services.");
       draw();
       return;
     }
@@ -295,7 +353,7 @@ export function initStudio(ctx) {
     if (!state.isolated) options.push(["desktop", "Desktop · 127.0.0.1:8000"]);
     const choice = menu(options, comfyDesktop ? "desktop" : "standard", selectService);
     choice.name = "comfyService";
-    choice.disabled = !!mediaJob || state.isolated;
+    choice.disabled = !!mediaJob || queue.busy || state.isolated;
     return field("Local ComfyUI service", choice);
   }
 
@@ -303,7 +361,10 @@ export function initStudio(ctx) {
     sourceEpoch++;
     changingSource = false;
     if (inputOnly) edits.changeSource();
-    else edits.reset(true);
+    else {
+      queue.clear();
+      edits.reset(true);
+    }
     if (drafts.image?.source) {
       URL.revokeObjectURL(drafts.image.source.url);
       delete drafts.image.source;
@@ -531,9 +592,11 @@ export function initStudio(ctx) {
   }
 
   async function train(draft) {
+    if (queue.busy || queue.preparing || mediaJob)
+      return toast("Finish the image queue before training.");
     const epoch = session;
     const { initTraining } = await import("./training.js");
-    if (session !== epoch || active() !== "studio") return;
+    if (session !== epoch || active() !== "studio" || queue.busy || mediaJob) return;
     training ??= initTraining({
       ...ctx,
       comfyDesktop,
@@ -660,9 +723,24 @@ export function initStudio(ctx) {
   }
 
   async function restore(item, variation) {
-    if (changingSource) return toast("Wait for the starting image to finish loading.");
+    const previous = drafts.image;
+    const revision = session;
+    const valid = () =>
+      revision === session && active() === "studio" && mode === "image" && drafts.image === previous;
+    if (changingSource || edits.busy() || queue.preparing)
+      return toast("Wait for the starting image to finish loading.");
     if (mediaJob) return toast("Wait for the current render before reusing settings.");
     if (item.settings.edit?.finishOnly) return toast("Choose Use as input to finish an image again.");
+    if (previous?.workflow && item.provider === "comfy") {
+      const replace = await confirmAction(
+        "Replace your custom workflow?",
+        para(
+          "Applying these settings clears the current image workflow and restores the starter controls.",
+        ),
+        "Use starter",
+      );
+      if (!replace || !valid()) return;
+    }
     if (
       (item.settings.edit || edits.hasChanges()) &&
       !(await confirmAction(
@@ -674,6 +752,7 @@ export function initStudio(ctx) {
       ))
     )
       return;
+    if (!valid()) return;
     if (item.provider === "diffusion" && !library().inventory.some((i) => i.id === item.model))
       return toast("That checkpoint is no longer installed.");
     if (item.provider === "comfy" && item.comfyDesktop !== comfyDesktop)
@@ -689,8 +768,29 @@ export function initStudio(ctx) {
       return toast("The Z-Image files changed. Reconnect and review the model.");
     if ((item.turboVariant || "") !== verifiedTurbo(components[item.provider], item.model))
       return toast("The Turbo checkpoint changed. Reconnect and review the model.");
+    const available = components[item.provider];
+    if (
+      item.settings.loras?.some((lora) => !available?.loras?.some((entry) => entry.id === lora.id)) ||
+      (item.settings.vae && !available?.vae?.some((entry) => entry.id === item.settings.vae))
+    )
+      return toast("A selected LoRA or VAE is missing. Refresh the component list and check the files.");
     const source = drafts.image?.source;
-    if (source?.token !== item.settings.initImage) {
+    if (
+      item.preset &&
+      item.raw !== null &&
+      (drafts.image?.prompt || drafts.image?.negative) &&
+      !(await confirmAction(
+        "Replace the current image prompt?",
+        stack(
+          hint("Applying this preset also replaces the negative prompt."),
+          make("pre", "", item.raw),
+        ),
+        "Apply preset",
+      ))
+    )
+      return;
+    if (!valid()) return;
+    if (!item.preset && source?.token !== item.settings.initImage) {
       const accepted = await confirmAction(
         "Restore settings without the original image?",
         para(
@@ -700,8 +800,9 @@ export function initStudio(ctx) {
         ),
         "Restore settings",
       );
-      if (!accepted) return;
+      if (!accepted || !valid()) return;
       if (!item.settings.initImage) await discardSource(drafts.image);
+      if (!valid()) return;
     }
     const {
       width,
@@ -730,7 +831,7 @@ export function initStudio(ctx) {
       advanced: true,
       workflow: item.provider === "comfy" ? "" : drafts.image?.workflow,
       previousModels: drafts.image?.previousModels,
-      prompt: item.raw,
+      prompt: item.raw ?? drafts.image?.prompt ?? "",
       width,
       height,
       steps,
@@ -739,7 +840,7 @@ export function initStudio(ctx) {
       compute: item.settings.compute ? { ...COMPUTE_DEFAULTS, ...item.settings.compute } : undefined,
       advancedDevice: !!item.settings.compute,
       seed: variation ? -1 : seed,
-      negative,
+      negative: item.preset && item.raw === null ? drafts.image?.negative || "" : negative,
       params: true,
       adapters: !!(loras || vae),
       lists: drafts.image?.lists,
@@ -760,7 +861,9 @@ export function initStudio(ctx) {
     toast(
       variation
         ? "Restored the image settings with a fresh random seed."
-        : "Restored the prompt, checkpoint and seed.",
+        : item.preset
+          ? "Preset applied. Review the inputs and device before rendering."
+          : "Restored the prompt, checkpoint and seed.",
     );
   }
 
@@ -793,11 +896,8 @@ export function initStudio(ctx) {
       );
     actions.append(
       spacer(),
-      tool("Discard this output", "trash", () => {
-        results = results.filter((r) => r !== item);
-        URL.revokeObjectURL(item.url);
-        drawOutputs();
-      }),
+      ...collection.actions(item),
+      tool("Discard this output", "trash", () => drop(item)),
     );
     const facts = item.note
       ? make(
@@ -833,10 +933,35 @@ export function initStudio(ctx) {
     );
   }
 
+  function syncControls() {
+    const submit = root.querySelector("button[name=generate]");
+    if (!submit) return;
+    const canQueue = submit.dataset.queue === "yes";
+    const busy = queue.busy && !canQueue;
+    const full = canQueue && queue.full;
+    submit.disabled = submit.dataset.blocked === "yes" || busy || full;
+    submit.lastChild.textContent = busy
+      ? "Finish image queue first"
+      : full
+        ? "Image queue full"
+        : queue.busy
+          ? "Add to queue"
+          : submit.dataset.label;
+    const service = root.querySelector("[name=comfyService]");
+    if (service) service.disabled = !!mediaJob || queue.busy || state.isolated;
+  }
+
   function drawOutputs() {
     const display = root.querySelector(".outputs");
     if (!display) return;
     display.replaceChildren();
+    syncControls();
+    const toolbar = collection.tools(mode === "image");
+    if (toolbar) display.append(toolbar);
+    const panel = queue.panel();
+    if (panel) display.append(panel);
+    if (!galleryRoom(results))
+      display.append(notice("Gallery full. Save and remove an output before generating more.", "image"));
     const takes = results.filter((r) => r.mode === mode);
     const output = takes.find((item) => item.take === selected[mode]) || takes[0];
     if (mediaJob) display.append(ctx.meter(mediaJob));
@@ -853,7 +978,9 @@ export function initStudio(ctx) {
     if (takes.length > 1) {
       const gallery = box("studio-gallery");
       gallery.setAttribute("aria-label", "Recent outputs");
-      for (const item of takes) {
+      const recent = takes.slice(0, 6);
+      if (!recent.includes(output)) recent[recent.length - 1] = output;
+      for (const item of recent) {
         const button = btn(
           "Take " + item.take,
           null,
@@ -874,12 +1001,7 @@ export function initStudio(ctx) {
         }
         gallery.append(button);
       }
-      display.append(
-        gallery,
-        hint(
-          "Save the outputs you want to keep. The gallery holds six recent outputs or 128 MiB per session.",
-        ),
-      );
+      display.append(gallery, hint(galleryLimit));
     }
   }
 
@@ -904,8 +1026,6 @@ export function initStudio(ctx) {
       size: data.size,
     });
     selected[kind] = take;
-    while (results.length > MAX_TAKES || results.reduce((n, x) => n + x.size, 0) > maxGalleryBytes)
-      URL.revokeObjectURL(results.pop().url);
   }
 
   function plan(draft, target) {
@@ -991,7 +1111,9 @@ export function initStudio(ctx) {
   }
 
   async function createMedia(draft) {
-    if (mediaJob) return;
+    if (mediaJob || queue.preparing) return;
+    if (!galleryRoom(results)) return toast("Save and remove gallery outputs before generating more.");
+    if (training?.busy()) return toast("Finish training before rendering.");
     if (checks.busy()) return toast("Finish or cancel the render check first.");
     if ((changingSource || edits.busy()) && mode === "image")
       return toast("Wait for the starting image to finish loading.");
@@ -1035,8 +1157,8 @@ export function initStudio(ctx) {
       return problem(error);
     }
     const { runs, note } = batch;
-    if (p.local && note && !(await review(target, runs, note, draft.source, edits.review(runs))))
-      return;
+    if (p.local && requestedMode === "image" && note) return queue.submit(target, batch, draft);
+    if (queue.busy) return toast("Finish the local image queue first.");
     if (p.id === "comfy" && !note) {
       const request = runs[0];
       if (
@@ -1271,18 +1393,22 @@ export function initStudio(ctx) {
       );
     } else if (!comfy) fields.append(field(direct ? "Checkpoint" : "Model", model));
     if (!finish && stale && (comfy || models.length))
-      form.append(
-        hint("The selected checkpoint is unavailable. Refresh or choose another checkpoint."),
-      );
+      form.append(hint("The selected checkpoint is unavailable. Refresh or choose another checkpoint."));
     if (!finish && issue) form.append(notice(issue, "cube"));
     const compute = direct ? advancedDevice(draft, components.diffusion, library().hardware) : null;
     if (direct) {
       const check = checks.studio(draft, components.diffusion);
       form.append(
-        devicePanel(draft, components.diffusion, () => refresh(draft), library().hardware.sd_cli, () => {
-          compute.update();
-          check.update();
-        }),
+        devicePanel(
+          draft,
+          components.diffusion,
+          () => refresh(draft),
+          library().hardware.sd_cli,
+          () => {
+            compute.update();
+            check.update();
+          },
+        ),
         check.panel,
       );
     }
@@ -1293,6 +1419,8 @@ export function initStudio(ctx) {
       "primary",
     );
     submit.name = "generate";
+    submit.dataset.label = submit.lastChild.textContent;
+    submit.dataset.queue = image && p.local ? "yes" : "no";
     const disabled =
       !!mediaJob ||
       (!finish && !!issue) ||
@@ -1300,6 +1428,7 @@ export function initStudio(ctx) {
       (!finish && !!stale) ||
       (direct && (!library().hardware.sd_cli || !models.length)) ||
       (comfy && image && !finish && ((!custom && !model.value) || !!draft.pending));
+    submit.dataset.blocked = disabled ? "yes" : "no";
     submit.disabled = disabled;
     if (cloudLocked)
       form.append(
@@ -1382,7 +1511,8 @@ export function initStudio(ctx) {
             getDecoder:
               !draft.turboVariant && ["sd15", "sdxl"].includes(base) ? () => ctx.showSet(base) : null,
             compatibility(conflict) {
-              submit.disabled = disabled || !!conflict;
+              submit.dataset.blocked = disabled || conflict ? "yes" : "no";
+              submit.disabled = disabled || !!conflict || queue.full;
               submit.title = conflict ? conflict.summary : "";
               conflictHint.hidden = !conflict;
               conflictHint.textContent = conflict
@@ -1457,7 +1587,7 @@ export function initStudio(ctx) {
     const service = provider(name)?.local ? name : "cloud";
     const image = mode === "image";
     const connection = service === "comfy";
-    const info = { mode, service, connected: !!draft.model };
+    const info = { mode, service, connected: !!draft.model, queue: queue.busy };
     if (connection) info.port = comfyDesktop ? 8000 : 8188;
     if (service === "cloud") return info;
     if (!image) return { ...info, starter: fileSets.find((item) => item.id === mode) };

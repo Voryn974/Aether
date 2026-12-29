@@ -6,11 +6,13 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Added
 
+- In Create studio, queue up to six local image batches, pause after a take, reorder waiting work and review unfinished images before retrying. Each batch keeps an independent copy of the approved settings and inputs. Search the session gallery, mark favorites and compare two images side by side or with the wipe slider. Named presets save optional prompts in a protected profile or stay in the current session.
 - In Create studio, edit a starting image with a brush, extend its canvas, draw a pose, layer up to three ControlNet guides and time LoRA effects. Finish a picture with smoothing, sharpening or upscaling even without a prompt. These controls use local ComfyUI.
 - Model library now estimates which local models fit, checks missing components and shows storage use, model dependencies and duplicate files. Benchmark chat speed locally with a fixed prompt, compare timings and unload the active model when ready. Follow the checks in Activity.
 
 ### Fixed
 
+- Studio pauses at the gallery limit instead of discarding unsaved outputs. Stop now requests cancellation once, and applying image settings asks before replacing a custom workflow.
 - Stopped Committee and Market desk runs release pending permissions. Committee freezes the roster and budget during review. In Full, leaving a planning editor prevents a late approval from reopening it, even on a quick return. Failed submissions now discard unused permissions across the workspace.
 - Sending text to a Studio image draft now explains when Finish only has hidden the prompt. The existing picture and draft stay intact.
 - Removing a model now requires a fresh review if another copy or a managed dependency changed after confirmation opened. Running models and other active model operations are protected.

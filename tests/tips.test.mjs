@@ -71,6 +71,7 @@ test("help follows Studio and Assistant selections without using draft contents"
   check({ ...image, source: true, profile: "turbo" }, "reference");
   check({ ...image, source: true, addons: true }, "loras");
   check({ ...image, custom: true }, "advanced");
+  check({ ...image, queue: true }, "imageQueue");
   check({ ...image, service: "cloud", addons: true }, "cloudMedia");
   for (const mode of ["audio", "video", "speech"]) check({ ...image, mode }, mode);
   const sensitive = new Proxy(image, {

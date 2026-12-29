@@ -1,0 +1,67 @@
+.studio-queue {
+  padding: 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  container-type: inline-size;
+}
+.studio-queue > .row {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.studio-queue > .row h3 {
+  margin: 0;
+}
+.studio-queue .studio-job {
+  padding: 12px;
+  gap: 6px;
+  border-radius: 12px;
+  background: var(--lift);
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.studio-job .queue-model {
+  min-width: 0;
+  max-width: 67%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+}
+.queue-details summary {
+  font-size: 12px;
+  color: var(--soft);
+  cursor: pointer;
+}
+.queue-details[open] > * + * {
+  margin-top: 6px;
+}
+.queue-details pre {
+  max-height: 9em;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.studio-job .queue-actions {
+  gap: 4px;
+}
+.studio-job .queue-actions button {
+  padding: 6px 9px;
+  font-size: 12px;
+}
+.studio-job .meter {
+  padding: 0;
+  box-shadow: none;
+  border: 0;
+  background: transparent;
+}
+.studio-job .meter .hint {
+  overflow-wrap: anywhere;
+}
+@container (max-width: 260px) {
+  .studio-job .queue-actions button {
+    padding-inline: 5px;
+  }
+  .studio-queue .studio-job {
+    padding: 8px;
+  }
+}

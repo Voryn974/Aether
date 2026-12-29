@@ -432,13 +432,23 @@ export function initImageEdits({ api, draw, route, busy, visible }) {
     return section;
   }
 
-  function review(runs) {
+  function inputs(runs) {
+    const edit = runs[0].options.edit;
+    return [
+      ...(edit?.mask ? [state.mask] : []),
+      ...(edit?.guides ? state.guides.map((guide) => guide.source) : []),
+    ];
+  }
+
+  function review(runs, images) {
     const edit = runs[0].options.edit;
     if (!edit) return null;
     const previews = box("row wrap edit-review");
-    if (edit.mask) previews.append(thumb(state.mask, "Mask"));
+    if (edit.mask) previews.append(thumb(images[0], "Mask"));
     if (edit.guides)
-      state.guides.forEach((g, i) => previews.append(thumb(g.source, "Guide " + (i + 1))));
+      images
+        .slice(edit.mask ? 1 : 0)
+        .forEach((image, i) => previews.append(thumb(image, "Guide " + (i + 1))));
     if (!previews.childElementCount) return null;
     const count = previews.childElementCount * runs.length;
     previews.append(
@@ -460,6 +470,7 @@ export function initImageEdits({ api, draw, route, busy, visible }) {
     reset,
     changeSource,
     review,
+    inputs,
     hasChanges: () =>
       !!(
         state.mask ||

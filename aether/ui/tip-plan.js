@@ -10,6 +10,7 @@ export function tipPlan({
   source,
   advanced,
   custom,
+  queue,
   addons,
   set,
   filter,
@@ -31,10 +32,12 @@ export function tipPlan({
     return ["library", "chat", "sets", "loras", "hardware"];
   }
   if (page === "studio") {
-    if (service === "cloud") return ["cloudMedia", "cloud", "instructions"];
+    if (queue && mode === "image" && service !== "cloud")
+      return ["imageQueue", "reference", "advanced", "images", "loras", "comfy"];
+    if (service === "cloud") return ["cloudMedia", "cloud", "instructions", "imageQueue"];
     if (mode === "speech") return ["speech", "cloudMedia"];
     if (mode === "audio" || mode === "video") return [mode, "sets", "comfy"];
-    if (custom) return ["advanced", "comfy", "images"];
+    if (custom) return ["advanced", "comfy", "images", "imageQueue"];
     const focus = addons
       ? "loras"
       : source
@@ -45,6 +48,7 @@ export function tipPlan({
       profile,
       "images",
       "reference",
+      "imageQueue",
       "sets",
       "loras",
       "advanced",

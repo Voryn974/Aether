@@ -12,8 +12,8 @@ export function pickedSource({ token, preview, width, height }) {
   )
     throw Error("The starting image preview is unavailable.");
   const bytes = Uint8Array.from(atob(preview.slice(prefix.length)), (ch) => ch.charCodeAt(0));
-  const url = URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
-  return { token, url, width, height };
+  const blob = new Blob([bytes], { type: "image/png" });
+  return { token, blob, url: URL.createObjectURL(blob), width, height };
 }
 
 function thumbnail(source) {

@@ -151,9 +151,9 @@ def guides(ui, sent, scan):
     assert guide["kind"] == "pose" and guide["model"] == CONTROL
     assert guide["strength"] == 0.65 and guide["end"] == 0.8
     assert len({opts["initImage"], edit["mask"], guide["image"]}) == 3
-    for token in (opts["initImage"], edit["mask"], guide["image"]):
-        assert ui.app.image_inputs.resolve_image(token).startswith(b"\x89PNG")
-    return edit["mask"], guide["image"]
+    original = ui.app.image_inputs._slots
+    assert {opts["initImage"], edit["mask"], guide["image"]}.isdisjoint(original.values())
+    return original["mask"], original["guide1"]
 
 
 def extend(ui):
@@ -205,6 +205,17 @@ def main(folder=None):
             Call, "send", side_effect=AssertionError("Unexpected service request")
         ) as external,
     ):
+
+        def check_inputs(request, *args, **kwargs):
+            opts = request["options"]
+            edit = opts.get("edit", {})
+            tokens = [opts.get("initImage"), edit.get("mask")]
+            tokens.extend(guide["image"] for guide in edit.get("guides", []))
+            for token in filter(None, tokens):
+                assert ui.app.image_inputs.resolve_image(token).startswith(b"\x89PNG")
+            return data
+
+        sent.side_effect = check_inputs
         source(ui)
         paint(ui)
         timing(ui)
@@ -224,6 +235,7 @@ def main(folder=None):
             else:
                 raise AssertionError("The previous edit token should have been released")
         assert sent.call_count == 3
+        assert not ui.app.image_inputs._leases
         external.assert_not_called()
     print("Studio edit review, undo, pose guides, timing, finish and cleanup passed.")
 

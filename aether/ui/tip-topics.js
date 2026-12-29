@@ -144,6 +144,14 @@ export const topics = {
     "Share the library with ComfyUI and rescan. Select the recognized checkpoint in Studio.",
     "Try 4 steps for Schnell or 20 steps and guidance 3.5 for Dev. Use matching LoRAs and dimensions divisible by 16.",
   ],
+  imageQueue: [
+    "Queue and compare images",
+    "Review a local image and choose Render locally or Send to ComfyUI. Prepare the next prompt, then Add to queue. Each batch keeps its own inputs.",
+    "Use Earlier or Later to change the order. Pause queue takes effect after the current image. If a job fails, choose Review retry and check the remaining images.",
+    "Open Gallery to find an output by prompt, seed or model. Choose Compare on two images, then Compare images. Wipe reveals parts of each picture with a slider.",
+    "Use Save preset under a local starter image. Prompts are optional. Apply it from Presets, then review the device, source and LoRAs.",
+    "Save outputs before clearing or closing. When the gallery fills, save and remove outputs and choose Resume queue. A favorite lasts for this session.",
+  ],
   advanced: [
     "Compare image settings",
     "Switch to Advanced for seed, step and sampler controls supported by your model. A fixed seed helps compare settings.",

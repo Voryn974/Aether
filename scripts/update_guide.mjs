@@ -130,6 +130,7 @@ for (const key of [
   "flux",
   "lcm",
   "advanced",
+  "imageQueue",
   "training",
   "speech",
   "audio",
@@ -138,7 +139,7 @@ for (const key of [
 ])
   topic(key);
 add(
-  "See the [Studio walkthrough](docs/studio.md), [CPU and GPU settings](docs/render-devices.md), [local LoRA training](docs/training.md) and [media guide](docs/generation.md).",
+  "See the [Studio walkthrough](docs/studio.md), [queue and gallery](docs/studio.md#manage-the-image-queue), [image editing](docs/image-edits.md), [CPU and GPU settings](docs/render-devices.md), [local LoRA training](docs/training.md) and [media guide](docs/generation.md).",
 );
 add("## Tips for the other pages");
 for (const key of [

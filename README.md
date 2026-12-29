@@ -405,6 +405,17 @@ Each downloaded filename includes a 16-character identifier. For example, the T5
 </details>
 
 <details>
+<summary>Queue and compare images</summary>
+
+1. Review a local image and choose Render locally or Send to ComfyUI. Prepare the next prompt, then Add to queue. Each batch keeps its own inputs.
+2. Use Earlier or Later to change the order. Pause queue takes effect after the current image. If a job fails, choose Review retry and check the remaining images.
+3. Open Gallery to find an output by prompt, seed or model. Choose Compare on two images, then Compare images. Wipe reveals parts of each picture with a slider.
+4. Use Save preset under a local starter image. Prompts are optional. Apply it from Presets, then review the device, source and LoRAs.
+5. Save outputs before clearing or closing. When the gallery fills, save and remove outputs and choose Resume queue. A favorite lasts for this session.
+
+</details>
+
+<details>
 <summary>Train a local LoRA</summary>
 
 1. Use a trusted local ComfyUI with the built-in training nodes and a supported SD 1.5 or SDXL checkpoint.
@@ -450,7 +461,7 @@ Each downloaded filename includes a 16-character identifier. For example, the T5
 
 </details>
 
-See the [Studio walkthrough](docs/studio.md), [CPU and GPU settings](docs/render-devices.md), [local LoRA training](docs/training.md) and [media guide](docs/generation.md).
+See the [Studio walkthrough](docs/studio.md), [queue and gallery](docs/studio.md#manage-the-image-queue), [image editing](docs/image-edits.md), [CPU and GPU settings](docs/render-devices.md), [local LoRA training](docs/training.md) and [media guide](docs/generation.md).
 
 ## Tips for the other pages
 
