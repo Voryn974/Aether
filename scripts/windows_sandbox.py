@@ -23,13 +23,23 @@ from aether.model_files import (
     safetensors_category,
     weights_name,
 )
+from aether.windows_runtime import IMAGE_DLLS
 
 # Every guest command is a literal. No host path, file name or user argument
 # is ever included in the command line, including when a path contains '&'.
 _LAUNCH = r"C:\AetherApp\Aether.exe --offline --models C:\AetherData"
+_SHELL = r"C:\Windows\System32\cmd.exe /d /e:on /c "
+# The optional offline package is never run by this helper or its profile.
+# Keep approval, publisher inspection and installation in the user's hands.
+_REDIST_HELP = (
+    r"echo Install Microsoft Visual C++ x64 inside this temporary guest. && "
+    r"echo Open C:\AetherRedist in File Explorer and verify the Microsoft publisher. && "
+    r"echo Run vc_redist.x64.exe there, then return here and press a key. && "
+    r"pause && "
+    + "".join("dir /b C:\\Windows\\System32\\" + dll + " >nul && " for dll in IMAGE_DLLS)
+)
 _METADATA = (
-    r"C:\Windows\System32\cmd.exe /d /e:on /c "
-    r"mkdir C:\AetherData\.index && "
+    _SHELL + r"mkdir C:\AetherData\.index && "
     r"copy /y /b C:\AetherIndex\*.json C:\AetherData\.index\ && "
 )
 _CHAT = (
@@ -246,8 +256,29 @@ def _library(root: Path, workload="chat") -> tuple[int, int]:
     return sum(s[0] for s in stats), max(s[1] for s in stats)
 
 
+def _redist_folder(folder: Path) -> None:
+    """Never map a Downloads folder or launch a user-supplied installer."""
+    if not stat.S_ISDIR(_plain(folder).st_mode):
+        raise ValueError("Choose a dedicated folder for the Microsoft x64 installer.")
+    files = list(folder.iterdir())
+    if len(files) != 1 or files[0].name.lower() != "vc_redist.x64.exe":
+        raise ValueError("The folder must contain only vc_redist.x64.exe from Microsoft.")
+    installer = files[0]
+    info = _plain(installer)
+    if not stat.S_ISREG(info.st_mode) or not (1 << 20) <= info.st_size <= (128 << 20):
+        raise ValueError("Check the Microsoft x64 installer file.")
+    with installer.open("rb") as source:
+        if source.read(2) != b"MZ":
+            raise ValueError("Expected a Windows installer from Microsoft.")
+
+
 def _profile(
-    app: PureWindowsPath, models: PureWindowsPath | None, memory_mb: int, workload="chat", extras=()
+    app: PureWindowsPath,
+    models: PureWindowsPath | None,
+    memory_mb: int,
+    workload="chat",
+    extras=(),
+    redist: PureWindowsPath | None = None,
 ) -> bytes:
     if workload not in _COMMANDS or (not models and workload != "chat"):
         raise ValueError("Select a supported workload and supply a dedicated model directory.")
@@ -276,6 +307,8 @@ def _profile(
             pairs.append((models / "checkpoints", r"C:\AetherImages"))
             for name in extras:
                 pairs.append((models / name, _EXTRAS[name][0]))
+    if redist:
+        pairs.append((redist, r"C:\AetherRedist"))
     for host, guest in pairs:
         _windows_path(host)
         folder = ET.SubElement(mapped, "MappedFolder")
@@ -285,6 +318,8 @@ def _profile(
     logon = ET.SubElement(config, "LogonCommand")
     command = _COMMANDS[workload].removesuffix(_LAUNCH) if models else ""
     command += "".join(_EXTRAS[name][1] for name in extras)
+    if redist:
+        command = _SHELL + _REDIST_HELP + command.removeprefix(_SHELL)
     ET.SubElement(logon, "Command").text = command + _LAUNCH
     ET.indent(config, "  ")
     return ET.tostring(config, encoding="utf-8", xml_declaration=True)
@@ -297,6 +332,7 @@ def generate(
     output: Path,
     workload="chat",
     image_extras=False,
+    redist: Path | None = None,
 ) -> None:
     if os.name != "nt":
         raise ValueError("Generate this profile on the Windows PC where you will use it.")
@@ -311,6 +347,15 @@ def generate(
         or (models and output.is_relative_to(models))
     ):
         raise ValueError("Choose a new .wsb file outside the app and library.")
+    if redist:
+        redist = _local(redist)
+        folders = [app] if not models else [app, models]
+        if output.is_relative_to(redist) or any(
+            redist.is_relative_to(item) or item.is_relative_to(redist) for item in folders
+        ):
+            raise ValueError("Keep the Microsoft installer folder separate from all other inputs.")
+        _redist_folder(redist)
+        print("The guest will see the installer folder read-only. Verify the Microsoft signature.")
     _application(app, workload)
     extras = {}
     if image_extras and (not models or workload not in ("image", "both")):
@@ -327,7 +372,7 @@ def generate(
             f"The guest will copy {total / 2**30:.2f} GiB of models. "
             f"The largest uses {largest / 2**30:.2f} GiB on disk."
         )
-    profile = _profile(app, models, memory_mb, workload, tuple(extras))
+    profile = _profile(app, models, memory_mb, workload, tuple(extras), redist)
     with output.open("xb") as file:
         file.write(profile)
     print(f"Wrote {output}. Inspect the XML and verify the app's source before opening it.")
@@ -354,10 +399,21 @@ def main(argv=None) -> int:
         action="store_true",
         help="Also map the dedicated loras and vae folders read-only for image or both workloads",
     )
+    parser.add_argument(
+        "--vc-redist-dir",
+        type=Path,
+        help="Map a dedicated folder containing only vc_redist.x64.exe for manual guest setup",
+    )
     args = parser.parse_args(argv)
     try:
         generate(
-            args.app, args.models, args.memory_mb, args.output, args.workload, args.image_extras
+            args.app,
+            args.models,
+            args.memory_mb,
+            args.output,
+            args.workload,
+            args.image_extras,
+            args.vc_redist_dir,
         )
     except (OSError, ValueError, RuntimeError) as exc:
         parser.error(str(exc))

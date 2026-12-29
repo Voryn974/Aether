@@ -39,3 +39,46 @@ Name: "{userdesktop}\{#Product}"; Filename: "{app}\Aether\Aether.exe"; WorkingDi
 
 [Run]
 Filename: "{app}\Aether\Aether.exe"; WorkingDir: "{app}\Aether"; Description: "Open {#Product}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+// The x64 image engine was linked with MSVC 14.44 and uses OpenMP.
+// Microsoft services this runtime separately. Never fetch or run another
+// installer, and only open the documentation after an explicit request.
+function RuntimeReady: Boolean;
+var
+  Major, Minor, Revision, Build: Word;
+begin
+  Result := False;
+  if not GetVersionComponents(ExpandConstant('{sys}\msvcp140.dll'),
+    Major, Minor, Revision, Build) then Exit;
+  Result :=
+    (Major = 14) and (Minor >= 44) and
+    FileExists(ExpandConstant('{sys}\vcruntime140.dll')) and
+    FileExists(ExpandConstant('{sys}\vcruntime140_1.dll')) and
+    FileExists(ExpandConstant('{sys}\msvcp140_codecvt_ids.dll')) and
+    FileExists(ExpandConstant('{sys}\vcomp140.dll'));
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ErrorCode: Integer;
+  Notice: String;
+begin
+  Result := '';
+  if RuntimeReady then Exit;
+  Notice :=
+    'The bundled chat and image engines need Microsoft Visual C++ v14 Redistributable for x64 (14.44 or later).' +
+    #13#10 + 'Setup can continue. Install or repair the latest x64 package from Microsoft before starting Aether.' +
+    #13#10 + 'https://aka.ms/vc14/vc_redist.x64.exe';
+  Log(Notice);
+  if WizardSilent then Exit;
+  if SuppressibleMsgBox(Notice + #13#10#13#10 +
+    'Open the Microsoft download instructions in your browser?', mbConfirmation,
+    MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
+  begin
+    if not ShellExec('open',
+      'https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist',
+      '', '', SW_SHOWNORMAL, ewNoWait, ErrorCode) then
+      Log(SysErrorMessage(ErrorCode));
+  end;
+end;

@@ -206,7 +206,7 @@ def _tool_dirs():
             continue
 
 
-def _tool(name: str) -> Path | None:
+def _tool(name: str, *, missing_runtime: list[str] | None = None) -> Path | None:
     filename = name + ".exe" if os.name == "nt" else name
     if (
         name in {"llama-server", "sd-cli"}
@@ -230,7 +230,12 @@ def _tool(name: str) -> Path | None:
             and bundled.is_file()
             and os.access(bundled, os.X_OK)
         ):
-            return bundled
+            from .windows_runtime import available
+
+            if available(bundled):
+                return bundled
+            if missing_runtime is not None:
+                missing_runtime.append(name)
     for directory in _tool_dirs():
         path = directory / filename
         try:
@@ -929,7 +934,9 @@ class ModelHub:
         if time.monotonic() - self._gpu_time >= 10:
             self._gpus = _graphics()
             self._gpu_time = time.monotonic()
-        renderer = _tool("sd-cli")
+        missing_runtime = []
+        renderer = _tool("sd-cli", missing_runtime=missing_runtime)
+        chat = _tool("llama-server", missing_runtime=missing_runtime)
         # Estimate the bundled x64 CPU default. Studio can select a supported GPU.
         cpu_renderer = bool(
             renderer
@@ -947,7 +954,8 @@ class ModelHub:
             "available": available,
             "disk": shutil.disk_usage(self.root).free,
             "gpus": list(self._gpus),
-            "llama_server": bool(_tool("llama-server")),
+            "llama_server": bool(chat),
+            "missing_runtime": missing_runtime,
             "sd_cli": bool(renderer),
             "sd_cpu": cpu_renderer,
             "root": str(self.root),

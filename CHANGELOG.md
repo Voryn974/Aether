@@ -24,6 +24,8 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Fixed
 
+- Windows Setup checks the Microsoft Visual C++ v14 x64 runtime and offers official instructions if components are missing. Hardware now identifies affected local engines. Use version 14.44 or later.
+
 - A custom image workflow could disagree with the checkpoint named in the review. Aether now rejects conflicting checkpoint selections.
 - A changed graphics device at an existing backend slot now needs a new selection. CPU-only jobs skip the GPU probe.
 - Improved adapter detection for mixed repositories and individually tagged LoRA downloads. Local imports are staged before they appear in the library.

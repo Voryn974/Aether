@@ -1448,6 +1448,8 @@ function fileCard(item, installed = false) {
 }
 function machine() {
   const h = library.hardware;
+  const missing = h.missing_runtime || [];
+  const packageUrl = "https://aka.ms/vc14/vc_redist.x64.exe";
   const values = [
     ["Processor", h.cpu, h.os + " · " + h.arch + " · " + (h.cores || "Unknown") + " logical cores"],
     ["Memory", format(h.ram) + " RAM", format(h.available) + " available"],
@@ -1457,14 +1459,18 @@ function machine() {
       h.sd_cpu ? "sd-cli · CPU default" : h.sd_cli ? "sd-cli detected" : "sd-cli unavailable",
       h.sd_cli
         ? "Use a full SD 1.5 or SDXL checkpoint. Check Render device in Create studio for available GPUs."
-        : "Install stable-diffusion.cpp or use ComfyUI.",
+        : missing.includes("sd-cli")
+          ? "Install Microsoft’s x64 runtime below or connect to ComfyUI."
+          : "Install stable-diffusion.cpp or use ComfyUI.",
     ],
     [
       "Chat engine",
       h.llama_server ? "llama.cpp detected" : "llama.cpp unavailable",
       h.llama_server
         ? "Use Start & test for a downloaded GGUF."
-        : "Install llama-server or use a build with the runtime.",
+        : missing.includes("llama-server")
+          ? "Install Microsoft’s x64 runtime below."
+          : "Install llama-server or use a build with the runtime.",
     ],
     ...(h.gpus.length
       ? h.gpus.map((g) => [
@@ -1476,6 +1482,22 @@ function machine() {
   ];
   return stack(
     box("cards", ...values.map((v) => box("card stack", title(v[0]), heading(v[1]), hint(v[2])))),
+    missing.length
+      ? box(
+          "card stack",
+          row(
+            heading("Windows runtime required"),
+            tool("Copy Microsoft download link", "copy", () => copy(packageUrl)),
+          ),
+          para(
+            "Install or repair the latest Microsoft Visual C++ v14 Redistributable for x64, then restart Aether.",
+          ),
+          hint(
+            "Missing runtime files for " + missing.join(" and ") + ". Use Microsoft’s official package.",
+          ),
+          make("code", "", packageUrl),
+        )
+      : null,
     box("card stack", heading("ComfyUI model paths"), comfyGuide(h, copy)),
     notice(
       "Fit estimates use current RAM, per-device VRAM and disk space. Context size, resolution, runtime support and other workloads can change the result.",

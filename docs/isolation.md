@@ -110,6 +110,16 @@ Omit `--models` and use the default workload to inspect the interface in an empt
 4. **Inspect the file in a text editor** before opening it with Windows Sandbox. Check that `Networking`, `ClipboardRedirection`, `AudioInput`, `VideoInput`, `PrinterRedirection` and `VGpu` each say `Disable`. Every mapped folder should say `ReadOnly` is `true`. The launch command should use only fixed guest paths and include `--offline`.
 5. Open the verified `.wsb` file with Windows Sandbox. Wait for the guest to copy the models and launch Aether. Start a GGUF from the model library or choose the image checkpoint in Create studio. The app displays its offline permission lock. Windows Sandbox enforces the separate network boundary. Closing the sandbox discards the guest session, including generated files.
 
+### Missing Visual C++ runtime in the guest
+
+A fresh sandbox can lack the Microsoft Visual C++ runtime even if the host already has it. Aether’s bundled x64 engines require the [Microsoft Visual C++ v14 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) for x64, version 14.44 or later. If a missing DLL prevents startup or **Model library → Hardware** reports a missing runtime, keep guest networking disabled.
+
+1. On the host, get [vc_redist.x64.exe from Microsoft](https://aka.ms/vc14/vc_redist.x64.exe). Put that single file in a new, dedicated local folder separate from the app, model library and profile. Open **Properties → Digital Signatures** and confirm a valid Microsoft Corporation signature before continuing.
+2. Generate a new profile with the same options and add `--vc-redist-dir "C:\AetherPrerequisite"` using your dedicated folder. The helper checks the filename and file layout. You must verify the publisher yourself.
+3. Inspect the extra read-only mapping to `C:\AetherRedist`. The guest shows instructions and pauses before launching Aether. Open that folder in the **guest**, verify the publisher and run the Microsoft installer there. Once installation finishes, return to the paused command window and press a key. The guest checks for the required runtime files before starting Aether.
+
+The helper and profile never execute or download the installer. The mapped folder stays visible to the guest. Keep it dedicated to this one file. Repeat the guest installation when starting a new disposable session.
+
 ### What the guest can read
 
 The app folder is mapped read-only as `C:\AetherApp`. With `--models`, read-only mappings expose the library's **entire** `.index` and the selected weights folders. Chat maps `gguf`, image maps `checkpoints` and both maps the two folders. Use a separate library with only your chosen files. The index can reveal metadata about other installed models. The image option requires a dedicated checkpoints folder containing only image checkpoints. A fixed guest command copies the metadata and selected weights to `C:\AetherData`, where Aether can create temporary files without modifying the host library. Aether checks the hash of each selected managed file before starting chat or rendering an image.
