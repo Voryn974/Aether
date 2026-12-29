@@ -88,6 +88,7 @@ def planner(ui):
     check_topic(ui, "Plan meals")
     tab(ui, meals + ":nth-child(2)", "Use saved recipes")
     tab(ui, meals + ":nth-child(3)", "Prepare a grocery list")
+    tab(ui, meals + ":nth-child(4)", "Manage pantry stock")
     tab(ui, meals + ":first-child", "Plan meals")
     page(ui, "workouts", "Plan or log a workout")
     for index in (2, 3, 1):

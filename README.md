@@ -637,9 +637,10 @@ See the [Studio walkthrough](docs/studio.md), [queue and gallery](docs/studio.md
 <details>
 <summary>Plan meals</summary>
 
-1. Choose Add meal and Add to plan, or use Plan with AI to generate and review a draft.
-2. Use Recipes for saved meals. Grocery list groups the ingredients from your plan.
-3. Choose Log → Add to food log when you eat a planned meal. That updates Nutrition.
+1. Set Preferences and daily goals under Planned nutrition. Check labels yourself because text matching can miss allergens.
+2. Choose Build week, pick the open meals and days you want, then Use recipes for a local rotation or Use AI to review a model request.
+3. Select a day to edit dishes and portions. Review additions shows each proposed meal before you add it. Undo additions removes that unchanged batch.
+4. Overview compares planned totals with seven days of goals. Choose Log in Meal plan or Calendar and confirm the servings you ate to update Nutrition.
 
 </details>
 
@@ -654,8 +655,17 @@ See the [Studio walkthrough](docs/studio.md), [queue and gallery](docs/studio.md
 <details>
 <summary>Prepare a grocery list</summary>
 
-1. Add meals with ingredients to the week. Open Grocery list to review the combined list.
-2. Check off groceries as you shop. Update the meal plan if ingredients or quantities change.
+1. Use one measured ingredient per line in your meals. Grocery list scales each amount by servings and deducts matching pantry coverage from this week’s list.
+2. Check off items as you shop. Use the plus beside a measured item to review a new pantry batch. A check alone leaves stock unchanged.
+
+</details>
+
+<details>
+<summary>Manage pantry stock</summary>
+
+1. Choose Add stock. Match the ingredient name in your recipe and enter the quantity and unit. Give each batch its own expiration date if known.
+2. Review the earliest dates first. Stock past its date or due to expire before a meal cannot cover that meal.
+3. Choose Use to record what you consumed. Review the remainder and select Update stock. Use Edit to correct a quantity or date.
 
 </details>
 

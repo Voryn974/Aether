@@ -10,21 +10,16 @@ import {
   row,
   stack,
   hint,
-  heading,
-  chip,
   btn,
   field,
   select,
   options,
-  notice,
   toast,
   modal,
   closeModal,
   commitButton,
-  editArea,
-  numberField,
 } from "./kit.js";
-import { slots, capitalize, pretty, shift, round } from "./dates.js";
+import { round } from "./dates.js";
 
 export function modelForm(
   ctx,
@@ -372,119 +367,4 @@ export function nutritionFromModel(item) {
     carbs: nutrient("carbs", 10000),
     fat: nutrient("fat", 10000),
   };
-}
-
-export function suggestMeals(ctx, { day, slot }) {
-  const format = select(
-    [...slots.map((s) => [s, capitalize(s)]), ["day", "Breakfast, lunch and dinner"]],
-    slot,
-  );
-  const span = select([
-    ["1", "One day"],
-    ["3", "Three days"],
-    ["7", "Seven days"],
-  ]);
-  const instructions = editArea(
-    "",
-    "Foods you enjoy, time available, budget and ingredients to avoid…",
-    800,
-  );
-  const servings = numberField(1, 0.25, 100, 0.25);
-  const body = stack(
-    hint("Starting " + pretty(day) + ". Add preferences only if you want this model to see them."),
-    box("pair", field("Meals", format), field("Duration", span)),
-    field("Servings per meal", servings),
-    field("Preferences and exclusions", instructions),
-    hint("Try one meal at a time for smaller local models. Longer plans need more output tokens."),
-  );
-  const layout = () => {
-    const result = [];
-    for (let i = 0; i < Number(span.value); i++)
-      for (const s of format.value === "day" ? slots.slice(0, 3) : [format.value])
-        result.push({ day: shift(day, i), slot: s });
-    return result;
-  };
-  modelForm(ctx, {
-    title: "Plan with AI",
-    feature: "nutrition",
-    body,
-    structured: "meal",
-    prompt: () => {
-      if (!servings.checkValidity()) throw Error("Choose between 0.25 and 100 servings.");
-      return [
-        "Draft meals in the listed order. Return only a JSON object with an items array containing one object per meal.",
-        'Use {"name":"...", "kcal":0, "protein":0, "carbs":0, "fat":0, "ingredients":["amount food"], "instructions":"..."}.',
-        "For each recipe include 3 to 6 ingredients only. Keep instructions under 40 words. Give estimated total calories and grams of each macro per ONE serving. Give ingredient quantities and brief safe preparation instructions for ONE serving.",
-        "Meals in order: " +
-          layout()
-            .map((m) => m.slot)
-            .join(", ") +
-          ".",
-        "Preferences and exclusions: " + (instructions.value.trim() || "None supplied."),
-      ].join("\n");
-    },
-    review: (text, source, back) => {
-      const needed = layout();
-      const values = listFromModel(text, 21);
-      if (values.length !== needed.length)
-        throw Error("Incomplete plan. Try fewer meals or a different model.");
-      const panel = stack(
-        notice(
-          "Check allergies, ingredient amounts, cooking safety and nutrition estimates. These drafts will be added alongside your existing plan.",
-          "shield",
-          "warn",
-        ),
-      );
-      const meals = values.map((v, index) => {
-        const selected = Object.assign(make("input"), { type: "checkbox", checked: true });
-        const m = {
-          ...needed[index],
-          kind: "meal",
-          ...nutritionFromModel(v),
-          servings: servings.valueAsNumber,
-          ingredients: plain(
-            Array.isArray(v.ingredients)
-              ? v.ingredients.map((i) => plain(i, 250)).join("\n")
-              : v.ingredients,
-            6000,
-          ),
-          instructions: plain(v.instructions, 8000),
-          source: ("AI estimate · " + source).slice(0, 500),
-        };
-        panel.append(
-          box(
-            "card stack",
-            make("label", "row", selected, box("grow", heading(m.name)), chip(capitalize(m.slot))),
-            hint(
-              pretty(m.day) +
-                " · " +
-                m.servings +
-                (m.servings === 1 ? " serving · " : " servings · ") +
-                m.kcal +
-                " kcal per serving",
-            ),
-            hint("Protein " + m.protein + " g · Carbs " + m.carbs + " g · Fat " + m.fat + " g"),
-            make("pre", "", m.ingredients),
-            make("p", "", m.instructions),
-          ),
-        );
-        return { m, selected };
-      });
-      modal(
-        "Review suggested meals",
-        panel,
-        [
-          btn("Back", null, back),
-          commitButton("Add selected", "check", async () => {
-            const chosen = meals.filter((v) => v.selected.checked).map((v) => v.m);
-            if (!chosen.length) return toast("Choose at least one meal.");
-            await ctx.save(chosen);
-            closeModal();
-            toast("Added " + chosen.length + " to your meal plan.");
-          }),
-        ],
-        "wide",
-      );
-    },
-  });
 }

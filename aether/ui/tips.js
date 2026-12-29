@@ -19,6 +19,7 @@ const switches = {
   meals: [
     [".meal-layout > .tabs button:nth-child(2)", "recipes"],
     [".meal-layout > .tabs button:nth-child(3)", "groceries"],
+    [".meal-layout > .tabs button:nth-child(4)", "pantry"],
   ],
 };
 

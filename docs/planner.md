@@ -24,7 +24,7 @@ Choose the date above the greeting or use the date strip below the dashboard. **
 ## Food and training
 
 - **Nutrition** supports manual entry, a local food reference, a reviewed local or cloud AI estimate and [offline English label recognition](label-parsing.md). Verify the units and the number of servings against the label. The app does not send label images to a model.
-- **[Meal plan](meals.md)** puts recipes, portions and groceries into a week. Logging an eaten meal is a separate action. Editing a plan leaves the actual food log intact.
+- **[Meal plan](meals.md)** can fill open slots using saved recipes, starter recipes or a reviewed AI draft. It compares portions with your goals and estimates groceries after checking pantry quantities and dates. Use **Log** in Meal plan or Calendar to review a serving before adding it to Nutrition.
 - **[Workouts](workouts.md)** schedules training and records completed sessions. **[Insights](insights.md)** shows activity and recovery history. The source package also includes optional phone companions for manual Apple Health and Health Connect transfers. No direct watch pairing or always-on health sync is included.
 - **[Journal](journal.md)** connects dated entries with an optional reflection request. Choose what the AI will see.
 
@@ -32,4 +32,4 @@ These tools organize self-reported information. Nutrition calculations are estim
 
 ## Storage
 
-The local planner database is `~/.aether/planner.sqlite3`. Protect it and its backups with your device account and disk encryption. Closing the app and clearing the AI session leave saved planner records intact. Use the planner data controls in **Privacy & keys** to delete saved planner records. Exported files and copies in other apps remain separate. See [Security and privacy](../SECURITY.md).
+The standard local planner database is `~/.aether/planner.sqlite3`. [Protected profiles](profiles.md) keep their own encrypted planner snapshots. Protect the device and backups. Closing the app and clearing the AI session leave saved planner records intact. Use the planner data controls in **Privacy & keys** to delete the active planner’s records, including saved preferences and pantry stock. Exported files and copies in other apps remain separate. See [Security and privacy](../SECURITY.md).

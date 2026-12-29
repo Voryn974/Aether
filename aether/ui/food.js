@@ -98,7 +98,7 @@ function waterFields(initialUnit, initialMl, limit = 10000) {
   }
   return { quantity, unit, volume };
 }
-function goalsEditor(ctx) {
+export function goalsEditor(ctx) {
   const { unit, quantity: water, volume } = waterFields(ctx.goals.unit, ctx.goals.water, 20000);
   const { view, inputs } = numericMacros(ctx.goals);
   const save = commitButton("Save goals", "check", async () => {

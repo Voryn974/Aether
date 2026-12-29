@@ -645,14 +645,14 @@ export function initPlanner(services) {
       problem(e);
     }
   });
-  async function save(entries) {
-    const result = await api("planner-save", { entries });
+  async function save(entries, previous) {
+    const result = await api("planner-save", { entries, previous });
     session.undo = null;
     await load();
     return result.entries;
   }
-  async function remove(ids) {
-    await api("planner-delete", { ids });
+  async function remove(ids, previous) {
+    await api("planner-delete", { ids, previous });
     session.undo = null;
     await load();
   }
@@ -689,10 +689,6 @@ export function initPlanner(services) {
       isCurrent,
       canOpen,
     };
-    ctx.suggestMeals = async (opts) => {
-      const { suggestMeals } = await import("./planner-ai.js");
-      if (canOpen()) suggestMeals(ctx, opts);
-    };
     await views[name](ctx, session);
   }
   async function load() {
@@ -700,8 +696,20 @@ export function initPlanner(services) {
       ticket = ++version;
     if (!Object.hasOwn(views, name)) return;
     try {
-      const result = await api("planner", { start: shift(day, -40), end: shift(day, 40), anchor: day });
+      const mealLinks = name === "meals" || name === "calendar";
+      const result = await api("planner", {
+        start: shift(day, -40),
+        end: shift(day, 40),
+        anchor: day,
+        mealLinks,
+      });
       if (ticket !== version || name !== active()) return;
+      if (mealLinks)
+        result.logged = new Map(
+          [...result.entries, ...result.linkedFood]
+            .filter((entry) => entry.kind === "food" && entry.source === "Meal plan")
+            .map((entry) => [entry.note, entry]),
+        );
       data = result;
       await draw();
     } catch (e) {
@@ -729,7 +737,7 @@ export function initPlanner(services) {
         "Erase planner data?",
         stack(
           para(
-            "This permanently removes your local calendar, food and water logs, recipes, meal plans, workouts, recovery, journal, habits and focus history. Goals reset too.",
+            "This permanently removes your local calendar, food and water logs, recipes, meal plans, meal preferences, pantry stock, grocery checks, workouts, recovery, journal, habits and focus history. Goals reset too.",
           ),
           hint("This cannot be undone. Your models, saved files and appearance stay in place."),
         ),

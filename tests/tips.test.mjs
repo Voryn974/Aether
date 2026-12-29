@@ -57,6 +57,7 @@ test("each page and starter offers an existing local topic without duplicates", 
     for (const [page, tab] of [
       ["meals", "recipes"],
       ["meals", "groceries"],
+      ["meals", "pantry"],
       ["insights", "sources"],
       ["insights", "recovery"],
     ])

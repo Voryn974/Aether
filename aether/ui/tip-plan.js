@@ -65,7 +65,7 @@ export function tipPlan({
   if (page === "agents") return unique([tab, "agents", "canvas", "agentActivity"]);
   if (page === "usage") return tab === "machine" ? ["machine", "usage"] : ["usage", "machine"];
   if (page === "vault") return tab === "graph" ? ["graph", "vault"] : ["vault", "graph"];
-  if (page === "meals") return unique([tab, "meals", "recipes", "groceries", "food"]);
+  if (page === "meals") return unique([tab, "meals", "recipes", "groceries", "pantry", "food"]);
   if (page === "insights") return unique([tab, "insights", "recovery", "sources"]);
   if (page === "today") return ["today", "calendar", "food", "appearance"];
   if (page === "instructions") return ["instructions", "cloud", "privacy"];

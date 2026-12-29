@@ -5,15 +5,26 @@ from .validation import field
 
 def handle(planner, action, p):
     if action == "planner":
-        return planner.read(field(p, "start", 10), field(p, "end", 10), field(p, "anchor", 10))
+        return planner.read(
+            field(p, "start", 10),
+            field(p, "end", 10),
+            field(p, "anchor", 10),
+            meal_links=p.get("mealLinks", False),
+        )
     if action == "planner-search":
         if set(p) != {"query"}:
             raise ValueError("Provide a calendar search term.")
         return {"matches": planner.search(field(p, "query", 128))}
     if action == "planner-save":
-        return {"entries": planner.save(p.get("entries"))}
+        return {"entries": planner.save(p.get("entries"), previous=p.get("previous"))}
     if action == "planner-delete":
-        return {"deleted": planner.delete(p.get("ids"))}
+        return {"deleted": planner.delete(p.get("ids"), previous=p.get("previous"))}
+    if action == "planner-meal-week":
+        if set(p) != {"entries", "undo", "confirm", "preferences"} or p["confirm"] is not True:
+            raise ValueError("Review and confirm the meal plan first.")
+        return {
+            "entries": planner.meal_week(p["entries"], undo=p["undo"], preferences=p["preferences"])
+        }
     if action == "planner-goals":
         return planner.goals(p)
     if action == "planner-clear":

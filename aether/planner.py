@@ -32,6 +32,7 @@ _MUSCLES = (
 )
 _NUTRITION = {"name", "slot", "kcal", "protein", "carbs", "fat", "source"}
 _RECIPE = _NUTRITION | {"servings", "ingredients", "instructions"}
+_PANTRY_UNITS = ("each", "mg", "g", "kg", "oz", "lb", "ml", "l", "tsp", "tbsp", "fl oz", "cup")
 _FIELDS = {
     "event": {"day", "name", "time", "end", "note", "done"},
     "water": {"day", "ml"},
@@ -59,6 +60,10 @@ _FIELDS = {
     "meal": _RECIPE | {"day"},
     "recipe": _RECIPE,
     "grocery": {"day", "name"},
+    # Undated records use the existing entries and profile snapshot format.
+    # A batch can have its own date without disappearing from future lists.
+    "pantry": {"name", "amount", "unit", "expires"},
+    "mealPrefs": {"avoid", "prefer"},
 }
 _LENGTHS = {
     "name": 180,
@@ -67,6 +72,8 @@ _LENGTHS = {
     "note": 2000,
     "ingredients": 6000,
     "instructions": 8000,
+    "avoid": 420,
+    "prefer": 420,
 }
 _ERROR = "Could not open or update the local planner. Check storage and file permissions."
 _UNREADABLE = "Planner data is unreadable or from an unsupported version. Keep a backup."
@@ -157,6 +164,17 @@ def _entry(values) -> dict:
         _identifier(item["habit"])
     elif kind == "water":
         _number(item["ml"], "Water in ml", 1, 10000)
+    elif kind == "pantry":
+        _number(item["amount"], "Stock quantity", 0.001, 1000000, integer=False)
+        if item["unit"] not in _PANTRY_UNITS:
+            raise ValueError("Select a pantry unit.")
+        if item["expires"] != "":
+            _day(item["expires"])
+    elif kind == "mealPrefs":
+        for key in ("prefer", "avoid"):
+            words = [part.strip() for part in item[key].split(",") if part.strip()]
+            if len(words) > 24 or any(len(word) > 60 for word in words):
+                raise ValueError("Use up to 24 ingredients of up to 60 characters in each list.")
     elif kind == "focus":
         _number(item["minutes"], "Focus minutes", 1, 1440)
     elif kind == "recovery":
@@ -277,6 +295,13 @@ def _write_entry(db, item, update):
     if habit and _current(db, habit)["kind"] != "habit":
         raise ValueError("Choose a habit to check off.")
     if (
+        kind == "mealPrefs"
+        and db.execute(
+            "SELECT 1 FROM entries WHERE kind='mealPrefs' AND id<>?", (identifier,)
+        ).fetchone()
+    ):
+        raise ValueError("Meal preferences already exist. Reopen them before editing.")
+    if (
         kind == "recovery"
         and db.execute(
             "SELECT 1 FROM entries WHERE kind='recovery' AND day=? AND id<>?", (day, identifier)
@@ -313,6 +338,20 @@ def _check_starts(db, items):
         first = db.execute("SELECT min(day) FROM entries WHERE habit=?", (habit,)).fetchone()[0]
         if first and first < _current(db, habit)["start"]:
             raise ValueError("A check cannot come before the start of a habit.")
+
+
+def _check_previous(db, identifiers, previous):
+    """Reject meal, stock or preference adjustments based on outdated records."""
+    if previous is None:
+        return
+    before = _entry(previous)
+    if (
+        before["kind"] not in ("mealPrefs", "pantry", "food")
+        or "id" not in before
+        or identifiers != [before["id"]]
+        or _current(db, before["id"]) != before
+    ):
+        raise ValueError("The saved item changed. Refresh the planner before editing it.")
 
 
 def _connect(path: Path | None = None, *, fresh=True):
@@ -473,9 +512,11 @@ class Planner:
             except (OSError, sqlite3.Error, UnicodeError):
                 raise ValueError(_ERROR) from None
 
-    def read(self, start: str, end: str, anchor: str | None = None) -> dict:
+    def read(self, start: str, end: str, anchor: str | None = None, *, meal_links=False) -> dict:
         if not 0 <= (_day(end) - _day(start)).days < 370:
             raise ValueError("Choose a range of up to 370 days.")
+        if type(meal_links) is not bool:
+            raise ValueError("Choose whether to include meal links.")
         reference = _day(anchor) if anchor is not None else date.today()
         with self._transaction() as db:
             rows = db.execute(
@@ -488,7 +529,18 @@ class Planner:
                 for entry in entries
                 if entry["kind"] == "habit"
             }
-            return {"entries": entries, "goals": _read_goals(db), "streaks": streaks}
+            result = {"entries": entries, "goals": _read_goals(db), "streaks": streaks}
+            if meal_links:
+                # A planned meal may be logged far outside the visible week.
+                # Keep those links separate from all date-based intake totals.
+                linked = db.execute(
+                    "SELECT f.* FROM entries m JOIN entries f ON f.logged=m.id "
+                    "WHERE m.kind='meal' AND m.day BETWEEN ? AND ? "
+                    "AND f.kind='food' AND f.day NOT BETWEEN ? AND ?",
+                    (start, end, start, end),
+                )
+                result["linkedFood"] = [_decode(row) for row in linked]
+            return result
 
     def snapshot(self) -> dict:
         with self._transaction() as db:
@@ -518,7 +570,7 @@ class Planner:
                     break
         return matches
 
-    def save(self, entries: list[dict]) -> list[dict]:
+    def save(self, entries: list[dict], *, previous=None) -> list[dict]:
         _batch(entries)
         items = [_entry(item) for item in entries]
         today = date.today().isoformat()
@@ -534,6 +586,7 @@ class Planner:
         if len(updates) != len(set(updates)):
             raise ValueError("Choose each item once.")
         with self._transaction(write=True, create=True) as db:
+            _check_previous(db, [item.get("id") for item in items], previous)
             for item in items:
                 update = "id" in item
                 if not update:
@@ -542,17 +595,58 @@ class Planner:
             _check_starts(db, items)
         return items
 
-    def delete(self, ids: list[str]) -> int:
+    def delete(self, ids: list[str], *, previous=None) -> int:
         _batch(ids)
         checked = [_identifier(value) for value in ids]
         if len(set(checked)) != len(checked):
             raise ValueError("Choose each item once.")
         with self._transaction(write=True) as db:
+            _check_previous(db, checked, previous)
             for identifier in checked:
                 _current(db, identifier)
             before = db.total_changes
             db.executemany("DELETE FROM entries WHERE id=?", ((i,) for i in checked))
             return db.total_changes - before
+
+    def meal_week(self, entries: list[dict], *, undo: bool, preferences: dict | None) -> list[dict]:
+        """Fill only empty slots, or undo this exact reviewed batch without touching logs."""
+        _batch(entries)
+        items = [_entry(entry) for entry in entries]
+        if type(undo) is not bool or any(
+            item["kind"] != "meal" or ("id" in item) != undo for item in items
+        ):
+            raise ValueError("Choose a new meal plan or its saved entries to undo.")
+        days = [_day(item["day"]) for item in items]
+        slots = {(item["day"], item["slot"]) for item in items}
+        if (max(days) - min(days)).days >= 7 or len(slots) != len(items):
+            raise ValueError("Use one proposal per meal slot across up to seven days.")
+        with self._transaction(write=True, create=not undo) as db:
+            if undo:
+                if any(_current(db, item["id"]) != item for item in items):
+                    raise ValueError(
+                        "An added meal changed. Review the plan and remove meals individually."
+                    )
+                db.executemany("DELETE FROM entries WHERE id=?", ((item["id"],) for item in items))
+                return []
+            prefs = db.execute("SELECT * FROM entries WHERE kind='mealPrefs'").fetchone()
+            if (_decode(prefs) if prefs else None) != preferences:
+                raise ValueError(
+                    "Meal preferences changed. Review them before creating a new plan."
+                )
+            occupied = db.execute(
+                "SELECT * FROM entries WHERE kind='meal' AND day BETWEEN ? AND ?",
+                (min(days).isoformat(), max(days).isoformat()),
+            )
+            for row in occupied:
+                meal = _decode(row)
+                if (meal["day"], meal["slot"]) in slots:
+                    raise ValueError(
+                        "A meal slot is already filled. Refresh the planner and review the week again."
+                    )
+            for item in items:
+                item["id"] = secrets.token_hex(16)
+                _write_entry(db, item, update=False)
+        return items
 
     def goals(self, values: dict) -> dict:
         result = _goals(values)

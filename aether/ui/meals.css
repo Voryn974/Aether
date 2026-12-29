@@ -597,3 +597,241 @@
     display: none;
   }
 }
+
+/* Week builder, editable proposals and the final, read-only check. */
+.meal-actions {
+  flex-wrap: wrap;
+}
+.meal-calendar-entry .agenda-link {
+  justify-content: flex-start;
+}
+.meal-dialog.wide {
+  width: min(680px, 95vw);
+}
+.week-tabs,
+.meal-day-options,
+.meal-slot-options,
+.meal-comparison {
+  display: grid;
+  gap: 7px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.meal-day-options {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.week-tabs {
+  grid-template-columns: repeat(auto-fit, minmax(68px, 1fr));
+}
+.meal-choice,
+.week-tab,
+.week-preferences,
+.meal-compare,
+.week-confirm,
+.week-card {
+  background: var(--field);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  padding: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.meal-choice,
+.week-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 6px;
+  padding: 10px 3px;
+  font-size: 12px;
+  font-weight: 640;
+  cursor: pointer;
+}
+.meal-choice input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  cursor: pointer;
+}
+.meal-slot-options .meal-choice {
+  flex-direction: row;
+}
+.meal-choice:has(:checked),
+.week-tab[aria-pressed="true"] {
+  color: var(--selected-text);
+  border-color: var(--selected-line);
+  background: var(--selected);
+}
+.week-tab small {
+  font-weight: 520;
+}
+.week-tab.warn {
+  border-color: var(--warn);
+}
+.meal-compare,
+.week-preferences,
+.week-card,
+.week-confirm {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.meal-compare {
+  align-content: start;
+  font-variant-numeric: tabular-nums;
+}
+.meal-compare strong {
+  font-weight: 650;
+  font-size: 15px;
+}
+.meal-compare progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--accent);
+}
+.week-card {
+  gap: 8px;
+}
+.week-card .meal-tick {
+  flex-wrap: wrap;
+}
+.week-card .meal-tick strong {
+  font-size: 14px;
+}
+.week-card input[name="weeklyPortions"] {
+  width: 86px;
+}
+.week-card > .row > .field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-direction: row;
+}
+.week-card.excluded {
+  border-style: dashed;
+  background: transparent;
+}
+.week-card.excluded .meal-tick strong {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.week-card summary,
+.week-confirm summary {
+  color: var(--accent);
+  cursor: pointer;
+  width: fit-content;
+  font-size: 12.5px;
+  font-weight: 640;
+}
+.week-card .stack,
+.week-confirm .stack {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--edge);
+}
+.week-confirm .stack {
+  gap: 6px;
+}
+.week-confirm p,
+.week-confirm strong {
+  color: var(--text);
+  font-size: 13px;
+  white-space: pre-line;
+}
+.week-card :is(input, textarea, select) {
+  font-size: 13px;
+  min-width: 0;
+}
+@media (max-width: 550px) {
+  .meal-day-options {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .meal-slot-options,
+  .meal-comparison,
+  .meal-nutrients {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* Stock is never spent merely by checking a shopping item. */
+.pantry-filter {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr) minmax(150px, 30%);
+}
+.pantry-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border-top: 1px solid var(--edge);
+  padding: 14px 2px;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.pantry-item .hint,
+.pantry-credit {
+  display: block;
+  margin-top: 4px;
+}
+.pantry-credit {
+  font-size: 12px;
+  color: var(--muted);
+}
+.pantry-empty {
+  padding: 28px 16px;
+  text-align: center;
+  border: 1px dashed var(--line);
+  border-radius: 15px;
+}
+.pantry-empty svg {
+  color: var(--accent);
+}
+.pantry-empty h3 {
+  margin: 8px 0;
+}
+.pantry-empty p {
+  max-width: 45ch;
+  margin: 0 auto;
+}
+.meal-shopping-row {
+  overflow-wrap: anywhere;
+}
+.meal-shopping-row .meal-tick {
+  min-width: 0;
+}
+@container meal-page (max-width: 700px) {
+  .meal-layout .pagehead {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .meal-actions {
+    width: 100%;
+  }
+  .meal-actions button {
+    flex: 1;
+  }
+  .pantry-item {
+    gap: 8px;
+  }
+}
+@container meal-page (max-width: 510px) {
+  .pantry-item {
+    flex-wrap: wrap;
+  }
+  .pantry-item > .grow {
+    min-width: 48%;
+  }
+  .pantry-row-actions {
+    margin-inline-start: auto;
+  }
+  .pantry-filter {
+    grid-template-columns: 1fr;
+  }
+  .meal-comparison {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .meal-actions svg {
+    display: none;
+  }
+}

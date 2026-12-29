@@ -19,9 +19,10 @@ export const dailyTopics = {
   ],
   meals: [
     "Plan meals",
-    "Choose Add meal and Add to plan, or use Plan with AI to generate and review a draft.",
-    "Use Recipes for saved meals. Grocery list groups the ingredients from your plan.",
-    "Choose Log → Add to food log when you eat a planned meal. That updates Nutrition.",
+    "Set Preferences and daily goals under Planned nutrition. Check labels yourself because text matching can miss allergens.",
+    "Choose Build week, pick the open meals and days you want, then Use recipes for a local rotation or Use AI to review a model request.",
+    "Select a day to edit dishes and portions. Review additions shows each proposed meal before you add it. Undo additions removes that unchanged batch.",
+    "Overview compares planned totals with seven days of goals. Choose Log in Meal plan or Calendar and confirm the servings you ate to update Nutrition.",
   ],
   recipes: [
     "Use saved recipes",
@@ -30,8 +31,14 @@ export const dailyTopics = {
   ],
   groceries: [
     "Prepare a grocery list",
-    "Add meals with ingredients to the week. Open Grocery list to review the combined list.",
-    "Check off groceries as you shop. Update the meal plan if ingredients or quantities change.",
+    "Use one measured ingredient per line in your meals. Grocery list scales each amount by servings and deducts matching pantry coverage from this week’s list.",
+    "Check off items as you shop. Use the plus beside a measured item to review a new pantry batch. A check alone leaves stock unchanged.",
+  ],
+  pantry: [
+    "Manage pantry stock",
+    "Choose Add stock. Match the ingredient name in your recipe and enter the quantity and unit. Give each batch its own expiration date if known.",
+    "Review the earliest dates first. Stock past its date or due to expire before a meal cannot cover that meal.",
+    "Choose Use to record what you consumed. Review the remainder and select Update stock. Use Edit to correct a quantity or date.",
   ],
   workouts: [
     "Plan or log a workout",

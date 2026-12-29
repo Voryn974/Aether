@@ -6,11 +6,13 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Added
 
+- Full adds a week builder with local recipe rotation or a reviewed AI draft. Choose meal slots and servings, check nutrition and preferences, edit individual dishes and undo an unchanged batch. The grocery list deducts suitable pantry stock. A purchase becomes pantry stock only after review.
 - In Committee, rate replies, give each model a weight and leave private feedback. The review board links exact passages to your claims, marks disagreements and keeps source checks separate from the vote. Select the participants and role instructions for up to three debate passes.
 - Committee now shows a cost breakdown per request. Set different input and output rates for each model, review edited prompts and check each round against the limit you chose.
 
 ### Fixed
 
+- Full tracks already logged meals outside the displayed week so Calendar and Meal plan both recognize them. Conflicting or changed dishes block a stale save or undo.
 - Committee locks the model roster, spending limits and rate editor during approval. A late review cannot replace another open dialog or reuse an outdated price estimate.
 
 ## 0.5.0 · 2026-12-29

@@ -27,56 +27,24 @@ import {
   editArea,
 } from "./kit.js";
 import { icon } from "./icons.js";
-import { today, shift, monday, pretty, validDay, slots, capitalize, round } from "./dates.js";
-
-const samples = [
-  {
-    name: "Blueberry overnight oats",
-    slot: "breakfast",
-    ingredients: "40 g rolled oats\n120 ml milk\n60 g blueberries\n10 g chia seeds",
-    instructions:
-      "Mix the oats, milk and chia seeds. Cover and refrigerate overnight. Stir and top with washed blueberries.",
-    kcal: 295,
-    protein: 11,
-    carbs: 46,
-    fat: 9,
-  },
-  {
-    name: "Lemon chickpea wrap",
-    slot: "lunch",
-    ingredients:
-      "1 whole wheat tortilla\n75 g cooked chickpeas\n25 g hummus\n50 g cucumber\n30 g spinach\n1 tsp lemon juice",
-    instructions:
-      "Mash the drained chickpeas with lemon juice. Spread hummus on the tortilla, add the chickpeas, washed spinach and sliced cucumber, then roll tightly.",
-    kcal: 345,
-    protein: 15,
-    carbs: 57,
-    fat: 8,
-  },
-  {
-    name: "Sesame tofu bowl",
-    slot: "dinner",
-    ingredients:
-      "150 g cooked rice\n100 g firm tofu\n80 g broccoli\n1 tsp sesame oil\n1 tsp soy sauce\n1 tsp sesame seeds",
-    instructions:
-      "Cut drained tofu into cubes and brown in the oil. Steam the broccoli until tender. Serve over freshly cooked rice with the soy sauce and sesame seeds.",
-    kcal: 402,
-    protein: 21,
-    carbs: 51,
-    fat: 15,
-  },
-  {
-    name: "Apple yogurt cup",
-    slot: "snack",
-    ingredients: "150 g plain Greek yogurt\n1 medium apple\n12 g walnuts\nGround cinnamon to taste",
-    instructions:
-      "Wash, core and dice the apple. Spoon the yogurt into a bowl and add the apple, crushed walnuts and a pinch of cinnamon.",
-    kcal: 285,
-    protein: 17,
-    carbs: 33,
-    fat: 11,
-  },
-].map((item) => ({ ...item, kind: "recipe", source: "Aether starter recipe", servings: 1 }));
+import { today, shift, pretty, validDay, slots, capitalize } from "./dates.js";
+import {
+  asMeal,
+  asRecipe,
+  concerns,
+  countMeals,
+  fmt,
+  portion,
+  samples,
+  sameMeal,
+  totals,
+  weekOf,
+} from "./meal-data.js";
+import { buildWeek, editPreferences, goalSummary, suggestMeals } from "./meal-week.js";
+import { goalsEditor } from "./food.js";
+import { editEvent } from "./calendar.js";
+import { groceries } from "./pantry-data.js";
+import { pantryPage, pantryStatus, stockEditor } from "./pantry.js";
 
 const symbols = { breakfast: "sun", lunch: "bowl", dinner: "utensils", snack: "heart" };
 const nutrientLabels = {
@@ -85,42 +53,10 @@ const nutrientLabels = {
   carbs: "Carbs (g)",
   fat: "Fat (g)",
 };
-const numeric = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 6 });
-const fmt = (n) => numeric.format(n);
-const portion = (n) => `${fmt(n)} serving${n === 1 ? "" : "s"}`;
-const countMeals = (n) => `${n} meal${n === 1 ? "" : "s"}`;
-const weekOf = (day) => Array.from({ length: 7 }, (_, i) => shift(monday(day), i));
-const sameMeal = (a, b) =>
-  a.name.trim().toLowerCase() === b.name.trim().toLowerCase() && a.slot === b.slot;
 const logKey = (item) => "Planned meal " + item.id;
 const glyph = (slot) => box("meal-glyph meal-" + slot, icon(symbols[slot], 19));
 const perServing = (item) => `${fmt(item.kcal)} kcal per serving`;
 const visibleDate = (day) => pretty(day, { month: "short", day: "numeric", year: "numeric" });
-const mealFields = ({
-  name,
-  slot,
-  servings,
-  kcal,
-  protein,
-  carbs,
-  fat,
-  ingredients,
-  instructions,
-  source,
-}) => ({ name, slot, servings, kcal, protein, carbs, fat, ingredients, instructions, source });
-const asMeal = (item, day) => ({ ...mealFields(item), kind: "meal", day });
-const asRecipe = (item) => ({ ...mealFields(item), kind: "recipe" });
-
-function totals(items) {
-  const sums = { kcal: 0, protein: 0, carbs: 0, fat: 0 };
-  for (const item of items) {
-    for (const key of Object.keys(sums)) sums[key] += item[key] * item.servings;
-  }
-  for (const key of Object.keys(sums))
-    sums[key] = key === "kcal" ? Math.round(sums[key]) : round(sums[key]);
-  return sums;
-}
-
 function nutrition(amounts) {
   const { kcal, protein, carbs, fat } = amounts;
   return box(
@@ -144,62 +80,19 @@ function divider(text) {
   return box("meal-subtitle", title(text), make("hr"));
 }
 
-// Never coerce a free-form line to a guessed weight or convert unlike units.
-// Use exact matching descriptions and only scale a single leading amount.
-const fractions = {
-  "¼": 0.25,
-  "½": 0.5,
-  "¾": 0.75,
-  "⅓": 1 / 3,
-  "⅔": 2 / 3,
-  "⅛": 0.125,
-  "⅜": 0.375,
-  "⅝": 0.625,
-  "⅞": 0.875,
+const caution = (item, preferences) => {
+  const matches = concerns(item, preferences);
+  return matches.length ? "Check your exclusions · " + matches.join(", ") : "";
 };
-function ingredient(line) {
-  const literal = { label: line, value: null };
-  const text = line
-    .replace(/^(\d+)?([¼½¾⅓⅔⅛⅜⅝⅞])(?= )/, (_, whole, f) => String(Number(whole || 0) + fractions[f]))
-    .replace(/^(\d+(?:\.\d+)?)(g|kg|ml|mg|l|oz|lb|tsp|tbsp)(?= )/i, "$1 $2");
-  const match = text.match(/^(?:(?:(\d+) )?(\d+)\/(\d+)|(\d+(?:\.\d+)?|\.\d+)) (.+)$/);
-  if (!match) return literal;
-  const value = match[4]
-    ? Number(match[4])
-    : Number(match[1] || 0) + Number(match[2]) / Number(match[3]);
-  const label = match[5];
-  if (
-    !Number.isFinite(value) ||
-    value <= 0 ||
-    value > 1e6 ||
-    /^(?:[-–—+/%\d]|to\b|x\b|or\b)/i.test(label)
-  )
-    return literal;
-  return { label, value };
-}
 
-function groceries(meals) {
-  const items = new Map();
-  for (const meal of meals) {
-    for (const original of meal.ingredients.split(/\r?\n/)) {
-      const text = original.trim().replace(/\s+/g, " ");
-      if (!text) continue;
-      const { label, value } = ingredient(text);
-      const key = (value === null ? "plain/" : "scaled/") + label;
-      const item = items.get(key) || { label, scaled: value !== null, quantity: 0, days: new Set() };
-      item.quantity += (value ?? 1) * meal.servings;
-      item.days.add(meal.day);
-      items.set(key, item);
-    }
-  }
-  return [...items.values()].map(({ label, scaled, quantity, days }) => ({
-    name: scaled
-      ? `${fmt(quantity)} ${label}`
-      : quantity === 1
-        ? label
-        : `${label} × ${portion(quantity)}`,
-    days: [...days].sort(),
-  }));
+export function logFromCalendar(ctx, item) {
+  logMeal(
+    {
+      ...ctx,
+      preferences: ctx.entries.find((e) => e.kind === "mealPrefs"),
+    },
+    item,
+  );
 }
 
 // A late response must never dismiss an unrelated dialog opened after this one.
@@ -290,7 +183,7 @@ function dayStrip(ctx) {
   return days;
 }
 
-function estimator(ctx, ingredients, nutrients, source) {
+function estimator(ctx, ingredients, nutrients, source, onApply) {
   const preview = box("stack meal-estimate-preview");
   preview.setAttribute("aria-live", "polite");
   ingredients.addEventListener("input", () => preview.replaceChildren());
@@ -316,9 +209,11 @@ function estimator(ctx, ingredients, nutrients, source) {
         throw Error("Check the amounts for one serving before using these estimates.");
       }
       const use = btn("Use estimate", "check", () => {
+        if (ingredients.value !== before) return toast("Estimate the current ingredients again.");
         for (const [key, n] of Object.entries(amounts)) nutrients[key].value = n;
         source.value = items.map((item) => item.source).join(" · ");
         preview.replaceChildren();
+        onApply?.();
         nutrients.kcal.focus();
       });
       preview.replaceChildren(
@@ -366,6 +261,16 @@ function edit(ctx, { item = null, kind = "meal", slot = null, recipe = null } = 
   const source = Object.assign(input("Optional", seed.source), { maxLength: 512 });
   const favorite = input("", "", "checkbox");
   const form = make("form", "stack meal-editor");
+  const allergy = make("div", "hint warn");
+  const check = () => {
+    allergy.textContent = caution(
+      { name: name.value, ingredients: ingredients.value, instructions: instructions.value },
+      ctx.preferences,
+    );
+    allergy.hidden = !allergy.textContent;
+  };
+  form.addEventListener("input", check);
+  check();
   if (planned && !seed.name) {
     const recipes = [...ctx.recipes, ...samples];
     const picker = select([
@@ -383,6 +288,7 @@ function edit(ctx, { item = null, kind = "meal", slot = null, recipe = null } = 
       ingredients.value = chosen.ingredients;
       instructions.value = chosen.instructions;
       source.value = chosen.source;
+      check();
       choose.hidden = true;
       name.focus();
     };
@@ -402,6 +308,7 @@ function edit(ctx, { item = null, kind = "meal", slot = null, recipe = null } = 
     values,
     hint("Enter estimates or leave unknown values at zero."),
     field("Ingredients · one per line", ingredients),
+    allergy,
     hint("Start each line with an amount, such as 40 g oats. Grocery quantities scale with servings."),
     estimator(ctx, ingredients, nutrients, source),
     field("Preparation", instructions),
@@ -479,6 +386,7 @@ function logMeal(ctx, item) {
         )
       : para("Review the amount you actually ate before adding it to Nutrition."),
     box("pair", field("Date eaten", date), field("Servings eaten", actual)),
+    caution(item, ctx.preferences) ? make("div", "warn", caution(item, ctx.preferences)) : null,
     title("Estimated nutrition"),
     preview,
     hint("Adjusting this log leaves the meal plan unchanged."),
@@ -503,7 +411,7 @@ function logMeal(ctx, item) {
         ...amounts,
       };
       if (previous) record.id = previous.id;
-      await ctx.save([record]);
+      await ctx.save([record], previous);
     },
     previous ? "Food log updated." : "Added to Nutrition.",
   );
@@ -634,6 +542,8 @@ function details(ctx, item) {
     );
   if (item.instructions) body.append(divider("Preparation"), para(item.instructions));
   if (item.source) body.append(hint("Source · " + item.source));
+  const warning = caution(item, ctx.preferences);
+  if (warning) body.append(make("p", "warn", warning));
   const actions = [];
   if (!sample)
     actions.push(tool(recipe ? "Delete recipe" : "Remove meal", "trash", () => removeItem(ctx, item)));
@@ -646,7 +556,8 @@ function details(ctx, item) {
     actions.push(btn("Add to plan", "plus", () => edit(ctx, { recipe: item }), "primary"));
   } else {
     body.append(
-      row(
+      box(
+        "row wrap",
         btn("Repeat", "copy", () => repeat(ctx, [item]), "subtle"),
         saved
           ? chip("In recipes", "good")
@@ -657,6 +568,20 @@ function details(ctx, item) {
               "heart",
               "subtle",
             ),
+        btn(
+          "Schedule prep",
+          "clock",
+          () =>
+            editEvent(ctx, {
+              name: ("Prepare " + item.name).slice(0, 180),
+              day: item.day,
+              note: (portion(item.servings) + "\n" + ingredients.map((i) => i.name).join("\n")).slice(
+                0,
+                2000,
+              ),
+            }),
+          "subtle",
+        ),
       ),
     );
     actions.push(btn("Edit or move", "edit", () => edit(ctx, { item })));
@@ -673,7 +598,7 @@ function details(ctx, item) {
 }
 
 function dailyTotals(ctx) {
-  const amounts = totals(ctx.selected);
+  const amounts = totals(ctx.dailyPlan);
   const goal = ctx.goals.kcal;
   const energy = box(
     "meal-energy",
@@ -682,7 +607,11 @@ function dailyTotals(ctx) {
   );
   const card = box(
     "card stack meal-total",
-    row(heading("Planned nutrition"), icon("flame", 19)),
+    row(
+      heading("Planned nutrition"),
+      spacer(),
+      tool("Edit daily goals", "sliders", () => goalsEditor(ctx)),
+    ),
     energy,
   );
   if (goal) {
@@ -693,24 +622,34 @@ function dailyTotals(ctx) {
   const macros = box("meal-macros");
   for (const key of ["protein", "carbs", "fat"]) {
     macros.append(
-      box("meal-macro", make("span", "", capitalize(key)), make("strong", "", fmt(amounts[key]) + " g")),
+      box(
+        "meal-macro",
+        make("span", "", capitalize(key)),
+        make("strong", "", fmt(amounts[key]) + " g"),
+        ctx.goals[key] ? hint("of " + fmt(ctx.goals[key]) + " g") : null,
+      ),
     );
   }
   card.append(
     macros,
     hint("Estimates use your planned servings. Only logged meals count in Nutrition."),
+    box(
+      "row wrap",
+      btn("Preferences", "heart", () => editPreferences(ctx), "subtle"),
+      btn("Nutrition", "utensils", () => ctx.go("food", ctx.day), "subtle"),
+    ),
   );
   return card;
 }
 
 function agenda(ctx) {
   const headingDate = pretty(ctx.day, { weekday: "long", month: "short", day: "numeric" });
-  const copy = ctx.selected.length
-    ? btn("Copy day", "copy", () => repeat(ctx, ctx.selected), "subtle")
+  const copy = ctx.dailyPlan.length
+    ? btn("Copy day", "copy", () => repeat(ctx, ctx.dailyPlan), "subtle")
     : null;
   const day = box("card meal-agenda", row(heading(headingDate), copy));
   for (const slot of slots) {
-    const items = ctx.selected.filter((item) => item.slot === slot);
+    const items = ctx.dailyPlan.filter((item) => item.slot === slot);
     const add = btn("Add", "plus", () => edit(ctx, { slot }), "meal-add");
     add.setAttribute("aria-label", "Add " + slot);
     const slotGroup = box("meal-slot", row(glyph(slot), box("grow", heading(capitalize(slot))), add));
@@ -722,6 +661,9 @@ function agenda(ctx) {
           "grow",
           make("strong", "", item.name),
           hint(portion(item.servings) + " · " + fmt(totals([item]).kcal) + " kcal"),
+          caution(item, ctx.preferences)
+            ? make("div", "hint warn", caution(item, ctx.preferences))
+            : null,
         ),
         icon("right", 14),
       );
@@ -821,7 +763,24 @@ function overview(ctx) {
       btn("Day view", "calendar", () => ctx.show("week"), "subtle"),
     ),
   );
-  return stack(card, grid);
+  return stack(
+    card,
+    box(
+      "card stack",
+      box(
+        "row wrap",
+        heading("Seven-day totals"),
+        spacer(),
+        btn("Daily goals", "sliders", () => goalsEditor(ctx), "subtle"),
+        btn("Open calendar", "calendar", () => ctx.go("calendar", ctx.day), "subtle"),
+      ),
+      goalSummary(ctx.planned, ctx.goals, 7),
+      hint(
+        "Planned servings compared with seven days of your goals. Unfilled slots and missing values count as zero.",
+      ),
+    ),
+    grid,
+  );
 }
 
 function recipeShelf(ctx) {
@@ -878,11 +837,14 @@ function recipeShelf(ctx) {
 }
 
 function groceryList(ctx) {
-  const items = groceries(ctx.planned);
+  const summary = groceries(ctx.planned, ctx.pantry);
+  const items = summary.filter((item) => !item.supplied);
+  const covered = summary.filter((item) => item.supplied);
+  const { old, soon } = pantryStatus(ctx);
   const checked = new Map(
     ctx.entries.filter((x) => x.kind === "grocery" && x.day === ctx.week[0]).map((x) => [x.name, x.id]),
   );
-  const count = items.filter((x) => checked.has(x.name)).length;
+  const count = items.filter((x) => checked.has(x.checkKey)).length;
   const list = box("card stack meal-list");
   const reset = btn(
     "Clear checks",
@@ -905,7 +867,7 @@ function groceryList(ctx) {
     "subtle",
   );
   reset.disabled = checked.size === 0;
-  if (!items.length) {
+  if (!summary.length) {
     list.append(
       row(
         glyph("lunch"),
@@ -921,25 +883,40 @@ function groceryList(ctx) {
       ),
     );
   } else {
-    const bar = Object.assign(make("progress"), { max: items.length, value: count });
+    const bar = Object.assign(make("progress"), {
+      max: items.length || 1,
+      value: items.length ? count : 1,
+    });
     bar.setAttribute("aria-label", "Groceries checked");
     list.append(
-      row(heading(`${count} of ${items.length} checked`), reset),
+      box(
+        "row wrap",
+        heading(items.length ? `${count} of ${items.length} checked` : "Covered by your pantry"),
+        spacer(),
+        reset,
+      ),
       bar,
       hint(
-        "Quantities combine matching ingredient lines across this week. Check amounts and units before shopping.",
+        "This week’s ingredients, less matching stock. Check quantities before shopping. Checking a line leaves pantry stock unchanged.",
+      ),
+      box(
+        "row wrap",
+        btn("Manage pantry", "cube", () => ctx.show("pantry"), "subtle"),
+        old ? make("span", "warn", old + " expired") : null,
+        soon ? make("span", "warn", soon + " expiring soon") : null,
       ),
     );
     const rows = box("meal-groceries");
     for (const [i, item] of items.entries()) {
       const check = input("", "", "checkbox");
-      const id = checked.get(item.name);
+      const id = checked.get(item.checkKey);
       check.checked = Boolean(id);
       check.dataset.index = String(i);
       check.onchange = async () => {
         check.disabled = true;
         try {
-          if (check.checked) await ctx.save([{ kind: "grocery", day: ctx.week[0], name: item.name }]);
+          if (check.checked)
+            await ctx.save([{ kind: "grocery", day: ctx.week[0], name: item.checkKey }]);
           else if (id) await ctx.remove([id]);
           ctx.root
             .querySelector(`.meal-groceries input[data-index="${i}"]`)
@@ -951,17 +928,45 @@ function groceryList(ctx) {
           check.disabled = false;
         }
       };
+      const label = make("span", "grow", item.name);
+      if (item.covered)
+        label.append(
+          make("small", "pantry-credit", item.covered + " on hand · " + item.gross + " planned"),
+        );
+      const add = item.stock
+        ? tool("Add pantry stock for " + item.stock.name, "plus", () => stockEditor(ctx, item.stock))
+        : null;
       rows.append(
-        make(
-          "label",
-          "meal-tick meal-grocery",
-          check,
-          make("span", "grow", item.name),
-          hint(item.days.map((d) => pretty(d, { weekday: "short" })).join(" · ")),
+        box(
+          "row meal-shopping-row",
+          make(
+            "label",
+            "meal-tick meal-grocery grow",
+            check,
+            label,
+            hint(item.days.map((d) => pretty(d, { weekday: "short" })).join(" · ")),
+          ),
+          add,
         ),
       );
     }
-    list.append(rows);
+    if (items.length) list.append(rows);
+    if (covered.length)
+      list.append(
+        divider("In pantry · " + covered.length),
+        ...covered.map((item) =>
+          row(
+            icon("check", 16),
+            make("span", "grow", item.gross),
+            hint(item.days.map((d) => pretty(d, { weekday: "short" })).join(" · ")),
+          ),
+        ),
+      );
+    list.append(
+      hint(
+        "The plus beside a measured item opens a stock form. Stock is counted once within this week’s forecast. Update it before planning another week.",
+      ),
+    );
   }
   return stack(box("card meal-week", weekBar(ctx)), list);
 }
@@ -971,22 +976,40 @@ export function renderMeals(context) {
   const week = weekOf(day);
   const allMeals = entries.filter((e) => e.kind === "meal");
   const planned = allMeals.filter((e) => week.includes(e.day));
-  const selected = planned.filter((e) => e.day === day);
-  const firstOpen = slots.find((slot) => !selected.some((item) => item.slot === slot)) || "breakfast";
+  const dailyPlan = planned.filter((e) => e.day === day);
+  const firstOpen = slots.find((slot) => !dailyPlan.some((item) => item.slot === slot)) || "breakfast";
   const recipes = entries
     .filter((e) => e.kind === "recipe")
     .sort((a, b) => a.name.localeCompare(b.name));
-  const logged = new Map(
-    entries.filter((e) => e.kind === "food" && e.source === "Meal plan").map((e) => [e.note, e]),
-  );
-  const ctx = { ...context, week, allMeals, planned, selected, firstOpen, recipes, logged, show };
-  const views = { week: plan, overview, recipes: recipeShelf, groceries: groceryList };
+  const pantry = entries.filter((e) => e.kind === "pantry");
+  const preferences = entries.find((e) => e.kind === "mealPrefs") || null;
+  const ctx = {
+    ...context,
+    week,
+    allMeals,
+    planned,
+    dailyPlan,
+    firstOpen,
+    recipes,
+    pantry,
+    preferences,
+    show,
+    estimator,
+  };
+  const views = {
+    week: plan,
+    overview,
+    recipes: recipeShelf,
+    groceries: groceryList,
+    pantry: pantryPage,
+  };
   function show(active) {
     const tabs = group(
       [
         ["week", "Week", "calendar"],
         ["recipes", "Recipes", "book"],
         ["groceries", "Grocery list", "basket"],
+        ["pantry", "Pantry", "cube"],
       ],
       active === "overview" ? "week" : active,
       show,
@@ -997,7 +1020,8 @@ export function renderMeals(context) {
       box(
         "meal-actions",
         btn("Add meal", "plus", () => edit(ctx)),
-        btn("Plan with AI", "sparkle", () => ctx.suggestMeals({ day, slot: firstOpen }), "primary"),
+        btn("Plan with AI", "sparkle", () => suggestMeals(ctx)),
+        btn("Build week", "calendar", () => buildWeek(ctx), "primary"),
       ),
     );
     const page = box("stack page meal-layout", head, tabs, views[active](ctx));

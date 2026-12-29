@@ -238,10 +238,31 @@ function agenda(ctx) {
   const meals = list.filter((e) => e.kind === "meal");
   if (meals.length) {
     panel.append(make("hr"), heading("Planned meals"));
-    for (const m of meals)
-      panel.append(
-        btn(capitalize(m.slot) + " · " + m.name, "bowl", () => ctx.go("meals", day), "agenda-link"),
+    for (const m of meals) {
+      const recorded = ctx.logged.has("Planned meal " + m.id);
+      const log = commitButton(
+        recorded ? "Logged" : "Log",
+        recorded ? "check" : "plus",
+        async () => {
+          const { logFromCalendar } = await import("./meals.js");
+          if (ctx.canOpen()) logFromCalendar(ctx, m);
+        },
+        "subtle",
       );
+      log.setAttribute("aria-label", (recorded ? "Update log for " : "Log ") + m.name);
+      panel.append(
+        box(
+          "row meal-calendar-entry",
+          btn(
+            capitalize(m.slot) + " · " + m.name,
+            "bowl",
+            () => ctx.go("meals", day),
+            "agenda-link grow",
+          ),
+          log,
+        ),
+      );
+    }
   }
   const sum = (kind, key) => list.reduce((n, v) => n + (v.kind === kind ? v[key] : 0), 0);
   const { logged } = waterSummary(
