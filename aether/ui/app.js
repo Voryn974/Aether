@@ -550,7 +550,11 @@ async function go(name, mode, keepReview = false) {
   if (name === "agents") {
     const { initAgents } = await import("./agents.js");
     if (screen !== name) return;
-    agents ??= initAgents({ ...toolsFor("agents"), root: $("agents") });
+    agents ??= initAgents({
+      ...toolsFor("agents"),
+      root: $("agents"),
+      saveProjectNote: projects.saveAgentNote,
+    });
     await agents.open();
   }
   if (name === "usage") await usage.open();

@@ -29,6 +29,7 @@ export const topics = {
     "Use project references and approved memory",
     "Choose New project and optionally add a brief and a default chat model. Start the model or connect the provider separately.",
     "Add a note or review a UTF-8 text or Markdown snapshot. Use in Studio opens a draft for image generation or speech.",
+    "Use Save to project in Agents to review a task or selected draft text as a project note. In Standard, notes last only for this session.",
     "Choose New project chat. In Assistant, select the folder icon and check only the references you want for your next typed message.",
     "Use the folder beside New chat for a project chat. In Projects → Chats or the sidebar, choose the folder beside an existing chat to move it. The model icons show which models replied.",
     "For cloud models, enable Allow cloud review for these items, then send and review the complete request.",
@@ -206,6 +207,7 @@ export const topics = {
     "Work with an agent",
     "Select a role or choose Add agent. Set its instructions and choose a model.",
     "Enter a task and choose Generate draft. Review what the agent proposes.",
+    "Choose Save to project beside a task or draft. Select a passage first for an excerpt. Pick a project, edit the copy and choose Save note.",
     "Use Hand off → Add to prompt to give another role selected text for review.",
   ],
   agentActivity: [
@@ -218,6 +220,7 @@ export const topics = {
     "Organize the agent canvas",
     "Choose an agent on Canvas to see its role and model. Add agent creates another role.",
     "Generate a draft for the selected role. Use Hand off to pass the reviewed draft to another agent.",
+    "Save to project lets you keep a task or draft excerpt as an editable note. Check where it will be stored before you save.",
     "Reset zoom to 100% or switch to Map to find a role.",
   ],
   inbox: [

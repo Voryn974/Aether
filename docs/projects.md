@@ -30,6 +30,7 @@ Moving a different conversation keeps the open chat, its draft and chosen refere
 ## Add references
 
 - **Add note** saves plain text in this project.
+- In [Agents](agents.md#save-a-task-or-draft-to-a-project), choose **Save to project** beside a task or completed draft. Choose the destination and review the copy before choosing **Save note**. Selecting a passage first keeps just that passage.
 - **Add file** opens a local chooser for one UTF-8 `.txt`, `.md` or `.markdown` file. Review or edit the text, then choose **Save snapshot**. The snapshot is independent of the original file. Changes to either copy stay there. No folders are watched. Embedded markup and links are treated as text.
 - Select a saved title to edit its copy. **Use in Studio** opens an editable image or speech draft. An existing Studio prompt is shown before you append text or explicitly confirm replacement. Check your engine, settings and any starting image before generating. Removing the original note later leaves the Studio draft unchanged.
 

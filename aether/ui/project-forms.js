@@ -31,6 +31,22 @@ function titleField(place, value) {
   return name;
 }
 
+// A confirmed write owns a snapshot. Keep its text selectable and the dialog
+// dismissible, without letting later edits disappear when the write completes.
+function lockDuringSave(save, textFields, controls = []) {
+  return async (request) => {
+    const enabled = controls.filter((control) => !control.disabled);
+    for (const text of textFields) text.readOnly = true;
+    for (const control of enabled) control.disabled = true;
+    try {
+      return await save(request);
+    } finally {
+      for (const text of textFields) text.readOnly = false;
+      for (const control of enabled) control.disabled = false;
+    }
+  };
+}
+
 export function projectEditor(ctx, project, save, storage, next = null) {
   const name = titleField("Project name", project?.title);
   const brief = editArea(project?.brief || "", "Purpose, background or constraints…", 2400, 4);
@@ -54,6 +70,10 @@ export function projectEditor(ctx, project, save, storage, next = null) {
     index < 0 ? "" : String(index),
   );
   const effort = makeEffort(ctx);
+  const persist = lockDuringSave(save, [name, brief], [
+    models,
+    ...effort.root.querySelectorAll("input"),
+  ]);
   const selected = () => (models.value === "" ? null : choices[Number(models.value)]);
   const update = () => {
     const choice = selected();
@@ -82,7 +102,7 @@ export function projectEditor(ctx, project, save, storage, next = null) {
     commitButton(next?.label || (project ? "Save changes" : "Create project"), "check", async () => {
       if (!requireValid(name)) return;
       const choice = selected();
-      const id = await save({
+      const id = await persist({
         op: "save-project",
         id: project?.id || "",
         title: name.value.trim(),
@@ -102,6 +122,7 @@ export function sourceEditor(project, source, save, storage) {
   const file = source.kind === "file";
   const name = titleField(file ? "Example.md" : "Note title", source.title);
   const text = editArea(source.text || "", "Plain text…", 32768, 10);
+  const persist = lockDuringSave(save, [name, text]);
   text.required = true;
   const size = hint("");
   const measure = () => {
@@ -127,7 +148,7 @@ export function sourceEditor(project, source, save, storage) {
       commitButton(file ? "Save snapshot" : "Save note", "check", async () => {
         if (!requireValid(name, text)) return;
         if (name.value.trim().length > 64) return toast("Shorten the filename to 64 characters.");
-        await save({
+        await persist({
           op: "save-source",
           project: project.id,
           id: source.id || "",

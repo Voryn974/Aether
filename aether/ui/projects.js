@@ -189,7 +189,7 @@ export function initProjects(ctx) {
     return referencePrefix(entries) + prompt;
   }
 
-  async function save(request) {
+  async function save(request, { keepView = false } = {}) {
     if (moving) throw new Error("Wait for the chat move to finish.");
     const ticket = session;
     const editor = $("dialogbody").firstChild;
@@ -204,7 +204,7 @@ export function initProjects(ctx) {
     const detached = removed ? ctx.chats().filter((chat) => chat.project === result.id) : [];
     data = result.data;
     const owner = $("dialog").open && $("dialogbody").firstChild === editor;
-    if (owner && request.op === "save-project") view = result.id;
+    if (owner && !keepView && request.op === "save-project") view = result.id;
     if (owner && request.op === "approve-memory") view = request.project;
     if (removed) {
       // A confirmed delete can finish after the user selects another project.
@@ -255,11 +255,11 @@ export function initProjects(ctx) {
     return owner ? result.id : undefined;
   }
 
-  function editorSave() {
+  function editorSave(options) {
     const snapshot = data;
     return (request) => {
       if (data !== snapshot) throw new Error("Projects changed. Reopen this item before saving.");
-      return save(request);
+      return save(request, options);
     };
   }
 
@@ -424,6 +424,70 @@ export function initProjects(ctx) {
     button.setAttribute("aria-label", "Move to project · " + chat.name);
     button.setAttribute("aria-haspopup", "dialog");
     return button;
+  }
+
+  function saveAgentNote(text, kind, selected) {
+    const snapshot = data;
+    const description = selected ? "Selected " + kind + " text" : "Entire " + kind;
+    const noteStorage = () =>
+      hint(
+        data.protected
+          ? "Notes stay in this encrypted profile across sessions. Nothing is sent to a model."
+          : "Standard · Session only. Switching profiles, clearing this session or closing Aether removes the note.",
+      );
+    function review(id) {
+      const entry = project(id);
+      if (!entry || ctx.active() !== "agents") return;
+      sourceEditor(entry, { kind: "note", text }, editorSave(), () =>
+        stack(
+          hint(description + " · Only the title and text above will be saved. The original stays in Agents."),
+          noteStorage(),
+        ),
+      );
+    }
+    function create() {
+      if (data !== snapshot) return toast("Projects changed. Choose a destination again.");
+      projectEditor(ctx, null, editorSave({ keepView: true }), noteStorage, {
+        label: "Create & review",
+        detail: description + " · Create a project first. You’ll review and save the note separately.",
+        run: review,
+      });
+    }
+    if (!data.projects.length) return create();
+    const menu = select([
+      ["", "Choose a project…"],
+      ...data.projects.map((entry) => [entry.id, entry.title]),
+    ]);
+    menu.id = "ag-project-destination";
+    for (const option of menu.options) {
+      if (project(option.value)?.sources.length >= 24) {
+        option.disabled = true;
+        option.textContent += " · 24 of 24 notes and files";
+      }
+    }
+    const next = btn(
+      "Review note",
+      "right",
+      () => {
+        if (data !== snapshot) return toast("Projects changed. Choose a destination again.");
+        if (menu.value) review(menu.value);
+      },
+      "primary",
+    );
+    menu.onchange = () => (next.disabled = !menu.value);
+    menu.onchange();
+    const add = btn("New project", "plus", create);
+    add.disabled = data.projects.length >= 16;
+    modal(
+      "Save to project",
+      stack(
+        hint(description + " · Choose where to save an editable copy."),
+        field("Destination", menu),
+        noteStorage(),
+      ),
+      [add, btn("Cancel", null, closeModal), next],
+    );
+    menu.focus();
   }
 
   function memoryButton(answer, panel, chat) {
@@ -828,6 +892,7 @@ export function initProjects(ctx) {
     refreshChats,
     chatDeleted,
     moveButton,
+    saveAgentNote,
     titleFor,
     memoryButton,
     search,

@@ -678,6 +678,33 @@ export function initAgents(ctx) {
       : area.value.slice(area.selectionStart, area.selectionEnd);
   }
 
+  function projectButton(area, kind) {
+    const save = btn(
+      "Save to project",
+      "folder",
+      () => {
+        const text = passage(area);
+        if (!text.trim()) {
+          area.focus();
+          return toast("Choose a passage with text.");
+        }
+        if (new TextEncoder().encode(text).length > 32768) {
+          area.focus();
+          return toast("Select a shorter passage. A project note holds up to 32 KiB of UTF-8 text.");
+        }
+        // Pass only the visible text. Keep the prompt, identity and private
+        // Activity notes in the agent workspace.
+        ctx.saveProjectNote(text, kind, area.selectionStart !== area.selectionEnd);
+      },
+      "subtle",
+    );
+    save.id = "ag-project-" + kind;
+    save.title = "Save the selected text or this " + kind + " as a project note";
+    save.setAttribute("aria-label", "Save to project · " + kind);
+    save.setAttribute("aria-haspopup", "dialog");
+    return save;
+  }
+
   function handoff(item, area) {
     const available = space.roles.filter((r) => r !== item && !r.job);
     if (!available.length) return toast("Add another agent or wait for one to finish.");
@@ -927,13 +954,14 @@ export function initAgents(ctx) {
     const noteButton = btn("Obsidian note", "crystal", () => ctx.addNote(task), "subtle");
     noteButton.id = "ag-context-note";
     noteButton.disabled = !!item.job;
+    const saveTask = projectButton(task, "task");
     const content = box(
       "ag-content stack",
       brief,
       choose,
       field("Task", task),
       over,
-      noteButton,
+      box("row wrap", noteButton, saveTask),
       prompt,
     );
     const submit = btn(
@@ -952,6 +980,7 @@ export function initAgents(ctx) {
     draftTitle.id = "ag-draft-title";
     function validate() {
       over.hidden = exact.textContent.length <= max;
+      saveTask.disabled = !!item.job || !item.task.trim();
       submit.disabled = !item.job && (!item.task.trim() || !allowed || !over.hidden);
       state.textContent = status(item);
       draftTitle.textContent = state.textContent === draftReady ? "Last draft" : "Earlier draft";
@@ -996,13 +1025,13 @@ export function initAgents(ctx) {
       note.id = "ag-note";
       content.append(
         make("hr"),
-        row(draftTitle, copy),
+        row(draftTitle, spacer(), projectButton(answer, "draft"), copy),
         source,
         answer,
         hint(
           item.shortened
-            ? "Showing the first 64,000 characters. Select a shorter passage for chat or email."
-            : "Use the entire draft or select a passage. Chat and email open as unsent drafts.",
+            ? "Showing the first 64,000 characters. Select a shorter passage to save or share."
+            : "Select a passage to use just that text. Chat and email open as unsent drafts.",
         ),
         box("row wrap", pass, chat, email, note),
       );
@@ -1012,7 +1041,7 @@ export function initAgents(ctx) {
         !(await confirmAction(
           "Clear this agent’s text?",
           para(
-            "This removes the task, reply, note and activity records. Text already handed off stays in the receiving agent.",
+            "This removes the task, reply, private note and activity records. Saved project notes and text handed to other agents stay in place.",
           ),
           "Clear text",
           "danger",

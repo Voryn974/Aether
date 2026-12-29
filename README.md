@@ -79,13 +79,14 @@ Keep **Model downloads** off after installation if you want to stay local. The [
 
 1. Choose New project and optionally add a brief and a default chat model. Start the model or connect the provider separately.
 2. Add a note or review a UTF-8 text or Markdown snapshot. Use in Studio opens a draft for image generation or speech.
-3. Choose New project chat. In Assistant, select the folder icon and check only the references you want for your next typed message.
-4. Use the folder beside New chat for a project chat. In Projects → Chats or the sidebar, choose the folder beside an existing chat to move it. The model icons show which models replied.
-5. For cloud models, enable Allow cloud review for these items, then send and review the complete request.
-6. Highlight a reply excerpt and choose Save excerpt to memory. Edit and approve it for General or one project. Choose Forget memory to remove it.
-7. For one project, choose Export project. Expand each item, check what to include and review the selection. Choose a new transfer password and store it separately.
-8. Open transfer reads a local .aetherproject file for review. Choose a separate project or add items to a matching one. Use Keep both for individual conflicts. Exact duplicates are skipped.
-9. Only completed, saved turns can travel. Turn on chat saving in both protected profiles to include them. Standard holds imported project text for this session only.
+3. Use Save to project in Agents to review a task or selected draft text as a project note. In Standard, notes last only for this session.
+4. Choose New project chat. In Assistant, select the folder icon and check only the references you want for your next typed message.
+5. Use the folder beside New chat for a project chat. In Projects → Chats or the sidebar, choose the folder beside an existing chat to move it. The model icons show which models replied.
+6. For cloud models, enable Allow cloud review for these items, then send and review the complete request.
+7. Highlight a reply excerpt and choose Save excerpt to memory. Edit and approve it for General or one project. Choose Forget memory to remove it.
+8. For one project, choose Export project. Expand each item, check what to include and review the selection. Choose a new transfer password and store it separately.
+9. Open transfer reads a local .aetherproject file for review. Choose a separate project or add items to a matching one. Use Keep both for individual conflicts. Exact duplicates are skipped.
+10. Only completed, saved turns can travel. Turn on chat saving in both protected profiles to include them. Standard holds imported project text for this session only.
 
 </details>
 
@@ -497,7 +498,8 @@ See the [Studio walkthrough](docs/studio.md), [queue and gallery](docs/studio.md
 
 1. Select a role or choose Add agent. Set its instructions and choose a model.
 2. Enter a task and choose Generate draft. Review what the agent proposes.
-3. Use Hand off → Add to prompt to give another role selected text for review.
+3. Choose Save to project beside a task or draft. Select a passage first for an excerpt. Pick a project, edit the copy and choose Save note.
+4. Use Hand off → Add to prompt to give another role selected text for review.
 
 </details>
 
@@ -506,7 +508,8 @@ See the [Studio walkthrough](docs/studio.md), [queue and gallery](docs/studio.md
 
 1. Choose an agent on Canvas to see its role and model. Add agent creates another role.
 2. Generate a draft for the selected role. Use Hand off to pass the reviewed draft to another agent.
-3. Reset zoom to 100% or switch to Map to find a role.
+3. Save to project lets you keep a task or draft excerpt as an editable note. Check where it will be stored before you save.
+4. Reset zoom to 100% or switch to Map to find a role.
 
 </details>
 

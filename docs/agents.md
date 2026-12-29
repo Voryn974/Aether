@@ -17,6 +17,18 @@ Each role keeps one task and its latest completed reply. A successful retry repl
 
 Use **Obsidian note** to review a single excerpt before adding it to the task. Select a passage of the answer or leave it unselected for the full text. **Use in chat** and **Email draft** open unsent drafts. **Save to Obsidian** opens a [new note for review](vault.md#save-a-new-note).
 
+## Save a task or draft to a project
+
+![Choose an existing project or create a new project before reviewing the note](screenshots/agent-project.png)
+
+1. Select text in **Task** or in the completed draft. Leave the selection empty to copy the whole field. For more than 32 KiB of UTF-8 text, select a shorter passage.
+2. Choose **Save to project** beside that field. Choose a destination and **Review note**, or use **New project** and **Create & review**. Creating the project leaves it empty until you save the note.
+3. Give the note a title. Check the exact text, edit it if needed and choose **Save note**. The original stays in Agents. The open chat, its project and any pending references stay as they were.
+
+Only the reviewed text and your title go into the note. Check for private information within that text. Aether adds no Activity notes, instructions, model settings or history. Saving never contacts a model. Open [Projects](projects.md#add-references) to edit or remove the copy. Clearing the agent leaves that copy in place.
+
+In Standard, notes last until you clear the session, switch profiles or close Aether. Start in a protected profile to keep notes across sessions. To transfer a note with its project, check that note in **Export project**.
+
 ## Follow tasks as they run
 
 ![An active analyst, a completed planner draft and a personal note](screenshots/agent-activity.png)

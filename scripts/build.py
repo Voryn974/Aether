@@ -177,7 +177,7 @@ privacy profiles project-transfer projects quick render-devices roadmap studio t
 voice workouts
 """.split()
 _FIGURES = """
-agent-activity agents-map assistant committee-review custom-instructions full-today
+agent-activity agent-project agents-map assistant committee-review custom-instructions full-today
 full-meal-review full-today-layout image-comparison library local-render market-research
 obsidian-graph privacy project-chats review-link stacked-chat studio-controls studio tips training
 """.split()
