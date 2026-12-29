@@ -1,4 +1,4 @@
-# Aether 0.5.0 verification
+# Aether 0.6.0 verification
 
 The edition checks ran on Debian 13 x86-64 with a 16 GiB memory limit, Python 3.12, Node 24 and Qt’s offscreen renderer. Native packages use separate Windows, Intel Mac and Linux runners. Run the [verification commands](build.md#verification) from a developer checkout to repeat the offline checks. You do not need a subscription or account data.
 
@@ -6,12 +6,21 @@ The edition checks ran on Debian 13 x86-64 with a 16 GiB memory limit, Python 3.
 
 | Source package | Python checks passed | JavaScript checks passed | Desktop suites |
 | --- | ---: | ---: | ---: |
-| Base | 530 | 128 | 40 |
-| Full | 579 | 137 | 47 |
+| Base | 531 | 136 | 42 |
+| Full | 591 | 159 | 51 |
 
-These counts describe the release candidate built from the 0.5.0 source. Later development checks may add more tests. Each source ZIP was checked for excluded files before extracting it. The matching developer tests were copied into separate working directories after extraction. Neither the desktop packages nor the named source ZIPs include these test cases.
+These counts describe the release candidate built from the 0.6.0 source. Later development checks may add more tests. Each source ZIP was checked for excluded files before extracting it. The matching developer tests were copied into separate working directories after extraction. Neither the desktop packages nor the named source ZIPs include these test cases.
 
 Python counts exclude a Windows-only drive test skipped on Linux and one planner test that runs only in Full. The Windows build runs that check separately. The Linux tests include a real network isolation check. Both packages have overlapping coverage. The desktop tests drive the actual Qt interface, mainly with temporary profiles, synthetic examples and simulated service responses. The JavaScript counts refer to individual test cases.
+
+## Checks added for 0.6.0
+
+- Ran a Committee with seven assigned members and held four synthetic workers open. Stopping the run kept the three waiting members from starting. Rechecked the local memory warning, consecutive option and model weights.
+- Traced selected quotations back to the original member replies. Checked saved claims for conflicting votes, model changes, edited answers and private feedback. Exercised three review passes and confirmed that cost limits still apply.
+- In Full, previewed 21 meals, edited individual portions, subtracted pantry items, logged a planned meal outside the displayed week and checked the results in Calendar. A newer edit blocks stale approvals and undo.
+- Compared offline and AI briefings in Full, including an opt-in check for calendar titles. Verified compact layouts, overlap suggestions, consecutive training periods and missing recovery days.
+- Restored both editions from earlier profile backups and checked that the backup dialog names saved prompt text and Full planner data.
+- Checked that the desktop build copies only the published guide pages and figures. Tested exclusions for private settings, transfers and planner database files.
 
 ## Checks added for 0.5.0
 
@@ -33,6 +42,8 @@ Python counts exclude a Windows-only drive test skipped on Linux and one planner
 The following sections include previous installation and inference checks. Earlier results do not establish that a new version has passed them. Consult the [published release](../CHANGELOG.md) for the matching changes.
 
 ## Previous release verification
+
+For 0.5.0, all eleven named public download hashes matched GitHub's signed build record. Both editions started on Windows, Linux and a hosted Intel Mac. Published Linux packages opened in both ordinary and isolated sessions. The two GitHub-generated source archives and both edition ZIPs excluded development tests.
 
 For 0.4.0, all eleven public downloads matched the GitHub-hosted signed statement for the release commit. Both automatic source archives matched the 305-file Full export. The 235-file Base export omitted the optional planner. The real local chat and CPU image checks ran with external networking isolated. Both Linux downloads for each edition passed startup in offline and isolated modes.
 

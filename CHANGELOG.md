@@ -2,7 +2,7 @@
 
 This file tracks user-visible changes and known issues. Both editions include each change unless a section names an edition. In the app, open **Getting started → What’s new** to read the notes for your installation.
 
-## 0.6.0 · In development
+## 0.6.0 · 2026-12-29
 
 ### Added
 
@@ -19,6 +19,12 @@ This file tracks user-visible changes and known issues. Both editions include ea
 - In Full, reopening a completed calendar event checks for new conflicts. Workout comparisons use consecutive 28-day periods. Recovery compares equal periods of up to 30 days and leaves out missing readings.
 - Full tracks already logged meals outside the displayed week so Calendar and Meal plan both recognize them. Conflicting or changed dishes block a stale save or undo.
 - Committee locks the model roster, spending limits and rate editor during approval. A late review cannot replace another open dialog or reuse an outdated price estimate.
+
+### Known issues
+
+- Committee ratings, member weights, claims and feedback belong to the current round. **New round**, clearing the session or closing the app removes them. An exact quote confirms what a model wrote. Verify the underlying facts independently.
+- Price estimates use the rates you enter. Providers may charge for additional usage. Nutrition, training and recovery figures are estimates. Review generated plans against your needs.
+- Windows Setup is unsigned. The universal Mac app uses an ad-hoc signature without Apple notarization. Native screen reader speech, Apple silicon and wearable hardware remain device checks. See [installation and verification](docs/install.md).
 
 ## 0.5.0 · 2026-12-29
 
