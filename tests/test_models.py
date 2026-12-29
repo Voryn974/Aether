@@ -584,11 +584,15 @@ class LibraryTests(unittest.TestCase):
             patch.object(sys, "platform", "darwin"),
             patch.object(m, "_tool_dirs", return_value=[]),
             patch.object(m.platform, "mac_ver") as version,
+            patch.object(m.platform, "machine", return_value="arm64") as architecture,
         ):
             version.return_value = ("15.7", (), "")
             self.assertIsNone(m._tool("sd-cli"))
             version.return_value = ("26.0", (), "")
             self.assertEqual(m._tool("sd-cli"), binary)
+            architecture.return_value = "x86_64"
+            self.assertIsNone(m._tool("sd-cli"))
+            self.assertIsNone(m._tool("llama-server"))
 
 
 if __name__ == "__main__":

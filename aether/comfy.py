@@ -6,12 +6,16 @@ known node schemas, using typed edges and schema-specific data only.
 
 from __future__ import annotations
 
+import hashlib
 import re
 import secrets
 import time
+import unicodedata
 from urllib.parse import urlencode
 
-from .genio import MEDIA_LIMIT, Call, GenerationError, media
+from . import image_options
+from .genio import MEDIA_LIMIT, Call, ComfyImage, GenerationError, media
+from .model_files import weights_name as _weights
 
 
 def _node(kind: str, **inputs) -> dict:
@@ -127,22 +131,17 @@ def templates(inventory: list[dict] | None = None) -> dict:
     }
 
 
-def _weights(name) -> bool:
-    return (
-        isinstance(name, str)
-        and re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.+ ()-]{0,180}\.safetensors", name) is not None
-        and ".." not in name
-        and not re.match(r"(?i)(?:con|prn|aux|nul|com[0-9]|lpt[0-9]) *\.", name)
-    )
+def _builtin(call: Call, kind: str) -> dict:
+    info = call.send("/api/object_info/" + kind, timeout=6)[kind]
+    if info.get("python_module") != "nodes":
+        raise GenerationError(
+            "Could not confirm a built-in node. Use a clean, current ComfyUI installation."
+        )
+    return info["input"]["required"]
 
 
 def _files(call: Call, kind: str, field: str) -> list[str]:
-    info = call.send("/object_info/" + kind, timeout=6)[kind]
-    if info.get("python_module", "nodes") != "nodes":
-        raise GenerationError(
-            "A custom loader is replacing a built-in node. Use a clean ComfyUI installation."
-        )
-    control = info["input"]["required"][field]
+    control = _builtin(call, kind)[field]
     if control[0] == "COMBO":
         candidates = control[1]["options"]
     else:
@@ -154,6 +153,94 @@ def _files(call: Call, kind: str, field: str) -> list[str]:
 
 def checkpoints(call: Call) -> list[str]:
     return _files(call, "CheckpointLoaderSimple", "ckpt_name")
+
+
+def _component_names(call, category):
+    kind, field = {"loras": ("LoraLoader", "lora_name"), "vae": ("VAELoader", "vae_name")}[category]
+    names = sorted(set(_files(call, kind, field)), key=str.casefold)
+    if len(names) > 1024:
+        raise GenerationError("Limit each ComfyUI component list to 1,024 files.")
+    return {hashlib.sha256(f"comfy/{category}/{name}".encode()).hexdigest(): name for name in names}
+
+
+def _reported_family(call, category, name, local):
+    """Only inspect metadata for a name returned by the built-in model loader."""
+    from .image_family import from_metadata
+
+    query = urlencode({"filename": name})
+    try:
+        data = call.send(f"/api/view_metadata/{category}?{query}", timeout=2, limit=512 * 1024)
+    except GenerationError:
+        # ComfyUI reports 404 for valid weights that have no metadata.
+        call.check()
+        return local
+    reported = from_metadata(data)
+    if reported == "unknown":
+        return local
+    if local == "flux" and reported in ("flux1", "flux2"):
+        return reported
+    if reported == "flux" and local in ("flux1", "flux2"):
+        return local
+    if local not in ("unknown", reported):
+        return "conflict"
+    return reported
+
+
+def components(call: Call, image_index=None, selection=None) -> dict:
+    """Scan local loaders, or refresh a specific selection before review or submission."""
+    if selection is not None:
+        model, ids = selection
+        if (
+            not _weights(model)
+            or not isinstance(ids, list)
+            or not 1 <= len(ids) <= 3
+            or not all(isinstance(uid, str) and re.fullmatch("[a-f0-9]{64}", uid) for uid in ids)
+            or len(set(ids)) != len(ids)
+        ):
+            raise GenerationError("Select a checkpoint and up to three different LoRAs.")
+    models = sorted(set(checkpoints(call)), key=str.casefold)
+    adapters = _component_names(call, "loras")
+    if selection is not None:
+        if model not in models or any(uid not in adapters for uid in ids):
+            raise GenerationError(
+                "A component is unavailable. Scan ComfyUI and review your selection."
+            )
+        names = {"checkpoints": {model: model}, "loras": {uid: adapters[uid] for uid in ids}}
+    else:
+        names = {
+            "checkpoints": {name: name for name in models[:512]},
+            "loras": adapters,
+            "vae": _component_names(call, "vae"),
+        }
+    local = {}
+    if image_index is not None:
+        library = image_index({category: set(group.values()) for category, group in names.items()})
+        for category, entries in library.items():
+            for entry in entries:
+                local[category, entry["label"]] = entry
+    # Keep a large library scan bounded. Always recheck the actual selections.
+    budget, deadline = 12, time.monotonic() + 2
+    result = {}
+    for category, group in names.items():
+        rows = []
+        for uid, name in group.items():
+            known = local.get((category, name), {})
+            if known.get("kind") in ("audio", "video"):
+                if selection is not None:
+                    raise GenerationError("Choose image weights for the selected workflow.")
+                continue
+            family = known.get("family", "unknown")
+            if selection is not None or (
+                family == "unknown" and budget and time.monotonic() < deadline
+            ):
+                family = _reported_family(call, category, name, family)
+                budget -= 1
+            entry = {"id": uid, "label": name, "family": family}
+            if category != "checkpoints":
+                entry["source"] = "comfy"
+            rows.append(entry)
+        result[category] = rows
+    return result
 
 
 def _integer(value, low, high, divisor=1):
@@ -222,7 +309,10 @@ def _schema(mode):
             isinstance(x, str)
             and len(x) <= 32768
             and "\x00" not in x
-            and not re.search(r"(?i)\b(?:embedding|lora)\s*:", x)
+            and not re.search(
+                r"(?i)\b(?:embedding|lora|lyco|https?|ftp|file|smb)\s*:",
+                unicodedata.normalize("NFKC", x),
+            )
         )
 
     def prefix(x):
@@ -258,20 +348,8 @@ def _schema(mode):
             "seed": lambda n: _integer(n, 0, 4294967295),
             "steps": lambda n: _integer(n, 1, 100),
             "cfg": lambda x: _number(x, 0, 30),
-            "sampler_name": choices(
-                "euler",
-                "euler_ancestral",
-                "dpmpp_2m",
-                "dpmpp_2m_sde",
-                "dpmpp_sde",
-                "heun",
-                "ddim",
-                "lms",
-                "uni_pc",
-            ),
-            "scheduler": choices(
-                "normal", "karras", "exponential", "simple", "sgm_uniform", "ddim_uniform", "beta"
-            ),
+            "sampler_name": choices(*image_options.SAMPLERS, "dpmpp_sde", "ddim", "uni_pc"),
+            "scheduler": choices(*image_options.SCHEDULERS, "ddim_uniform"),
             "denoise": lambda x: _number(x, 0, 1),
         },
         decode: {"samples": {"KSampler": 0}, "vae": {"CheckpointLoaderSimple": 2, "VAELoader": 0}},
@@ -362,6 +440,10 @@ def validate(mode, model, prompt, options):
         raw = templates()["image"]["workflow"]
     if not isinstance(raw, dict) or not 1 <= len(raw) <= 20:
         raise GenerationError("Use a supported ComfyUI API workflow with up to 20 nodes.")
+    if image_options.IMAGE_FIELDS.intersection(options):
+        image_options.parse(options, comfy=True)
+        if mode != "image" or raw != templates()["image"]["workflow"]:
+            raise GenerationError("Use the image starter for advanced generation settings.")
     schema = _schema(mode)
     graph, outputs, positive, sampler = {}, [], [], []
     prefix = "aether_" + secrets.token_hex(12)
@@ -393,6 +475,8 @@ def validate(mode, model, prompt, options):
             clean[field] = prefix if field == "filename_prefix" else value
         if kind in _OUTPUTS[mode]:
             outputs.append(key)
+        if mode == "image" and kind == "CheckpointLoaderSimple" and clean["ckpt_name"] != model:
+            raise GenerationError("The workflow checkpoint must match the selected image model.")
         if kind == "KSampler":
             sampler.append(clean["positive"][0])
         if kind == "CLIPTextEncode" and inputs["text"] == "{{prompt}}":
@@ -422,6 +506,108 @@ def validate(mode, model, prompt, options):
     return graph, outputs[0], prefix
 
 
+def _configure_starter(call, graph, controls, image_index):
+    """Extend only the validated image starter with fixed, acyclic built-in nodes.
+
+    Imported workflows never receive the ability to create adapter chains. Resolve
+    each reference against a fresh list from the corresponding ComfyUI loader.
+    """
+    missing = "A component is unavailable. Scan ComfyUI again and review your selections."
+    sampler = graph["5"]["inputs"]
+    if controls.sampler:
+        sampler["sampler_name"] = controls.sampler
+    if controls.scheduler:
+        sampler["scheduler"] = controls.scheduler
+    clip = ["1", 1]
+    if controls.loras:
+        from .image_family import assess
+
+        model = graph["1"]["inputs"]["ckpt_name"]
+        selected = components(call, image_index, (model, [uid for uid, _ in controls.loras]))
+        assess(
+            selected["checkpoints"][0]["family"],
+            [entry["family"] for entry in selected["loras"]],
+            controls.confirm_unknown,
+        )
+        names = {entry["id"]: entry["label"] for entry in selected["loras"]}
+        for index, (uid, weight) in enumerate(controls.loras, 8):
+            key = str(index)
+            graph[key] = _node(
+                "LoraLoader",
+                model=sampler["model"],
+                clip=clip,
+                lora_name=names[uid],
+                strength_model=weight,
+                strength_clip=weight,
+            )
+            sampler["model"], clip = [key, 0], [key, 1]
+    if controls.clip_skip:
+        _builtin(call, "CLIPSetLastLayer")
+        graph["11"] = _node("CLIPSetLastLayer", clip=clip, stop_at_clip_layer=-controls.clip_skip)
+        clip = ["11", 0]
+    for key in ("2", "3"):
+        graph[key]["inputs"]["clip"] = clip
+    decode = graph["6"]["inputs"]
+    if controls.vae:
+        names = _component_names(call, "vae")
+        if controls.vae not in names:
+            raise GenerationError(missing)
+        graph["12"] = _node("VAELoader", vae_name=names[controls.vae])
+        decode["vae"] = ["12", 0]
+    if controls.vae_tiling:
+        required = _builtin(call, "VAEDecodeTiled")
+        defaults = {"tile_size": 512, "overlap": 64, "temporal_size": 64, "temporal_overlap": 8}
+        if set(required) - decode.keys() - defaults.keys():
+            raise GenerationError("This ComfyUI version needs different tiled VAE inputs.")
+        values = {key: value for key, value in defaults.items() if key in required}
+        graph["6"] = _node("VAEDecodeTiled", **decode, **values)
+
+
+def _check_image_files(graph, image_index):
+    """Shared loader folders can contain audio checkpoints and video decoders."""
+    wanted = {"checkpoints": set(), "vae": set()}
+    for node in graph.values():
+        if node["class_type"] == "CheckpointLoaderSimple":
+            wanted["checkpoints"].add(node["inputs"]["ckpt_name"])
+        elif node["class_type"] == "VAELoader":
+            wanted["vae"].add(node["inputs"]["vae_name"])
+    for group in image_index(wanted).values():
+        if any(entry.get("kind") in ("audio", "video") for entry in group):
+            raise GenerationError("Choose an image checkpoint and compatible image decoder.")
+
+
+def _initial_image(call, graph, controls, resolve_image):
+    """Replace only the starter's empty latent, after all other checks pass."""
+    upload = ComfyImage(controls.initial_png(resolve_image))
+    for kind, fields in (
+        ("LoadImage", {"image"}),
+        ("ImageScale", {"image", "upscale_method", "width", "height", "crop"}),
+        ("VAEEncode", {"pixels", "vae"}),
+    ):
+        if set(_builtin(call, kind)) != fields:
+            raise GenerationError("This ComfyUI version needs different image-to-image inputs.")
+    call.progress(0.12, "Sending the starting image to local ComfyUI…")
+    record = call.send("/api/upload/image", upload, timeout=20, limit=16 * 1024)
+    if (
+        record.get("name") != upload.filename
+        or record.get("subfolder") != ""
+        or record.get("type") != "input"
+    ):
+        raise GenerationError("ComfyUI returned an unexpected input path. Check its input folder.")
+    size = graph["4"]["inputs"]
+    graph["13"] = _node("LoadImage", image=upload.filename)
+    graph["14"] = _node(
+        "ImageScale",
+        image=["13", 0],
+        upscale_method="bicubic",
+        width=size["width"],
+        height=size["height"],
+        crop="disabled",
+    )
+    graph["4"] = _node("VAEEncode", pixels=["14", 0], vae=graph["6"]["inputs"]["vae"])
+    graph["5"]["inputs"]["denoise"] = controls.strength
+
+
 def _output(call, output, mode, prefix):
     for field in ("images", "videos", "audio", "gifs"):
         if not output.get(field):
@@ -436,11 +622,22 @@ def _output(call, output, mode, prefix):
         ):
             raise GenerationError("ComfyUI returned an unexpected output path.")
         query = urlencode({"filename": name, "type": "output", "subfolder": ""})
-        return media(call.send("/view?" + query, binary=True, limit=MEDIA_LIMIT, timeout=30), mode)
+        return media(
+            call.send("/api/view?" + query, binary=True, limit=MEDIA_LIMIT, timeout=30), mode
+        )
     raise GenerationError("No supported media in the ComfyUI output.")
 
 
-def generate(call: Call, mode: str, model: str, prompt: str, options: dict) -> dict:
+def generate(
+    call: Call,
+    mode: str,
+    model: str,
+    prompt: str,
+    options: dict,
+    *,
+    image_index=None,
+    resolve_image=None,
+) -> dict:
     graph, output_id, prefix = validate(mode, model, prompt, options)
     for node in graph.values():
         kind = node["class_type"]
@@ -450,8 +647,16 @@ def generate(call: Call, mode: str, model: str, prompt: str, options: dict) -> d
                 raise GenerationError(
                     f"Check the installed {field} filename in ComfyUI and the workflow."
                 )
+    controls = None
+    if image_options.IMAGE_FIELDS.intersection(options):
+        controls = image_options.parse(options, comfy=True)
+        _configure_starter(call, graph, controls, image_index)
+    if mode == "image" and image_index is not None:
+        _check_image_files(graph, image_index)
+    if controls and controls.init_image:
+        _initial_image(call, graph, controls, resolve_image)
     call.progress(0.15, "Sending workflow to ComfyUI…")
-    result = call.send("/prompt", {"prompt": graph}, timeout=20)
+    result = call.send("/api/prompt", {"prompt": graph}, timeout=20)
     identifier = result.get("prompt_id")
     if not isinstance(identifier, str) or not re.fullmatch("[A-Za-z0-9_-]{1,80}", identifier):
         raise GenerationError("ComfyUI did not accept this workflow.")
@@ -459,7 +664,7 @@ def generate(call: Call, mode: str, model: str, prompt: str, options: dict) -> d
     call.progress(0.22, "Waiting for ComfyUI…")
     while time.monotonic() - started < 1800:
         call.check()
-        history = call.send("/history/" + identifier, timeout=8).get(identifier)
+        history = call.send("/api/history/" + identifier, timeout=8).get(identifier)
         if history:
             status = history.get("status", {})
             if status.get("status_str") == "error" or status.get("completed") is False:

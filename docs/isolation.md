@@ -83,9 +83,9 @@ This test uses a temporary child process. It binds the same port independently o
 
 The optional helper writes a plain XML profile. It neither enables Windows features nor opens a virtual machine. Use a supported Windows PC, for example Windows 11 Pro, Enterprise or Education with hardware virtualization and [Windows Sandbox](https://learn.microsoft.com/windows/security/application-security/application-isolation/windows-sandbox/) already available. Windows Home users can use a disconnected VM.
 
-1. Verify the source of the Windows build and compare any published release checksum. Extract it to a dedicated folder on a fixed local drive. Keep `AetherSandbox.exe` next to the `Aether` directory. The directory itself should contain just `Aether.exe` and `_internal`, including `_internal\runtime\llama-server.exe`.
+1. Verify the source of the Windows build and compare its published checksum. Open the folder containing `AetherSandbox.exe` and the `Aether` subdirectory. For the default installer this is `%LOCALAPPDATA%\Programs\Aether Base` or `%LOCALAPPDATA%\Programs\Aether Full`. Keep the installation on a fixed local drive. The `Aether` directory itself should contain just `Aether.exe` and `_internal`, including `_internal\runtime\llama-server.exe`.
 2. Use the regular app to prepare a small chat GGUF, a full image checkpoint, or both in a dedicated library, then close the app. A library with only the files you need saves startup time and disk space.
-3. From the extracted directory in PowerShell, generate a new profile.
+3. From the folder containing the helper, use PowerShell to generate a new profile.
 
 ```powershell
 .\AetherSandbox.exe --app .\Aether --models "$env:USERPROFILE\.aether\models" --memory-mb 8192 --output .\Aether.wsb
@@ -103,6 +103,8 @@ The default `--workload chat` copies GGUF chat weights. For CPU image rendering 
 .\AetherSandbox.exe --app .\Aether --models "$env:USERPROFILE\.aether\models" --workload image --memory-mb 12288 --output .\AetherImage.wsb
 ```
 
+To include LoRAs and VAEs, add `--image-extras` to an image or both workload. This explicitly maps each nonempty `loras` and `vae` folder read-only and copies **all** its SafeTensors files into the guest. Use dedicated folders with only the files you want to share. Aether checks downloaded components against their stored hashes and validates selected local component files before rendering. Local additions have no publisher hash. Without this switch the component folders remain unmapped.
+
 Omit `--models` and use the default workload to inspect the interface in an empty guest. The helper refuses to overwrite an existing profile. Save the profile outside both the app and model folders. Use a local directory free of shortcuts, junctions, symbolic links, hard links and cloud sync placeholders.
 
 4. **Inspect the file in a text editor** before opening it with Windows Sandbox. Check that `Networking`, `ClipboardRedirection`, `AudioInput`, `VideoInput`, `PrinterRedirection` and `VGpu` each say `Disable`. Every mapped folder should say `ReadOnly` is `true`. The launch command should use only fixed guest paths and include `--offline`.
@@ -110,7 +112,7 @@ Omit `--models` and use the default workload to inspect the interface in an empt
 
 ### What the guest can read
 
-The app folder is mapped read-only as `C:\AetherApp`. With `--models`, read-only mappings expose the library's **entire** `.index` and the selected weights folders. Chat maps `gguf`, image maps `checkpoints` and both maps the two folders. Use a separate library with only your chosen files. The index can reveal metadata about other installed models. The image option requires a dedicated checkpoints folder containing only image checkpoints. A fixed guest command copies the metadata and selected weights to `C:\AetherData`, where Aether can create temporary files without modifying the host library. Aether checks each file's hash before starting chat or rendering an image.
+The app folder is mapped read-only as `C:\AetherApp`. With `--models`, read-only mappings expose the library's **entire** `.index` and the selected weights folders. Chat maps `gguf`, image maps `checkpoints` and both maps the two folders. Use a separate library with only your chosen files. The index can reveal metadata about other installed models. The image option requires a dedicated checkpoints folder containing only image checkpoints. A fixed guest command copies the metadata and selected weights to `C:\AetherData`, where Aether can create temporary files without modifying the host library. Aether checks the hash of each selected managed file before starting chat or rendering an image.
 
 The helper checks layout, paths, metadata consistency, sizes and basic file signatures. These checks cannot authenticate a publisher or certify a model. Mappings remain live. Recheck the folders before every session and regenerate the profile after moving or changing them. The profile reveals local paths, so keep it private. Never add credentials or sensitive files to mapped directories.
 

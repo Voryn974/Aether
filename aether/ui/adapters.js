@@ -1,0 +1,91 @@
+import { box, btn, chip, heading, hint, make, para, row, stack, tool } from "./kit.js";
+
+import { launchCommand, loraSuggestions } from "./adapter-options.js";
+
+export function loraCatalog({ family, choose, blocked, lookup }) {
+  const categories = ["All", ...new Set(loraSuggestions.map((item) => item.family))];
+  const filters = box("tabs");
+  for (const name of categories) {
+    const button = btn(name, null, () => choose(name), name === family ? "chosen" : "");
+    button.setAttribute("aria-pressed", String(name === family));
+    filters.append(button);
+  }
+  const cards = box("cards");
+  for (const item of loraSuggestions) {
+    if (family !== "All" && item.family !== family) continue;
+    const view = btn("View LoRAs", "right", () => lookup(item.repo), "subtle");
+    view.disabled = blocked;
+    cards.append(
+      box(
+        "card model stack",
+        row(chip(item.family)),
+        box("grow", heading(item.name), hint(item.repo), para(item.note)),
+        row(hint("Hugging Face"), view),
+      ),
+    );
+  }
+  return stack(
+    heading("LoRAs for images"),
+    para(
+      "Pick an adapter for your checkpoint. Studio checks each selected file and lets you adjust its strength.",
+    ),
+    filters,
+    cards,
+    hint(
+      "Family labels here describe the publishers’ intended base models. Studio checks the files you actually select. Some FLUX workflows require separate components that the simple checkpoint loader cannot use.",
+    ),
+  );
+}
+
+export function comfyGuide(hardware, copy) {
+  const { os, comfy_config: config } = hardware;
+  const portable = os === "Windows";
+  const guide = stack(
+    para(
+      "Use a trusted local ComfyUI installation. Aether builds the workflow for you. The separate On-device image engine also works without ComfyUI.",
+    ),
+    row(
+      heading("1. Get ComfyUI"),
+      tool("Copy installation guide URL", "copy", () =>
+        copy("https://docs.comfy.org/installation/desktop"),
+      ),
+    ),
+    hint(
+      "For an existing Desktop install, set the server to 127.0.0.1 on port 8188. If your files are already in its model folders, skip to step 3.",
+    ),
+    row(
+      heading("2. Share Aether’s model library"),
+      tool("Copy library configuration path", "copy", () => copy(config)),
+    ),
+    make("pre", "", config),
+    hint(
+      "This generated configuration points to downloaded weights. Use it with a local installation that you trust. Restart ComfyUI after adding it.",
+    ),
+  );
+  function command(label, portableBuild) {
+    const text = launchCommand(os, config, portableBuild);
+    if (!text) return;
+    guide.append(
+      row(
+        hint(label),
+        tool("Copy " + label, "copy", () => copy(text)),
+      ),
+      make("pre", "", text),
+    );
+  }
+  if (portable) command("PowerShell in the portable ComfyUI folder", true);
+  command(
+    (portable ? "PowerShell" : "Terminal") + " in the ComfyUI folder with its Python environment active",
+    false,
+  );
+  guide.append(
+    heading("3. Connect and generate"),
+    para(
+      "Open Create studio, choose Image and ComfyUI, then connect or scan again. Pick a full checkpoint, add optional LoRAs and enter your prompt.",
+    ),
+    hint(
+      "Use standalone .safetensors files at the top level of checkpoints, loras and vae. Aether only contacts the local server. ComfyUI manages its own history, network access, GPU and input files.",
+    ),
+  );
+  return make("details", "meta comfy-guide", make("summary", "", "Set up ComfyUI"), guide);
+}

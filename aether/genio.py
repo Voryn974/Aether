@@ -11,6 +11,7 @@ import binascii
 import http.client
 import json
 import re
+import secrets
 import socket
 import ssl
 import sys
@@ -174,6 +175,30 @@ def _interruptible(sock, cancelled: Callable[[], bool], timeout: float):
             raise GenerationError("Provider took too long to respond.") from None
 
 
+@dataclass(frozen=True)
+class ComfyImage:
+    """A single sanitized image. The client never chooses a server path or filename."""
+
+    png: bytes = field(repr=False)
+    filename: str = field(default_factory=lambda: f"aether_{secrets.token_hex(16)}.png", init=False)
+
+    def multipart(self):
+        if (
+            not isinstance(self.png, bytes)
+            or len(self.png) > 8 * MIB
+            or not self.png.startswith(b"\x89PNG\r\n\x1a\n")
+        ):
+            raise GenerationError("Choose a valid starting image.")
+        boundary = secrets.token_hex(24)
+        prefix = (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="image"; filename="{self.filename}"\r\n'
+            "Content-Type: image/png\r\n\r\n"
+        ).encode("ascii")
+        payload = prefix + self.png + f"\r\n--{boundary}--\r\n".encode("ascii")
+        return f"multipart/form-data; boundary={boundary}", payload
+
+
 @dataclass
 class Call:
     provider: str
@@ -205,7 +230,7 @@ class Call:
     def send(
         self,
         path: str,
-        body: dict | None = None,
+        body: dict | ComfyImage | None = None,
         *,
         timeout: int = 240,
         binary: bool = False,
@@ -216,7 +241,12 @@ class Call:
         if not path.startswith("/") or path.startswith("//"):
             raise GenerationError("Invalid provider endpoint.")
         try:
-            payload = None if body is None else json.dumps(body, allow_nan=False).encode()
+            if isinstance(body, ComfyImage):
+                if self.provider != "comfy" or path != "/api/upload/image" or binary:
+                    raise GenerationError("Starting images can only be uploaded to local ComfyUI.")
+                headers["Content-Type"], payload = body.multipart()
+            else:
+                payload = None if body is None else json.dumps(body, allow_nan=False).encode()
             if self.provider in LOCAL_PORTS:
                 port = LOCAL_PORTS[self.provider]
                 if self.worker:

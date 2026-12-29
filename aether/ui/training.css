@@ -1,0 +1,85 @@
+/* The training dialog is shared by on-device and ComfyUI image workflows. */
+dialog.studio-train {
+  width: min(620px, 96vw);
+}
+.studio-train .train-card {
+  border-radius: 14px;
+  padding: 14px;
+  background: var(--field);
+  border: 1px solid var(--edge);
+}
+.studio-train .train-card strong,
+.studio-train code {
+  overflow-wrap: anywhere;
+}
+.studio-train .train-step {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  align-items: baseline;
+  gap: 9px;
+}
+.studio-train .train-step span {
+  display: inline-grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  color: var(--accent);
+  background: var(--selected);
+  font-weight: 720;
+  font-size: 12px;
+}
+.studio-train .train-inputs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.studio-train .train-summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 20px;
+  row-gap: 10px;
+  font-size: 13px;
+  margin: 0;
+}
+.studio-train .train-summary dt {
+  color: var(--muted);
+}
+.studio-train .train-summary dd {
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+.studio-train .train-rights {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+}
+.studio-train .train-rights input {
+  flex: none;
+  margin-top: 4px;
+}
+.studio-train #dialogactions {
+  flex-wrap: wrap;
+}
+@media (max-width: 540px) {
+  .studio-train .train-inputs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* A local trainer reports completion but no percentage through its history route. */
+.studio-train progress:indeterminate {
+  background: linear-gradient(105deg, var(--lift-hi) 35%, var(--accent), var(--lift-hi) 65%) 100% 0 /
+    300% 100%;
+}
+.studio-train progress:indeterminate::-webkit-progress-bar {
+  background: transparent;
+}
+:root[data-motion="on"] .studio-train progress:indeterminate {
+  animation: training-wait 2.4s ease-in-out infinite;
+}
+@keyframes training-wait {
+  to {
+    background-position: 0 0;
+  }
+}

@@ -28,15 +28,42 @@ Speech uses fixed executable paths. On Linux the binary must be installed under 
 See an [example rendered locally](screenshots/local-render.png) with Stable Diffusion 1.5 at 384 × 384, twelve steps and seed 724 inside a Linux network namespace.
 
 1. Install a full [Stable Diffusion 1.5 or SDXL checkpoint](models.md) in Model library. A standalone UNet, LoRA or VAE cannot supply a complete pipeline.
-2. In **Create studio**, choose **Image** and **On-device image**. Select the installed checkpoint. Try a 512 × 512 landscape at 24 steps and guidance 7.
-3. Enter plain text, review the selected model and confirm the render. Each prompt can contain up to 4,096 characters. Omit paths, slashes, URLs, tags, model directives and command flags. Your optional negative prompt follows the same rules.
-4. Save the resulting PNG if you want to keep it. CPU generation can take minutes. Stop ends the local process. Aether stops renders that exceed 30 minutes.
+2. In **Create studio → Image**, choose **On-device image** and select the installed checkpoint. Start with 512 × 512 pixels, 24 steps and guidance 7. The render device defaults to CPU. Choose an available GPU or adjust individual stages in **Advanced device settings**.
+3. Enter a plain text prompt. The expanded prompt and optional negative prompt each allow up to 4,096 characters. Omit paths, slashes, URLs, model directives, tags and command flags. Select adapters separately.
+4. Choose **Generate image**, review the model, device, controls and expanded text for each image, then confirm. CPU generation can take minutes. **Stop** ends the local process and cancels remaining iterations. Aether stops an on-device render that exceeds 30 minutes.
+5. Save any PNG you want to keep. The session gallery holds up to six recent outputs or 128 MiB across media types. Select an image to see its settings. **Reuse settings** restores the expanded prompt, seed, checkpoint and local controls. **New seed** prepares another take with a random seed. Engine versions and hardware can affect reproducibility.
 
-Each side must be 256–1024 pixels in increments of 8. Use 1–100 steps and guidance between 0 and 30. Set the seed to -1 to randomize or enter a number from 0 to 4294967295. The on-device preview shows the seed actually used. Choose **Reuse settings** to restore that seed, the prompt, negative prompt, model, dimensions, steps and guidance to the form. The settings are session-only and are stripped from the exported PNG. Results can vary between engine versions and hardware.
+### Text-to-image and image-to-image
 
-Aether verifies the installed checkpoint and runs [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) directly in single-image mode. No ComfyUI service is needed. For a manual installation, make a trusted `sd-cli` executable available on PATH with its matching libraries. The adapter requires support for `--prompt-file`, `--negative-prompt-file`, `--disable-image-metadata` and `--mmap`.
+Leave the starting image empty for text-to-image. For a variation, choose **Add starting image** with a JPEG, PNG or WebP. Aether prepares a flattened PNG up to 1,536 pixels per side and 8 MiB, discarding embedded metadata. Check the preview and match the aspect ratio to avoid stretching. Lower **Denoise strength** for a closer variation or increase it for a more substantial change. At 100% the result can lose most of its resemblance to the source.
 
-The prompts and PNG exist in a private temporary directory during rendering. Prompts stay out of the command line. Aether discards engine logs, disables image metadata, and returns only the validated structural PNG chunks. It cleans up the directory on normal completion, cancellation or handled failure. A crash or forced shutdown can leave temporary files. The engine receives no cloud credentials. For an OS-enforced network boundary, use [isolation](isolation.md).
+The direct renderer receives a temporary copy. **ComfyUI keeps a separate copy of the starting image for each submitted iteration** in its input directory. This file can remain even if a render fails after transfer. Remove those copies in ComfyUI when you no longer need them. Cloud image requests do not include this local starting image.
+
+### LoRAs and VAEs
+
+Open **LoRAs & VAE**. Use the [Model library](models.md#image-components) to download or import compatible components. A LoRA adapts the base model to a particular style, subject or sampling process. A VAE decodes the model’s latent representation into visible pixels. Check each component’s base model and license. A mismatched component may be ignored, produce a poor image or make the render fail. Some engines apply only part of a trained adapter. Compare a fixed seed with and without it, and try the same engine used for training if details are missing.
+
+- Choose **Add LoRA** for each adapter, up to three. Start with weight 1 and adjust one at a time. The range is −2 to 2. Negative weights can reduce a learned effect. Remove the adapter to disable it. Include any trigger words specified by its publisher.
+- Leave **VAE decoder** on **From checkpoint** unless you have a compatible standalone decoder. **Tile VAE decoding** can reduce peak memory use. It may change the image and increase render time.
+- To train a new adapter on your own images, see [LoRA fine-tuning](training.md). Training needs a separate local ComfyUI installation. You can use its resulting adapter in the on-device renderer.
+
+Aether checks model families before applying LoRAs. A known mismatch or conflicting family evidence blocks the request. If information is missing, review the model cards and confirm that combination explicitly. A family match cannot guarantee engine support, exact checkpoint compatibility or image quality. Check VAE compatibility separately.
+
+For a quick example, select Stable Diffusion 1.5, add the matching LCM LoRA at weight 1 and set **Sampler** to LCM. Try 4–8 steps and guidance 1. Keep the default VAE until the combination works. These settings are specific to the adapter.
+
+### Compare samples
+
+**Generation settings** includes a sampler, scheduler, CLIP skip and negative prompt. Keep the engine defaults unless a model specifies particular settings. CLIP skip 1 uses the last text encoder layer and 2 goes back one layer. The on-device engine also offers **Seamless tiling** for repeating textures along the horizontal axis, vertical axis or both. This is independent of VAE memory tiling.
+
+Set each side to 256–1024 pixels in increments of 8 for direct renders. Select 1–100 steps and guidance from 0 to 30. Enter a seed from 0 to 4294967295 or use −1 for a random seed. With the on-device renderer or ComfyUI image starter, choose **Iterations** from 1 to 6. Aether processes the images one at a time after one review.
+
+See [Studio image controls](studio.md) for wildcard examples, reusing settings and comparing guidance or step counts while keeping the prompt and seed fixed. When using a cloud provider, review the expanded prompt before sending. Only one image is requested per approval. Local adapters, wildcard lists and hardware settings stay on this device.
+
+### Local engine and privacy
+
+Aether verifies the installed checkpoint and runs [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) directly in single-image mode. No ComfyUI service is needed. For a manual installation, use a trusted `sd-cli` executable with matching libraries on PATH. The adapter needs support for `--prompt-file`, `--negative-prompt-file`, `--disable-image-metadata`, `--backend` and `--mmap`. Use a version supporting all requested controls.
+
+Aether uses a private temporary directory for prompts, the starting image, selected adapters, an optional VAE and the resulting PNG. Prompts stay off the command line. Aether discards engine logs, disables image metadata and keeps only validated structural PNG chunks. Normal completion, cancellation and handled failures remove these temporary files. A crash or forced shutdown can leave copies. The engine receives no cloud credentials. For an OS-enforced network boundary, see [isolation](isolation.md).
 
 ## Images, video and sound with ComfyUI
 
@@ -46,7 +73,9 @@ Aether submits a local workflow through the [ComfyUI server API](https://docs.co
 python main.py --listen 127.0.0.1 --port 8188 --disable-auto-launch --disable-all-custom-nodes --disable-api-nodes --disable-metadata
 ```
 
-The server also needs access to your weights. See [model storage and configuration](models.md) for the model library’s extra paths file or place each file in the matching ComfyUI model directory. The workflow templates use installed filenames from the library when the repository and filename match the expected assets. Refresh a template after changing the library.
+ComfyUI 0.50.0 also supports `--offline` in place of `--disable-api-nodes`. The server needs access to your weights. Follow [model storage and configuration](models.md) to use the library’s extra paths file, or place each file in the matching ComfyUI model directory. Aether looks up installed filenames when possible.
+
+For still images, scan ComfyUI for installed checkpoints, LoRAs and VAEs. The starter supports the same sampler, scheduler, CLIP skip, LoRA, VAE and iteration controls as the on-device engine. ComfyUI manages its own compute device. Aether checks the selected names against the advertised built-in loaders before submission. It adds fixed LoraLoader, CLIPSetLastLayer, VAELoader or VAEDecodeTiled nodes only when needed. Image-to-image uses the local `/api/upload/image` endpoint with a generated filename, then runs LoadImage, ImageScale and VAEEncode before sampling. Custom workflows keep their own graph and run one image at a time. Use **Workflow JSON → Use starter → Apply workflow** to return to the standard controls.
 
 | Starter | Files under ComfyUI/models | Result |
 | --- | --- | --- |
@@ -62,10 +91,10 @@ For the [Stable Audio starter](https://docs.comfy.org/tutorials/audio/stable-aud
 
 Use an API-format JSON graph with numeric string node IDs. The regular canvas export is a different format. Begin with the supplied template for the selected mode. Aether rebuilds a restricted graph and discards editor metadata. It accepts a single connected pipeline of up to 20 nodes, one KSampler, one output and batch size 1. Supported node families are listed below.
 
-- Loaders include CheckpointLoaderSimple, CLIPLoader, UNETLoader and VAELoader. Select a plain `.safetensors` basename. Folders, pickle checkpoints, embedding references and custom loaders are unsupported.
+- Loaders include CheckpointLoaderSimple, CLIPLoader, UNETLoader and VAELoader. Select a plain `.safetensors` basename. Each image checkpoint in the graph must match the selected model. Folders, pickle checkpoints, embedding references and custom loaders are unsupported.
 - Encoding and sampling use CLIPTextEncode, optional ModelSamplingSD3, a mode-specific empty latent node and KSampler. The latent nodes are EmptyLatentImage, EmptyLatentAudio and EmptyHunyuanLatentVideo.
 - Decoding uses VAEDecode or VAEDecodeAudio. Output uses SaveImage, SaveAudio, SaveAudioAdvanced with FLAC or WAV, SaveAnimatedWEBP, or CreateVideo with SaveVideo. Node versions vary. Use the bundled template if an export has additional inputs or different codec controls.
-- Use a simple alphanumeric `filename_prefix` such as `aether`. Aether replaces it with a unique name and accepts only the matching file from ComfyUI's output root. Graphs cannot load local input files or fetch URLs.
+- Use a simple alphanumeric `filename_prefix` such as `aether`. Aether replaces it with a unique name and accepts only the matching file from ComfyUI's output root. Imported graphs cannot load local input files, add LoRA nodes or fetch URLs.
 
 Each placeholder occupies an entire JSON string value. `{{prompt}}` must be the positive CLIP text. `{{negative}}` can fill the negative CLIP text. `{{model}}` selects the current image checkpoint. Numeric placeholders `{{width}}`, `{{height}}`, `{{steps}}`, `{{cfg}}` and `{{seed}}` work only in their corresponding fields. Literal graph settings take precedence over the sliders. Keep sampler settings within these ranges.
 
@@ -102,4 +131,4 @@ All media results are limited to 64 MiB. The app checks file signatures before r
 
 ## Verification
 
-Run `python -m unittest tests.test_generation tests.test_cloud_models tests.test_diffusion`. The tests use simulated provider replies, a simulated local renderer and a temporary loopback HTTP server. They need no credentials, model downloads or GPU. Live availability, billing, model IDs, local model compatibility and codec support can vary by installation.
+From the developer Git checkout, run `python -m unittest tests.test_generation tests.test_cloud_models tests.test_diffusion tests.test_image_controls`. These checks use simulated providers, tiny synthetic tensor fixtures and a temporary loopback HTTP server. Release downloads omit the test suite. Live availability, billing, model IDs, local model compatibility and codec support can vary by installation.

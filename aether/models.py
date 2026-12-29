@@ -34,20 +34,14 @@ from typing import NamedTuple
 import psutil
 
 from .genio import COMMITTEE_LIMIT, tls_context
+from .image_components import Component
+from .image_options import ImageOptions
+from .model_files import COMFY_FOLDERS, MANAGED_NAME, UNAVAILABLE_ATTRIBUTES, safetensors_category
 
 _MIB = 1024**2
 _GIB = 1024**3
 _HEADROOM = 256 * _MIB
 _HOST, _PORT, _MODEL = "127.0.0.1", 8086, "aether-local"
-_COMFY = (
-    "checkpoints",
-    "diffusion_models",
-    "vae",
-    "text_encoders",
-    "clip_vision",
-    "loras",
-    "controlnet",
-)
 
 
 class _Suggestion(NamedTuple):
@@ -125,6 +119,36 @@ _CATALOG = (
         "checkpoints",
     ),
     _Suggestion(
+        "latent-consistency/lcm-lora-sdv1-5",
+        "LCM LoRA · SD 1.5",
+        "image",
+        "Adapter for faster SD 1.5 images. Try LCM, 4–8 steps and guidance 1.",
+        "openrail++",
+        "pytorch_lora_weights.safetensors",
+        134_621_556,
+        "loras",
+    ),
+    _Suggestion(
+        "stabilityai/sd-vae-ft-mse-original",
+        "MSE VAE · SD 1.5",
+        "image",
+        "Optional replacement decoder for SD 1.x. Requires a compatible checkpoint.",
+        "mit",
+        "vae-ft-mse-840000-ema-pruned.safetensors",
+        334_641_190,
+        "vae",
+    ),
+    _Suggestion(
+        "madebyollin/sdxl-vae-fp16-fix",
+        "FP16 VAE · SDXL",
+        "image",
+        "Optional replacement decoder for SDXL. Select sdxl.vae.safetensors.",
+        "mit",
+        "sdxl.vae.safetensors",
+        334_641_162,
+        "vae",
+    ),
+    _Suggestion(
         "Comfy-Org/stable-audio-open-1.0",
         "Stable Audio Open",
         "audio",
@@ -192,8 +216,10 @@ def _tool(name: str) -> Path | None:
         bundled = (
             Path(sys._MEIPASS) / ("runtime" if name == "llama-server" else "diffusion") / filename
         )
-        compatible = True
-        if name == "sd-cli" and sys.platform == "darwin":
+        # The two bundled macOS engine archives contain Apple silicon binaries.
+        # Intel builds can instead discover separately installed native engines.
+        compatible = sys.platform != "darwin" or platform.machine().lower() == "arm64"
+        if compatible and name == "sd-cli" and sys.platform == "darwin":
             # This specific upstream image release targets macOS 26. Earlier
             # Macs can use another compatible local installation or ComfyUI.
             major = platform.mac_ver()[0].split(".")[0]
@@ -535,7 +561,7 @@ class _Artifact:
             or not _SHA.fullmatch(self.sha256)
             or type(self.size) is not int
             or not 8 < self.size < 2**63
-            or self.kind not in ("chat", "image", "video", "audio", "other")
+            or self.kind not in ("chat", "image", "video", "audio", "other", "lora")
             or not isinstance(self.license, str)
             or len(self.license) > 100
         ):
@@ -558,17 +584,7 @@ class _Artifact:
             if self.kind == "chat" and not re.search(r"mmproj|projector|adapter|lora|-be\.", name):
                 return "gguf"
             return "unclassified"
-        if self.repo.lower() == "google-t5/t5-base" and self.file == "model.safetensors":
-            return "text_encoders"
-        if "lora" in name:
-            return "loras"
-        if len(parts) > 1 and parts[-2] in _COMFY:
-            return parts[-2]
-        if self.kind in ("image", "video", "audio") and (
-            len(parts) == 1 or parts[-2] == "all_in_one"
-        ):
-            return "checkpoints"
-        return "unclassified"
+        return safetensors_category(self.repo, self.file, self.kind)
 
     @property
     def local_name(self):
@@ -580,6 +596,7 @@ class _Artifact:
     def describe(self, hw, path=None):
         return {
             **asdict(self),
+            "kind": "image" if self.kind == "lora" else self.kind,
             "id": self.id,
             "format": self.format,
             "category": self.category,
@@ -671,12 +688,37 @@ def _artifacts(repo, data):
     siblings = data.get("siblings")
     if not siblings or not isinstance(siblings, list):
         raise ValueError("Missing file metadata.")
+    # A single adapter in a LoRA-tagged repository can have an arbitrary
+    # filename. Never reclassify a whole mixed repository based on its tags.
+    tags = data.get("tags")
+    lone_adapter = (
+        kind in ("image", "other")
+        and isinstance(tags, list)
+        and "lora" in tags
+        and sum(
+            1
+            for sibling in siblings
+            if isinstance(sibling, dict)
+            and isinstance(sibling.get("rfilename"), str)
+            and sibling["rfilename"].lower().endswith(".safetensors")
+        )
+        == 1
+    )
     for entry in siblings:
         if not isinstance(entry, dict) or not _file_ok(entry.get("rfilename")):
             continue
         lfs = entry.get("lfs")
         if not isinstance(lfs, dict) or lfs.get("size") != entry.get("size"):
             continue
+        item_kind = kind
+        filename = entry["rfilename"]
+        if (
+            lone_adapter
+            and "/" not in filename
+            and filename.lower().endswith(".safetensors")
+            and safetensors_category(repo, filename, kind) in ("checkpoints", "unclassified")
+        ):
+            item_kind = "lora"
         try:
             item = _Artifact(
                 data["id"],
@@ -684,7 +726,7 @@ def _artifacts(repo, data):
                 entry["rfilename"],
                 entry["size"],
                 lfs["sha256"],
-                kind,
+                item_kind,
                 terms,
             )
         except (KeyError, TypeError, ValueError):
@@ -737,10 +779,7 @@ def _regular(path: Path, directory=False) -> bool:
     except FileNotFoundError:
         return False
     check = stat.S_ISDIR if directory else stat.S_ISREG
-    if (
-        not check(info.st_mode)
-        or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
-    ):
+    if not check(info.st_mode) or getattr(info, "st_file_attributes", 0) & UNAVAILABLE_ATTRIBUTES:
         raise ValueError("Unexpected link or special file in model storage.")
     return True
 
@@ -820,6 +859,17 @@ def _smoke_test(proc, key, cancelled, *, worker=0):
     _cancel(cancelled)
 
 
+class _ImageFile(NamedTuple):
+    category: str
+    path: Path
+    uid: str = ""
+    digest: str = ""
+    kind: str = "image"
+
+    def component(self) -> Component:
+        return Component.inspect(self.category, self.path, self.uid, self.digest)
+
+
 class ModelHub:
     """One dedicated library and one managed runtime.
 
@@ -848,13 +898,13 @@ class ModelHub:
         if worker:
             # A short-lived committee worker only reads the existing library.
             return
-        for name in (*_COMFY, ".index", "gguf"):
+        for name in (*COMFY_FOLDERS, ".index", "gguf"):
             self._folder(name)
         config = (
             "aether:\n  base_path: "
             + json.dumps(str(self.root), ensure_ascii=False)
             + "\n"
-            + "".join(f"  {name}: {name}\n" for name in _COMFY)
+            + "".join(f"  {name}: {name}\n" for name in COMFY_FOLDERS)
         )
         if not _regular(self.comfy_config) or _read(self.comfy_config) != config.strip():
             _write_private(self.comfy_config, config)
@@ -880,7 +930,7 @@ class ModelHub:
             self._gpus = _graphics()
             self._gpu_time = time.monotonic()
         renderer = _tool("sd-cli")
-        # The pinned x86 builds of sd-cli use the CPU, even on machines with a GPU.
+        # Estimate the bundled x64 CPU default. Studio can select a supported GPU.
         cpu_renderer = bool(
             renderer
             and getattr(sys, "frozen", False)
@@ -929,6 +979,12 @@ class ModelHub:
         if item.id != model_id:
             raise ValueError("Local model identity mismatch.")
         path = self._path(item)
+        if item.format == "safetensors" and not _regular(path):
+            # Older libraries routed some adapters and VAEs to checkpoints.
+            # Keep those files usable without silently moving the user's data.
+            previous = "loras" if "lora" in item.file.lower().split("/")[-1] else "checkpoints"
+            if previous != item.category:
+                path = self._folder(previous) / item.local_name
         if not _regular(path) or path.stat().st_size != item.size:
             raise ValueError("Missing or truncated model file.")
         return item, path
@@ -944,6 +1000,112 @@ class ModelHub:
             except (OSError, ValueError):
                 continue
         return sorted(results, key=lambda entry: (entry["kind"], entry["file"]))
+
+    def _image_files(self):
+        """List managed downloads and local additions without following directory links."""
+        for manifest in self._folder(".index").glob("*.json"):
+            try:
+                item, path = self._installed(manifest.stem)
+                if item.category == "checkpoints" and item.kind == "image":
+                    yield _ImageFile(item.category, path, item.id, item.sha256)
+                elif item.category in ("loras", "vae") and item.kind in ("image", "other", "lora"):
+                    yield _ImageFile(item.category, path, item.id, item.sha256)
+                elif item.category in ("checkpoints", "loras", "vae") and item.kind in (
+                    "audio",
+                    "video",
+                ):
+                    # A ComfyUI loader can mix several media types in one list.
+                    yield _ImageFile(item.category, path, item.id, item.sha256, item.kind)
+            except (ValueError, OSError):
+                continue
+        for category in ("loras", "vae"):
+            for path in self._folder(category).glob("*.safetensors"):
+                if MANAGED_NAME.search(path.name):
+                    continue
+                yield _ImageFile(category, path)
+
+    def image_index(self, names: dict[str, set[str]] | None = None) -> dict:
+        """Look up local families without building paths from client or service input."""
+        from .image_family import inspect_file
+
+        result = {"loras": [], "vae": [], "checkpoints": []}
+        for file in self._image_files():
+            category, path = file.category, file.path
+            if names is not None and (
+                path.parent.name != category or path.name not in names.get(category, set())
+            ):
+                continue
+            try:
+                if file.kind in ("audio", "video"):
+                    if names is None:
+                        continue
+                    entry = {"label": path.name, "kind": file.kind}
+                elif category == "checkpoints":
+                    entry = {"id": file.uid, "label": path.name, "family": inspect_file(path)}
+                else:
+                    entry = file.component().describe()
+            except (ValueError, OSError):
+                continue
+            entries = result[category]
+            if len(entries) >= 1024:
+                raise ValueError("Reduce each image component folder to 1,024 files or fewer.")
+            entries.append(entry)
+        for entries in result.values():
+            entries.sort(key=lambda entry: entry["label"].casefold())
+        return result
+
+    def image_components(self) -> dict:
+        """Only the opaque ID and display information cross the UI boundary."""
+        from .render_devices import devices
+
+        result = self.image_index()
+        result["devices"] = devices(_tool("sd-cli"))
+        return result
+
+    def resolve_components(self, controls: ImageOptions) -> dict[str, Component]:
+        """Resolve only selected IDs while image_model holds the library lock."""
+        requested = {uid: "loras" for uid, _ in controls.loras}
+        if controls.vae:
+            requested[controls.vae] = "vae"
+        result = {}
+        if requested:
+            for file in self._image_files():
+                if (
+                    file.kind != "image"
+                    or file.category == "checkpoints"
+                    or (file.uid and file.uid not in requested)
+                ):
+                    continue
+                try:
+                    component = file.component()
+                except (ValueError, OSError):
+                    continue
+                if requested.get(component.id) == file.category:
+                    result[component.id] = component
+            if result.keys() != requested.keys():
+                raise ValueError(
+                    "An image component is unavailable. Refresh the list and reselect it."
+                )
+        return result
+
+    def import_image_component(self, chosen: Path, category: str) -> dict:
+        """Copy a local component chosen in a native file picker. Never replace a file."""
+        with self._writing():
+            try:
+                component = Component.inspect(category, chosen)
+                if MANAGED_NAME.search(chosen.name):
+                    raise ValueError("Rename the file to remove its reserved library ID suffix.")
+                target = self._folder(category) / chosen.name
+                component.publish(target)
+                return Component.inspect(category, target).describe()
+            except FileExistsError:
+                raise ValueError(
+                    "A component with this name already exists. Choose a new name."
+                ) from None
+            except OSError:
+                raise ValueError(
+                    "Cannot copy the component. Check local file access and storage."
+                ) from None
 
     def lookup(self, repo: str, cancelled: Callable[[], bool] = lambda: False) -> list[dict]:
         """Query one public repository and rank its supported files by estimated fit."""

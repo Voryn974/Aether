@@ -1,0 +1,1115 @@
+// Studio keeps drafts, wildcard lists and a bounded gallery only for this session.
+import {
+  $,
+  box,
+  make,
+  row,
+  stack,
+  para,
+  hint,
+  heading,
+  chip,
+  spacer,
+  btn,
+  tool,
+  field,
+  input,
+  format,
+  group,
+  section,
+  notice,
+  toast,
+  problem,
+  modal,
+  closeModal,
+  confirmAction,
+  editArea,
+  numberField,
+} from "./kit.js";
+import { icon } from "./icons.js";
+import {
+  addLora,
+  componentsPanel,
+  devicePanel,
+  imageSettings,
+  labelsFor,
+  menu,
+  promptField,
+} from "./studio-controls.js";
+import {
+  COMPUTE_DEFAULTS,
+  MAX_TAKES,
+  imagePlan,
+  samplerSettings,
+  starterLists,
+  workflowModel,
+} from "./studio-plan.js";
+import { advancedDevice, describeCompute } from "./studio-device.js";
+import { checkLoras, checkpointFamily } from "./studio-families.js";
+import { connectPanel, simplePresets, viewSwitch } from "./studio-presets.js";
+import { pickedSource, sourceLabel, sourcePanel, sourceReview } from "./studio-source.js";
+import { pickSource, prepareSource } from "./studio-raster.js";
+
+const mediaNames = { image: "Image", speech: "Speech", video: "Video", audio: "Sound" };
+const examples = {
+  image: "Describe a scene, style and lighting…",
+  speech: "Write the words to read aloud…",
+  video: "Describe the scene and camera movement…",
+  audio: "Describe a sound or atmosphere…",
+};
+const extensions = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+  "audio/wav": "wav",
+  "audio/mpeg": "mp3",
+  "audio/flac": "flac",
+  "video/mp4": "mp4",
+  "video/webm": "webm",
+};
+const emptyComponents = { loras: [], vae: [] };
+const maxGalleryBytes = 128 * 1024 * 1024;
+const loraFull = "LoRA imported. Remove an active LoRA to add another.";
+
+function defaultDraft(provider) {
+  return {
+    provider,
+    prompt: "",
+    negative: "",
+    width: 512,
+    height: 512,
+    steps: 24,
+    cfg: 7,
+    seed: -1,
+    strength: 0.65,
+    iterations: 1,
+    vary: "seed",
+    end: 12,
+  };
+}
+
+function selectProvider(draft, next) {
+  if (next === draft.provider) return;
+  draft.previousModels = { ...draft.previousModels, [draft.provider]: draft.model };
+  draft.provider = next;
+  draft.model = draft.previousModels[next] || "";
+  draft.voice = "";
+}
+
+function limit(provider, mode) {
+  if (provider === "diffusion") return 4096;
+  return mode === "speech" || mode === "video" ? 4000 : 32768;
+}
+
+function saveMedia(item) {
+  const link = make("a");
+  link.href = item.url;
+  link.download = "Aether." + extensions[item.mime];
+  link.click();
+}
+
+function summary(settings) {
+  return (
+    settings.width +
+    " × " +
+    settings.height +
+    " · Seed " +
+    settings.seed +
+    " · " +
+    settings.steps +
+    " steps · CFG " +
+    settings.cfg
+  );
+}
+
+async function review(target, runs, note, source) {
+  const detail = stack(heading(note.model), ...note.labels.map((label) => hint(label)));
+  detail.classList.add("studio-review");
+  if (note.fit) detail.append(hint(note.fit));
+  if (source && runs[0].options.initImage)
+    detail.append(sourceReview(source, target.provider === "comfy", runs.length));
+  let permit;
+  if (note.unknown) {
+    permit = input("", "", "checkbox");
+    permit.name = "confirmUnknown";
+    detail.append(
+      make(
+        "label",
+        "studio-unknown",
+        permit,
+        "I checked the model cards and accept this run with unknown LoRA compatibility. It may fail or give poor results.",
+      ),
+    );
+  }
+  if (runs.length > 1)
+    detail.append(
+      para("Render " + runs.length + " images one at a time. Stop cancels the remaining iterations."),
+    );
+  if (note.custom)
+    detail.append(
+      hint("Custom workflow. Literal values in the graph override these inputs."),
+      make(
+        "details",
+        "",
+        make("summary", "", "Review workflow JSON"),
+        make("pre", "", JSON.stringify(runs[0].options.workflow, null, 2)),
+      ),
+    );
+  for (const [index, run] of runs.entries()) {
+    const options = run.options;
+    detail.append(
+      hint((runs.length > 1 ? "Image " + (index + 1) + " · " : "") + summary(options)),
+      make("pre", "", run.prompt),
+    );
+    if (options.negative) detail.append(hint("Negative prompt"), make("pre", "", options.negative));
+  }
+  const direct = target.provider === "diffusion";
+  detail.append(
+    notice(
+      direct
+        ? "Only load trusted weights. Prompts and images use temporary files. CPU renders can take several minutes."
+        : "Your local ComfyUI server receives the workflow and prompts. It keeps its own history and files. Stopping here may leave a submitted job running.",
+      "shield",
+    ),
+  );
+  const accepted = confirmAction(
+    direct ? "Render on this device?" : "Render with ComfyUI?",
+    detail,
+    direct ? "Render locally" : "Send to ComfyUI",
+  );
+  if (permit) {
+    const submit = $("dialogactions").querySelector(".primary");
+    submit.disabled = true;
+    permit.onchange = () => (submit.disabled = !permit.checked);
+  }
+  if (!(await accepted) || (permit && !permit.checked)) return false;
+  if (permit) for (const run of runs) run.options.confirmUnknown = true;
+  return true;
+}
+
+export function initStudio(ctx) {
+  const { root, state, api, active, provider, job, prepare, authorize, library, hardware } = ctx;
+  let mode = "image";
+  let drafts = {},
+    templates = {},
+    components = {},
+    takeNumbers = {},
+    selected = {};
+  let results = [];
+  let mediaJob = null;
+  let training;
+  let session = 0;
+  let opening = 0;
+  let sourceEpoch = 0;
+  let connectionError = "";
+
+  function clearSource() {
+    sourceEpoch++;
+    if (!drafts.image?.source) return;
+    URL.revokeObjectURL(drafts.image.source.url);
+    delete drafts.image.source;
+    if (active() === "studio") draw();
+    else root.replaceChildren();
+  }
+
+  async function chooseSource(draft, from) {
+    if (mediaJob) return toast("Wait for the render to finish before changing the starting image.");
+    const ticket = ++sourceEpoch;
+    const result = from
+      ? await prepareSource(
+          api,
+          new File([from.data], "image." + extensions[from.mime], { type: from.mime }),
+        )
+      : await pickSource(api);
+    if (result.cancelled) return;
+    if (ticket !== sourceEpoch || drafts.image !== draft) {
+      await api("image-source-clear", { token: result.token });
+      return;
+    }
+    if (draft.source) URL.revokeObjectURL(draft.source.url);
+    draft.source = pickedSource(result);
+    if (active() === "studio") draw();
+  }
+
+  async function discardSource(draft) {
+    const source = draft.source;
+    if (!source || mediaJob) return;
+    await api("image-source-clear", { token: source.token });
+    if (drafts.image?.source === source) clearSource();
+  }
+
+  function clearSession() {
+    session++;
+    opening++;
+    connectionError = "";
+    clearSource();
+    training?.clearSession();
+    if (mediaJob) ctx.stop(mediaJob);
+    mediaJob = null;
+    for (const item of results) URL.revokeObjectURL(item.url);
+    results = [];
+    drafts = {};
+    components = {};
+    templates = {};
+    takeNumbers = {};
+    selected = {};
+    mode = "image";
+    root.replaceChildren();
+  }
+
+  async function refreshComponents(engine) {
+    const epoch = session;
+    const data = await api("image-components", { provider: engine });
+    if (epoch === session) components[engine] = data;
+  }
+
+  async function open(which) {
+    const ticket = ++opening;
+    if (which) mode = which;
+    root.replaceChildren(box("page", hint("Opening Create studio…")));
+    if (!library()) await hardware();
+    if (ticket !== opening || active() !== "studio") return;
+    const incoming = await api("templates");
+    if (ticket !== opening || active() !== "studio") return;
+    templates = incoming;
+    // Only inspect the native renderer when opening its image controls.
+    const imageProvider = drafts.image?.provider || suggestedProvider();
+    if (mode !== "image" || imageProvider !== "diffusion" || mediaJob) return draw();
+    root.replaceChildren(
+      box("page stack", header(), hint("Checking local render devices and components…")),
+    );
+    try {
+      await refreshComponents("diffusion");
+    } catch (e) {
+      if (ticket !== opening || active() !== "studio") return;
+      components.diffusion = emptyComponents;
+      toast(e.message);
+    }
+    if (ticket === opening && active() === "studio") draw();
+  }
+
+  function speech(text) {
+    drafts.speech = { ...defaultDraft("system"), prompt: text };
+  }
+
+  function suggestedProvider() {
+    return !library().hardware.sd_cli || components.comfy?.checkpoints?.length ? "comfy" : "diffusion";
+  }
+
+  function applyComponent(draft, category, id) {
+    if (category === "checkpoints") {
+      draft.model = id;
+      return true;
+    }
+    draft.adapters = true;
+    if (category === "loras") return addLora(draft, id);
+    samplerSettings(draft).vae = id;
+    return true;
+  }
+
+  function matchDownload(draft) {
+    const item = draft.pending;
+    if (!item || draft.provider !== "comfy" || draft.workflow) return;
+    const found = components.comfy?.[item.category]?.find((entry) => entry.label === item.name);
+    if (!found) return;
+    if (item.checkpoint) {
+      const match = components.comfy.checkpoints.find((entry) => entry.label === item.checkpoint);
+      if (!match) return;
+      draft.model = match.id;
+    }
+    delete draft.pending;
+    if (!applyComponent(draft, item.category, found.id)) toast(loraFull);
+    else toast("Selected " + found.label + " in ComfyUI.");
+  }
+
+  function use(item) {
+    if (item.kind === "audio" || item.kind === "video") {
+      drafts[item.kind] = { ...defaultDraft("comfy"), prompt: drafts[item.kind]?.prompt || "" };
+      toast("Check the ComfyUI workflow uses " + item.local_name + " and its required components.");
+      return ctx.go("studio", item.kind);
+    }
+    const draft = (drafts.image ??= defaultDraft(suggestedProvider()));
+    const preferComfy = draft.provider === "comfy" || !library().hardware.sd_cli;
+    selectProvider(draft, preferComfy ? "comfy" : "diffusion");
+    delete draft.pending;
+    if (preferComfy) {
+      draft.pending = { category: item.category, name: item.local_name };
+      matchDownload(draft);
+    } else if (!applyComponent(draft, item.category, item.id)) toast(loraFull);
+    return ctx.go("studio", "image");
+  }
+
+  async function train(draft) {
+    const epoch = session;
+    const { initTraining } = await import("./training.js");
+    if (session !== epoch || active() !== "studio") return;
+    training ??= initTraining({
+      ...ctx,
+      refreshStudio: async (item) => {
+        const started = session;
+        await hardware();
+        if (started !== session || active() !== "studio") return;
+        let message = "LoRA imported. Choose a matching checkpoint and select it in Studio.";
+        if (item && drafts.image?.provider === "comfy") {
+          drafts.image.pending = { category:"loras", name:item.label, checkpoint:item.checkpoint };
+          message = "LoRA imported. Connect this library and scan ComfyUI to select it.";
+        } else if (item?.model && library().hardware.sd_cli) {
+          const image = { ...(drafts.image ?? defaultDraft("diffusion")) };
+          selectProvider(image, "diffusion");
+          if (item.model) image.model = item.model;
+          image.adapters = true;
+          if (addLora(image, item.id)) {
+            drafts.image = image;
+            message = "LoRA imported. Review the selected checkpoint and adapter.";
+          }
+          else message = loraFull;
+        }
+        await open("image");
+        if (started === session && active() === "studio") toast(message);
+      },
+    });
+    training.open(draft.model);
+  }
+
+  async function refresh(draft) {
+    const epoch = session;
+    const engine = draft.provider;
+    if (engine === "diffusion") await hardware();
+    if (epoch !== session) return;
+    try {
+      await refreshComponents(engine);
+      if (epoch !== session || active() !== "studio" || draft.provider !== engine) return;
+      if (engine === "comfy") {
+        connectionError = "";
+        matchDownload(draft);
+      }
+    } catch (error) {
+      if (epoch !== session) return;
+      delete components[engine];
+      if (engine === "comfy")
+        connectionError = error.message + " Start ComfyUI on 127.0.0.1 port 8188 and reconnect.";
+      else problem(error);
+    }
+    if (epoch === session && active() === "studio") draw();
+  }
+
+  async function importFile(draft, category) {
+    const epoch = session;
+    const result = await api("image-import", { confirm: true, category });
+    if (epoch !== session || result.cancelled) return;
+    await refreshComponents("diffusion");
+    if (epoch !== session || active() !== "studio" || draft.provider !== "diffusion") return;
+    if (category === "vae") samplerSettings(draft).vae = result.id;
+    if (category === "loras" && !addLora(draft, result.id)) toast(loraFull);
+    else toast("Imported " + result.label + " on this device.");
+    draw();
+  }
+
+  function workflowEditor(draft) {
+    const edit = editArea(
+      draft.workflow || JSON.stringify(templates[mode].workflow, null, 2),
+      "Paste a ComfyUI API-format workflow",
+      98304,
+      16,
+    );
+    edit.className = "code";
+    const file = input("", "", "file");
+    file.accept = ".json";
+    file.hidden = true;
+    file.onchange = async () => {
+      const f = file.files[0];
+      if (!f) return;
+      if (f.size > 98304) return toast("Choose a workflow under 96 KiB.");
+      edit.value = await f.text();
+    };
+    const reset = btn("Use starter", "refresh", async () => {
+      const current = await api("templates");
+      if (!edit.isConnected) return;
+      templates = current;
+      edit.value = JSON.stringify(templates[mode].workflow, null, 2);
+    });
+    const apply = btn(
+      "Apply workflow",
+      "check",
+      () => {
+        try {
+          if (edit.value.length > 98304) throw Error();
+          const data = JSON.parse(edit.value);
+          if (!data || Array.isArray(data) || typeof data !== "object") throw Error();
+          draft.workflow =
+            JSON.stringify(data) === JSON.stringify(templates[mode].workflow) ? "" : edit.value;
+        } catch {
+          return toast("Use a JSON object up to 96 KiB.");
+        }
+        closeModal();
+        draw();
+      },
+      "primary",
+    );
+    modal(
+      "ComfyUI workflow",
+      stack(
+        para(templates[mode].help),
+        hint(
+          "Use API-format JSON with {{prompt}} in CLIPTextEncode. Only supported built-in nodes are accepted. Literal values override the controls.",
+        ),
+        row(
+          reset,
+          file,
+          btn("Import JSON", "file", () => file.click()),
+        ),
+        edit,
+      ),
+      [btn("Cancel", null, closeModal), apply],
+      "wide",
+    );
+  }
+
+  async function restore(item, variation) {
+    if (mediaJob) return toast("Wait for the current render before reusing settings.");
+    if (item.provider === "diffusion" && !library().inventory.some((i) => i.id === item.model))
+      return toast("That checkpoint is no longer installed.");
+    if (item.provider === "comfy" && !components.comfy?.checkpoints?.some((x) => x.id === item.model))
+      return toast("Scan ComfyUI for that checkpoint first.");
+    const source = drafts.image?.source;
+    if (source?.token !== item.settings.initImage) {
+      const accepted = await confirmAction(
+        "Restore settings without the original image?",
+        para(
+          item.settings.initImage
+            ? "The original starting image has been removed. Review the current image or add a new one before rendering."
+            : "This take used a prompt only. Restoring it removes the current starting image.",
+        ),
+        "Restore settings",
+      );
+      if (!accepted) return;
+      if (!item.settings.initImage) await discardSource(drafts.image);
+    }
+    const {
+      width,
+      height,
+      steps,
+      cfg,
+      seed,
+      negative,
+      loras,
+      vae,
+      sampler,
+      scheduler,
+      clipSkip,
+      tile,
+      vaeTiling,
+    } = item.settings;
+    const draft = {
+      ...defaultDraft(item.provider),
+      model: item.model,
+      source: drafts.image?.source,
+      strength: item.settings.strength ?? 0.65,
+      advanced: true,
+      workflow: item.provider === "comfy" ? "" : drafts.image?.workflow,
+      previousModels: drafts.image?.previousModels,
+      prompt: item.raw,
+      width,
+      height,
+      steps,
+      cfg,
+      device: item.settings.device,
+      compute: item.settings.compute ? { ...COMPUTE_DEFAULTS, ...item.settings.compute } : undefined,
+      advancedDevice: !!item.settings.compute,
+      seed: variation ? -1 : seed,
+      negative,
+      params: true,
+      adapters: !!(loras || vae),
+      lists: drafts.image?.lists,
+    };
+    Object.assign(samplerSettings(draft), {
+      loras: loras?.map((v) => ({ ...v })) || [],
+      vae: vae || "",
+      sampler: sampler || "",
+      scheduler: scheduler || "",
+      clipSkip: clipSkip || 0,
+      tile: tile || "",
+      vaeTiling: !!vaeTiling,
+    });
+    drafts.image = draft;
+    draw();
+    root.querySelector(".studioform").scrollIntoView({ block: "start" });
+    toast(
+      variation
+        ? "Restored the image settings with a fresh random seed."
+        : "Restored the prompt, checkpoint and seed.",
+    );
+  }
+
+  function preview(item) {
+    const tag = item.mime.split("/")[0];
+    const player = make(tag === "image" ? "img" : tag);
+    const caption = hint(item.raw);
+    player.controls = true;
+    player.alt = "Generated result";
+    player.src = item.url;
+    player.onerror = () =>
+      (caption.textContent = "Preview is unavailable. Save the file to open it in a compatible player.");
+    const settings = item.settings;
+    const actions = box("row wrap studio-take-actions");
+    if (settings)
+      actions.append(
+        btn("Reuse settings", "sliders", () => restore(item, false), "subtle"),
+        btn("New seed", "refresh", () => restore(item, true), "subtle"),
+      );
+    const draft = drafts.image;
+    if (
+      tag === "image" &&
+      draft &&
+      (draft.provider === "diffusion" || (draft.provider === "comfy" && !draft.workflow))
+    )
+      actions.append(btn("Use as input", "image", () => chooseSource(draft, item), "subtle"));
+    if (tag === "image")
+      actions.append(
+        btn("Use as background", "palette", () => ctx.appearance.fromImage(item.data), "subtle"),
+      );
+    actions.append(
+      spacer(),
+      tool("Discard this output", "trash", () => {
+        results = results.filter((r) => r !== item);
+        URL.revokeObjectURL(item.url);
+        drawOutputs();
+      }),
+    );
+    const facts = item.note
+      ? make(
+          "details",
+          "studio-facts",
+          make("summary", "", settings ? summary(settings) : "Prompt details"),
+          stack(
+            hint(item.note.model),
+            ...item.note.labels.map((v) => hint(v)),
+            make("pre", "", item.prompt),
+            settings?.negative ? hint("Negative prompt") : null,
+            settings?.negative ? make("pre", "", settings.negative) : null,
+          ),
+        )
+      : hint(item.mime + " · " + format(item.size));
+    return box(
+      "preview stack",
+      box("display", player),
+      box(
+        "studio-info stack",
+        row(
+          box(
+            "grow",
+            heading(provider(item.provider).name),
+            settings ? hint(item.note.labels[0]) : null,
+            caption,
+          ),
+          btn("Save as…", "download", () => saveMedia(item)),
+        ),
+        facts,
+        actions,
+      ),
+    );
+  }
+
+  function drawOutputs() {
+    const display = root.querySelector(".outputs");
+    if (!display) return;
+    display.replaceChildren();
+    const takes = results.filter((r) => r.mode === mode);
+    const output = takes.find((item) => item.take === selected[mode]) || takes[0];
+    if (mediaJob) display.append(ctx.meter(mediaJob));
+    if (output) display.append(preview(output));
+    else
+      display.append(
+        box(
+          "empty canvas",
+          box("mediaicon", icon(ctx.kindInfo[mode][1], 40)),
+          heading(mediaNames[mode] + " preview"),
+          para("Your result will appear here."),
+        ),
+      );
+    if (takes.length > 1) {
+      const gallery = box("studio-gallery");
+      gallery.setAttribute("aria-label", "Recent outputs");
+      for (const item of takes) {
+        const button = btn(
+          "Take " + item.take,
+          null,
+          () => {
+            selected[mode] = item.take;
+            drawOutputs();
+            root.querySelector(".studio-gallery [aria-pressed=true]")?.focus();
+          },
+          "studio-take",
+        );
+        button.setAttribute("aria-pressed", String(item === output));
+        button.title = item.settings ? summary(item.settings) : "Take " + item.take;
+        if (mode === "image") {
+          const image = make("img");
+          image.alt = "";
+          image.src = item.url;
+          button.prepend(image);
+        }
+        gallery.append(button);
+      }
+      display.append(
+        gallery,
+        hint(
+          "Save the outputs you want to keep. The gallery holds six recent outputs or 128 MiB per session.",
+        ),
+      );
+    }
+  }
+
+  function remember(request, target, note, kind, data) {
+    if (!Object.hasOwn(extensions, data.type))
+      throw Error("This media format cannot be opened in the studio.");
+    const take = (takeNumbers[kind] = (takeNumbers[kind] || 0) + 1);
+    results.unshift({
+      mode: kind,
+      provider: target.provider,
+      take,
+      model: target.model,
+      settings: note && !note.custom && provider(target.provider).local ? request.options : null,
+      note,
+      prompt: request.prompt,
+      raw: request.raw,
+      mime: data.type,
+      data,
+      url: URL.createObjectURL(data),
+      size: data.size,
+    });
+    selected[kind] = take;
+    while (results.length > MAX_TAKES || results.reduce((n, x) => n + x.size, 0) > maxGalleryBytes)
+      URL.revokeObjectURL(results.pop().url);
+  }
+
+  function plan(draft, target) {
+    const engine = target.provider;
+    const raw = draft.prompt.trim();
+    if (!raw) throw Error("Enter a prompt first.");
+    if (mode === "image") {
+      if (engine === "comfy") {
+        const workflow = draft.workflow ? JSON.parse(draft.workflow) : templates.image.workflow;
+        target.model = workflowModel(workflow, target.model);
+      }
+      const installed = components[engine] || emptyComponents;
+      const runs = imagePlan(
+        draft,
+        draft.lists ?? starterLists(),
+        installed,
+        prepare,
+        templates.image.workflow,
+      );
+      const chosen =
+        engine === "diffusion" ? library().inventory.find((f) => f.id === target.model) : null;
+      if (engine === "diffusion" && !chosen)
+        throw Error("Install a full image checkpoint in Model library first.");
+      const options = runs[0].options;
+      const matches = checkLoras(installed, target.model, options.loras);
+      const note = {
+        model: chosen?.file || (target.model === "workflow" ? "Custom workflow" : target.model),
+        labels: [
+          ...labelsFor(options, installed),
+          ...matches.map((pair) => pair.summary),
+          ...describeCompute(options.compute, installed),
+        ],
+        unknown: matches.some((pair) => pair.status === "Unknown"),
+        custom: engine === "comfy" && !!draft.workflow,
+        fit: chosen?.fit?.reason
+          ? "Library default · " +
+            chosen.fit.reason +
+            " Actual memory use with custom settings or split devices is unknown."
+          : "",
+      };
+      if (options.initImage) note.labels.push(sourceLabel(draft.source, options.strength));
+      if (engine === "comfy") note.labels.unshift("Device managed by ComfyUI");
+      return { runs, note };
+    }
+    const prompt = prepare(raw, mode, !provider(engine).local);
+    if (prompt.length > limit(engine, mode))
+      throw Error(
+        "Shorten the prompt or custom instructions to fit " +
+          limit(engine, mode).toLocaleString() +
+          " characters.",
+      );
+    const options = {};
+    if (mode === "speech") options.voice = draft.voice;
+    if (engine === "comfy") {
+      const { width, height, steps, cfg, seed, negative } = draft;
+      const workflow = draft.workflow ? JSON.parse(draft.workflow) : templates[mode].workflow;
+      Object.assign(options, { width, height, steps, cfg, seed, negative, workflow });
+    }
+    return { runs: [{ raw, prompt, options }], note: null };
+  }
+
+  async function createMedia(draft) {
+    if (mediaJob) return;
+    const epoch = session,
+      requestedMode = mode;
+    const p = provider(draft.provider);
+    const target = { provider: p.id, model: draft.model, prepared: true };
+    let batch;
+    try {
+      batch = plan(draft, target);
+      if (p.id === "comfy" && batch.note?.unknown) {
+        // Large ComfyUI installations are scanned with a metadata budget.
+        // Resolve the actual selection before showing a compatibility warning.
+        const form = root.querySelector(".studioform");
+        const submit = form.querySelector("button[name=generate]");
+        form.inert = true;
+        const label = submit.lastChild;
+        label.textContent = "Checking LoRA compatibility…";
+        try {
+          const checked = await api("image-compatibility", {
+            provider: "comfy",
+            model: target.model,
+            loras: batch.runs[0].options.loras.map((v) => v.id),
+          });
+          if (session !== epoch || !form.isConnected || active() !== "studio") return;
+          for (const category of ["checkpoints", "loras"]) {
+            const current = components.comfy[category];
+            components.comfy[category] = current.map(
+              (entry) => checked[category].find((v) => v.id === entry.id) || entry,
+            );
+          }
+          draw();
+          batch = plan(draft, target);
+        } finally {
+          label.textContent = "Generate image";
+          form.inert = false;
+        }
+      }
+    } catch (error) {
+      return problem(error);
+    }
+    const { runs, note } = batch;
+    if (p.local && note && !(await review(target, runs, note, draft.source))) return;
+    if (!p.local && !(await authorize([target], runs[0].prompt, requestedMode, runs[0].options.voice)))
+      return;
+    if (session !== epoch || mediaJob || active() !== "studio" || mode !== requestedMode) return;
+    const ctrl = { mode: requestedMode };
+    mediaJob = ctrl;
+    draw();
+    root.querySelector(".meter")?.scrollIntoView({ block: "nearest" });
+    try {
+      for (const [i, request] of runs.entries()) {
+        if (epoch !== session || ctrl.stop) return;
+        const device = p.id === "diffusion" ? note.labels[0] + " · " : "";
+        const prefix =
+          device + (runs.length > 1 ? "Iteration " + (i + 1) + " of " + runs.length + " · " : "");
+        ctrl.id = null;
+        const report = ({ message, progress }) => {
+          ctrl.update?.({ message: prefix + message, progress: (i + progress) / runs.length });
+        };
+        report({ message: "Starting…", progress: 0 });
+        const data = await job(
+          "generate",
+          {
+            ...target,
+            mode: requestedMode,
+            prompt: request.prompt,
+            options: request.options,
+            confirm: p.id === "diffusion" ? target.model : p.id,
+          },
+          ctrl,
+          report,
+        );
+        if (epoch !== session || ctrl.stop) return;
+        remember(request, target, note, requestedMode, data);
+        if (i + 1 < runs.length) drawOutputs();
+      }
+      toast(runs.length > 1 ? runs.length + " images ready." : mediaNames[requestedMode] + " ready.");
+    } catch (error) {
+      if (epoch === session && !ctrl.stop) problem(error);
+    } finally {
+      if (epoch === session) {
+        mediaJob = null;
+        if (active() === "studio") draw();
+      }
+    }
+  }
+
+  function header() {
+    const tabs = group(
+      Object.keys(mediaNames).map((id) => [id, mediaNames[id], ctx.kindInfo[id][1]]),
+      mode,
+      (id) => {
+        if (id === mode) return;
+        if (id === "image") return open(id);
+        opening++;
+        mode = id;
+        draw();
+      },
+    );
+    return section("Create studio", "Generate media locally or with a cloud API.", tabs);
+  }
+
+  function draw() {
+    if (!templates.image) return;
+    const supported = state.providers.filter((p) => p.modes[mode]);
+    const image = mode === "image";
+    const draft = (drafts[mode] ??= defaultDraft(image ? suggestedProvider() : supported[0].id));
+    const p = provider(draft.provider);
+    const direct = p.id === "diffusion";
+    const comfy = p.id === "comfy";
+    const custom = comfy && !!draft.workflow;
+    const available = components[p.id] || emptyComponents;
+    const engine = menu(
+      supported.map((x) => [
+        x.id,
+        x.id === "diffusion" ? x.name : x.name + (x.local ? " · Local" : " · Cloud"),
+      ]),
+      p.id,
+      (value) => {
+        selectProvider(draft, value);
+        if (value === "diffusion") return open("image");
+        draw();
+      },
+    );
+    const models = direct
+      ? library()
+          .inventory.filter((i) => i.kind === "image" && i.category === "checkpoints")
+          .map((i) => [i.id, i.file])
+      : comfy && image
+        ? (available.checkpoints || []).map((entry) => entry.id)
+        : p.modes[mode].length
+          ? p.modes[mode]
+          : ctx.knownModels(p.id);
+    const stale =
+      image &&
+      p.local &&
+      draft.model &&
+      !models.some((m) => (Array.isArray(m) ? m[0] : m) === draft.model);
+    const choices = stale ? [...models, [draft.model, "Unavailable"]] : models;
+    const model = menu(choices.length ? choices : [["", "Connect first"]], draft.model, (v) => {
+      draft.model = v;
+      if (image && p.local) draw();
+    });
+    draft.model = model.value;
+    const base = checkpointFamily(available, draft.model);
+    const cloudLocked = !p.local && (!state.cloud || !state.keys.includes(p.id));
+    const fields = box("studio-source", field("Provider", engine));
+    const form = box("stack studioform");
+    if (image && p.local) form.append(viewSwitch(draft, base, draw));
+    form.append(fields);
+    if (comfy && image) {
+      const scan = tool("Scan ComfyUI for checkpoints, LoRAs and VAEs", "refresh", async () => {
+        scan.disabled = true;
+        try {
+          await refresh(draft);
+        } finally {
+          scan.disabled = false;
+        }
+      });
+      fields.append(box("row scan", field("Checkpoint", model), scan));
+      if (!models.length || connectionError) {
+        form.append(
+          connectPanel(components.comfy, connectionError, () => refresh(draft), ctx.browseImages),
+        );
+      } else
+        form.append(
+          hint(
+            "Device managed by ComfyUI · " +
+              models.length +
+              (models.length === 1 ? " checkpoint" : " checkpoints"),
+          ),
+        );
+      if (ctx.comfySetup) form.append(ctx.comfySetup());
+      if (draft.pending) {
+        const pending = draft.pending;
+        form.append(
+          box(
+            "row studio-pending",
+            hint(
+              (custom ? "Restore the starter to select " : "Connect this library and scan to select ") +
+                pending.name,
+            ),
+            tool("Dismiss pending model", "close", () => {
+              delete draft.pending;
+              draw();
+            }),
+          ),
+        );
+      }
+    } else if (direct && (!library().hardware.sd_cli || !models.length)) {
+      form.append(
+        notice(
+          !library().hardware.sd_cli
+            ? "Install the on-device image engine or choose ComfyUI."
+            : "Add a full SD 1.5 or SDXL checkpoint to render on this device.",
+          "image",
+        ),
+        row(
+          btn("Browse models", "cube", ctx.browseImages),
+          btn(
+            "Use ComfyUI",
+            "link",
+            () => {
+              selectProvider(draft, "comfy");
+              draw();
+            },
+            "subtle",
+          ),
+        ),
+      );
+    } else if (!comfy) fields.append(field(direct ? "Checkpoint" : "Model", model));
+    if (stale && (comfy || models.length))
+      form.append(hint("The selected checkpoint is unavailable. Refresh or choose another checkpoint."));
+    const compute = direct ? advancedDevice(draft, components.diffusion, library().hardware) : null;
+    if (direct)
+      form.append(
+        devicePanel(
+          draft,
+          components.diffusion,
+          () => refresh(draft),
+          library().hardware.sd_cli,
+          compute.update,
+        ),
+      );
+    const submit = btn(
+      "Generate " + mediaNames[mode].toLowerCase(),
+      "sparkle",
+      () => createMedia(draft),
+      "primary",
+    );
+    submit.name = "generate";
+    const disabled =
+      !!mediaJob ||
+      cloudLocked ||
+      !!stale ||
+      (direct && (!library().hardware.sd_cli || !models.length)) ||
+      (comfy && image && ((!custom && !model.value) || !!draft.pending));
+    submit.disabled = disabled;
+    if (cloudLocked)
+      form.append(
+        btn(state.locked ? "Cloud access is locked" : "Set up in Privacy & keys", "lock", () =>
+          ctx.go("privacy"),
+        ),
+      );
+    if (mode === "speech") {
+      const voice = menu(p.voices, draft.voice, (v) => (draft.voice = v));
+      draft.voice = voice.value;
+      form.append(field("Voice", voice));
+      if (p.id === "system")
+        form.append(
+          hint(
+            model.value === "say"
+              ? "Uses your Mac’s local voice."
+              : "Install eSpeak NG on this device to use local speech.",
+          ),
+        );
+    }
+
+    const prompt = editArea(draft.prompt, examples[mode], limit(p.id, mode), mode === "speech" ? 7 : 4);
+    const scriptPreview = make("pre", "instruction-preview");
+    const combined = make(
+      "details",
+      "model-request",
+      make(
+        "summary",
+        "",
+        image ? "Template with custom instructions" : "Preview with custom instructions",
+      ),
+      scriptPreview,
+    );
+    prompt.oninput = () => {
+      draft.prompt = prompt.value;
+      scriptPreview.textContent = prepare(draft.prompt, mode, !p.local);
+      combined.hidden = scriptPreview.textContent === draft.prompt.trim();
+      combined.classList.toggle("warn", scriptPreview.textContent.length > prompt.maxLength);
+    };
+    prompt.oninput();
+    form.append(
+      image
+        ? promptField(draft, "Prompt", prompt)
+        : field(mode === "speech" ? "Script" : "Prompt", prompt),
+      combined,
+    );
+
+    if (p.local && image) {
+      const conflictHint = hint();
+      conflictHint.classList.add("warn");
+      conflictHint.setAttribute("role", "status");
+      if (!custom) {
+        const source = sourcePanel(
+            draft,
+            !!mediaJob,
+            () => chooseSource(draft),
+            () => discardSource(draft),
+            draw,
+          );
+        if (!draft.source) source.append(submit);
+        form.append(source);
+        if (draft.source) form.append(submit);
+        form.append(conflictHint);
+        if (!draft.advanced) form.append(simplePresets(draft, available, library().inventory, draw));
+      } else if (draft.source)
+        form.append(hint("Starting image is inactive while using a custom workflow."));
+      form.append(...imageSettings(draft, base));
+      if (!custom)
+        form.append(
+          componentsPanel(draft, components[p.id] || emptyComponents, {
+            path: library().hardware.root,
+            browseLoras: ctx.browseLoras || ctx.browseImages,
+            compatibility(conflict) {
+              submit.disabled = disabled || !!conflict;
+              submit.title = conflict ? conflict.summary : "";
+              conflictHint.hidden = !conflict;
+              conflictHint.textContent = conflict ? conflict.summary + ". Review LoRAs & VAE below." : "";
+            },
+            train: () => train(draft),
+            refresh: () => refresh(draft),
+            importFile: (category) => importFile(draft, category),
+            changed: compute?.update,
+          }),
+        );
+      if (compute && draft.advanced) form.append(compute.panel);
+    } else if (image && draft.source) {
+      form.append(hint("Text only. Your starting image stays on this device."));
+    } else if (comfy) {
+      const negative = input("What to avoid…", draft.negative);
+      negative.oninput = () => (draft.negative = negative.value);
+      const seed = numberField(draft.seed, -1, 4294967295);
+      seed.oninput = () => (draft.seed = seed.valueAsNumber);
+      form.append(
+        make(
+          "details",
+          "params",
+          make("summary", "", "Generation settings"),
+          stack(field("Negative prompt", negative), field("Seed (−1 random)", seed)),
+        ),
+      );
+    }
+    if (comfy && (!image || custom || draft.advanced)) {
+      form.append(
+        row(
+          btn("Workflow JSON", "code", () => workflowEditor(draft), "subtle"),
+          custom
+            ? btn(
+                "Restore starter",
+                "refresh",
+                () => {
+                  draft.workflow = "";
+                  matchDownload(draft);
+                  draw();
+                },
+                "subtle",
+              )
+            : chip("Starter"),
+        ),
+        custom && image
+          ? hint(
+              "The custom graph controls sampling and model components. Restore the starter for LoRA controls and iterations.",
+            )
+          : hint(templates[mode].help),
+      );
+    }
+    if (!submit.parentElement) form.append(submit);
+    if (comfy) form.append(hint("ComfyUI keeps its own history and output files."));
+    if (direct)
+      form.append(hint("Large renders can take minutes. Stop chat models first to free memory."));
+    root.replaceChildren(box("page stack", header(), box("studiogrid", form, box("stack outputs"))));
+    drawOutputs();
+  }
+  return { open, draw, clearSession, clearSource, speech, use };
+}

@@ -7,11 +7,12 @@ import time
 from collections import deque
 from pathlib import Path
 
-from . import __version__, generation, models
+from . import __version__, generation, image_options, models
 from .appearance import DEFAULTS, AppearanceStore
 from .committee import Committee
 from .edition import FULL
 from .groups import ModelGroups
+from .image_inputs import ImageInputs
 from .inbox import SERVICES, Inbox
 from .instructions import Instructions
 from .jobs import Jobs
@@ -33,6 +34,7 @@ class Workspace:
 
             self.planner = Planner(data_root)
         self.hub = models.ModelHub(root)
+        self.image_inputs = ImageInputs()
         self.committee = Committee(self.hub)
         self.isolated = isolated
         self.locked = isolated or offline
@@ -206,20 +208,22 @@ class Workspace:
         }
         if provider in ("llama", "diffusion") and self.jobs.active("committee"):
             raise ValueError("Wait for the local committee to finish first.")
-        if provider == "comfy":
-            request["options"] = {
-                k: v
-                for k, v in opts.items()
-                if k in {"width", "height", "steps", "seed", "cfg", "negative", "workflow"}
-            }
-        if provider == "diffusion":
-            if p.get("confirm") != model:
+        if provider in ("comfy", "diffusion"):
+            if provider == "diffusion" and p.get("confirm") != model:
                 raise ValueError("Confirm the local image model before rendering.")
-            request["options"] = {
-                k: v
-                for k, v in opts.items()
-                if k in {"width", "height", "steps", "seed", "cfg", "negative"}
-            }
+            if provider == "comfy" and p.get("confirm") != "comfy":
+                raise ValueError("Confirm the selected workflow before sending it to ComfyUI.")
+            allowed = {"width", "height", "steps", "seed", "cfg", "negative"}
+            if provider == "comfy":
+                allowed.add("workflow")
+            else:
+                allowed.update(("device", "compute"))
+            if mode == "image":
+                allowed.update(image_options.IMAGE_FIELDS)
+                image_options.parse(opts, comfy=provider == "comfy")
+            if opts.keys() - allowed:
+                raise ValueError("Unsupported local media settings.")
+            request["options"] = opts.copy()
         if mode == "speech" and "voice" in opts:
             request["options"]["voice"] = opts["voice"]
         if not local:
@@ -268,8 +272,23 @@ class Workspace:
 
                 with self.hub.image_model(model, cancelled, verified) as (executable, checkpoint):
                     return diffusion.generate(
-                        executable, checkpoint, prompt, request["options"], report, cancelled
+                        executable,
+                        checkpoint,
+                        prompt,
+                        request["options"],
+                        report,
+                        cancelled,
+                        resolve=self.hub.resolve_components,
+                        resolve_image=self.image_inputs.resolve_image,
                     )
+            if provider == "comfy" and mode == "image":
+                return generation.generate(
+                    request,
+                    progress=report,
+                    cancelled=cancelled,
+                    image_index=self.hub.image_index,
+                    resolve_image=self.image_inputs.resolve_image,
+                )
             return generation.generate(request, api_key=key, progress=report, cancelled=cancelled)
 
         uid = self.jobs.submit(
@@ -451,6 +470,10 @@ class Workspace:
             if action == "market-csv":
                 return market.parse_csv(symbol, interval, field(p, "text", 65536))
             return market.sample(symbol, interval)
+        if action == "changelog":
+            from .updates import read_changes
+
+            return {"releases": read_changes()}
         if action == "instructions":
             return self.instructions.read()
         if action == "instructions-save":
@@ -493,6 +516,16 @@ class Workspace:
                 "inventory": self.hub.inventory(),
                 "running": self.hub.running(),
             }
+        if action == "image-components":
+            if p == {"provider": "diffusion"}:
+                return self.hub.image_components()
+            if p == {"provider": "comfy"}:
+                return generation.comfy_components(self.hub.image_index)
+            raise ValueError("Choose an on-device image engine or ComfyUI.")
+        if action == "image-compatibility":
+            if set(p) != {"provider", "model", "loras"} or p["provider"] != "comfy":
+                raise ValueError("Choose a ComfyUI image pair to check compatibility.")
+            return generation.comfy_components(self.hub.image_index, (p["model"], p["loras"]))
         if action == "discover":
             provider = field(p, "provider")
             if provider not in self.providers or not self.providers[provider]["local"]:
@@ -515,9 +548,16 @@ class Workspace:
                 raise ValueError("Session ended.")
             if action == "state":
                 return self._state()
+            if action == "image-source":
+                return self.image_inputs.choose(p)
+            if action == "image-source-clear":
+                if set(p) != {"token"}:
+                    raise ValueError("Choose a starting image to remove.")
+                return {"removed": self.image_inputs.discard(field(p, "token", 64))}
             if action == "lock":
                 if p.get("confirm") is not True:
                     raise ValueError("Confirm the session lock.")
+                self.image_inputs.clear()
                 self.locked = True
                 return self._policy(
                     {"cloud": False, "downloads": False, "inbox": False, "markets": False}
@@ -528,6 +568,17 @@ class Workspace:
                 return self._key(p)
             if action in ("cloud-model-add", "cloud-model-reset", "cloud-model-list"):
                 return self._models(action, p)
+            if action in ("training-scan", "training-run"):
+                from .training import submit
+
+                ticket = submit(self.jobs, action, p)
+                self._audit(
+                    "ComfyUI",
+                    "LoRA training requested"
+                    if action == "training-run"
+                    else "Training inputs requested",
+                )
+                return {"id": ticket}
             if action == "market-news":
                 return self._market_news(p)
             if action == "market-fetch":
@@ -571,6 +622,7 @@ class Workspace:
                 self.jobs.cancel(field(p, "id"))
                 return {}
             if action == "clear":
+                self.image_inputs.clear()
                 self.vault.close()
                 self.jobs.revoke("")
                 self._policy({"cloud": False, "downloads": False, "inbox": False, "markets": False})
@@ -597,6 +649,7 @@ class Workspace:
     def close(self):
         with self.lock:
             self.closed = True
+            self.image_inputs.clear()
             self.vault.close()
             self.inbox.close()
             self.keys.clear()

@@ -206,7 +206,21 @@ def main():
                 patch.object(
                     generation, "generate", return_value={"mime": "image/png", "data": PNG}
                 ),
-                patch.object(generation, "discover", return_value=["test.safetensors"]),
+                patch.object(
+                    generation,
+                    "comfy_components",
+                    return_value={
+                        "checkpoints": [
+                            {
+                                "id": "test.safetensors",
+                                "label": "test.safetensors",
+                                "family": "unknown",
+                            }
+                        ],
+                        "loras": [],
+                        "vae": [],
+                    },
+                ),
             ):
                 click("#new")
                 click("#image")
@@ -215,6 +229,7 @@ def main():
                 wait('document.querySelector(".scan select").value==="test.safetensors"')
                 write(".studioform textarea", "Preview check")
                 click(".studioform .primary")
+                by_text("Send to ComfyUI")
                 wait('document.querySelector(".display img")?.naturalWidth===1')
                 saved = root / "output.png"
                 with patch.object(QFileDialog, "getSaveFileName", return_value=(str(saved), "")):
@@ -226,7 +241,7 @@ def main():
                     assert saved.exists() and saved.read_bytes() == PNG, "Could not save preview"
             if args.test_library:
                 click('[data-screen="library"]')
-                click("#library .tabs button:nth-child(2)")
+                click("#library .tabs button:nth-child(3)")
                 by_text("Start & test")
                 click("#dialogactions .primary")
                 wait('!document.querySelector("#chat").hidden', 90)
@@ -259,6 +274,7 @@ def main():
                     "detailed landscape illustration, soft atmospheric light"
                 )
                 write(".studioform textarea", prompt)
+                click(".studio-switch button:nth-child(2)")
                 write(
                     ".params input[type=text]", "text, words, signature, frame, border, watermark"
                 )

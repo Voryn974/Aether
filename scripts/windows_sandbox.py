@@ -9,8 +9,20 @@ import json
 import os
 import re
 import stat
+import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path, PureWindowsPath
+
+if not __package__ and not getattr(sys, "frozen", False):
+    # Support py -3 scripts\windows_sandbox.py without installing Aether.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from aether.model_files import (
+    MANAGED_NAME,
+    UNAVAILABLE_ATTRIBUTES,
+    safetensors_category,
+    weights_name,
+)
 
 # Every guest command is a literal. No host path, file name or user argument
 # is ever included in the command line, including when a path contains '&'.
@@ -28,6 +40,18 @@ _IMAGE = (
     r"mkdir C:\AetherData\checkpoints && "
     r"copy /y /b C:\AetherImages\*.safetensors C:\AetherData\checkpoints\ && "
 )
+_EXTRAS = {
+    "loras": (
+        r"C:\AetherAdapters",
+        r"mkdir C:\AetherData\loras && "
+        r"copy /y /b C:\AetherAdapters\*.safetensors C:\AetherData\loras\ && ",
+    ),
+    "vae": (
+        r"C:\AetherDecoders",
+        r"mkdir C:\AetherData\vae && "
+        r"copy /y /b C:\AetherDecoders\*.safetensors C:\AetherData\vae\ && ",
+    ),
+}
 _COPY_AND_LAUNCH = _METADATA + _CHAT + _LAUNCH
 _COMMANDS = {
     "chat": _COPY_AND_LAUNCH,
@@ -56,10 +80,10 @@ def _windows_path(path: PureWindowsPath) -> None:
 
 def _plain(path: Path) -> os.stat_result:
     info = path.lstat()
-    if getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT or not (
+    if getattr(info, "st_file_attributes", 0) & UNAVAILABLE_ATTRIBUTES or not (
         stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode) and info.st_nlink == 1
     ):
-        raise ValueError(f"Links, reparse points and special files are unsupported: {path}")
+        raise ValueError(f"Links, cloud placeholders and special files are unsupported: {path}")
     return info
 
 
@@ -129,10 +153,9 @@ def _weights(folder: Path, index: list, kind: str, suffix: str) -> tuple[int, in
     for identifier, item in index:
         if item["kind"] != kind or not item["file"].lower().endswith("." + suffix):
             continue
-        parts = item["file"].lower().split("/")
-        if kind == "image" and (
-            "lora" in parts[-1]
-            or (len(parts) > 1 and parts[-2] not in ("checkpoints", "all_in_one"))
+        if (
+            kind == "image"
+            and safetensors_category(item["repo"], item["file"], kind) != "checkpoints"
         ):
             continue
         stem = item["file"].split("/")[-1].rsplit(".", 1)[0][:100]
@@ -161,6 +184,51 @@ def _weights(folder: Path, index: list, kind: str, suffix: str) -> tuple[int, in
     return total, largest
 
 
+def _image_extras(root: Path) -> dict[str, tuple[int, int]]:
+    """Expose only requested nonempty, dedicated component folders after review."""
+    expected = {category: {} for category in _EXTRAS}
+    for path in (root / ".index").iterdir():
+        item = _manifest(path)
+        if item["kind"] not in ("image", "other", "lora") or not item["file"].lower().endswith(
+            ".safetensors"
+        ):
+            continue
+        category = safetensors_category(item["repo"], item["file"], item["kind"])
+        if category in expected:
+            stem = item["file"].split("/")[-1].rsplit(".", 1)[0][:100]
+            expected[category][f"{stem}-{path.stem[:16]}.safetensors"] = item["size"]
+    mapped = {}
+    for category, entries in expected.items():
+        folder = root / category
+        if not stat.S_ISDIR(_plain(folder).st_mode):
+            raise ValueError("Choose an Aether library with local image component folders.")
+        sizes = []
+        for path in folder.iterdir():
+            info = _plain(path)
+            if (
+                not stat.S_ISREG(info.st_mode)
+                or not weights_name(path.name)
+                or not 8 < info.st_size <= 2 << 30
+                or MANAGED_NAME.search(path.name)
+                and entries.pop(path.name, None) != info.st_size
+            ):
+                raise ValueError(f"Unexpected or incomplete image component in {category}.")
+            with path.open("rb") as source:
+                header = source.read(9)
+            if header[8:] != b"{" or not 0 < int.from_bytes(header[:8], "little") <= min(
+                info.st_size - 8, 8 << 20
+            ):
+                raise ValueError("Invalid image component header.")
+            sizes.append(info.st_size)
+        if entries:
+            raise ValueError(f"A downloaded image component in {category} is missing.")
+        if sizes:
+            mapped[category] = sum(sizes), max(sizes)
+    if not mapped:
+        raise ValueError("Add a LoRA or VAE before selecting --image-extras.")
+    return mapped
+
+
 def _library(root: Path, workload="chat") -> tuple[int, int]:
     """Inspect metadata and selected model headers. Aether hashes before loading."""
     if workload not in _COMMANDS:
@@ -179,12 +247,14 @@ def _library(root: Path, workload="chat") -> tuple[int, int]:
 
 
 def _profile(
-    app: PureWindowsPath, models: PureWindowsPath | None, memory_mb: int, workload="chat"
+    app: PureWindowsPath, models: PureWindowsPath | None, memory_mb: int, workload="chat", extras=()
 ) -> bytes:
     if workload not in _COMMANDS or (not models and workload != "chat"):
         raise ValueError("Select a supported workload and supply a dedicated model directory.")
     if type(memory_mb) is not int or not 2048 <= memory_mb <= 2**31 - 1:
         raise ValueError("Memory must be a whole number of MB, at least 2048.")
+    if extras and (workload == "chat" or set(extras) - _EXTRAS.keys()):
+        raise ValueError("Image components require an image workload.")
     config = ET.Element("Configuration")
     for feature in (
         "Networking",
@@ -204,6 +274,8 @@ def _profile(
             pairs.append((models / "gguf", r"C:\AetherGGUF"))
         if workload in ("image", "both"):
             pairs.append((models / "checkpoints", r"C:\AetherImages"))
+            for name in extras:
+                pairs.append((models / name, _EXTRAS[name][0]))
     for host, guest in pairs:
         _windows_path(host)
         folder = ET.SubElement(mapped, "MappedFolder")
@@ -211,12 +283,21 @@ def _profile(
         ET.SubElement(folder, "SandboxFolder").text = guest
         ET.SubElement(folder, "ReadOnly").text = "true"
     logon = ET.SubElement(config, "LogonCommand")
-    ET.SubElement(logon, "Command").text = _COMMANDS[workload] if models else _LAUNCH
+    command = _COMMANDS[workload].removesuffix(_LAUNCH) if models else ""
+    command += "".join(_EXTRAS[name][1] for name in extras)
+    ET.SubElement(logon, "Command").text = command + _LAUNCH
     ET.indent(config, "  ")
     return ET.tostring(config, encoding="utf-8", xml_declaration=True)
 
 
-def generate(app: Path, models: Path | None, memory_mb: int, output: Path, workload="chat") -> None:
+def generate(
+    app: Path,
+    models: Path | None,
+    memory_mb: int,
+    output: Path,
+    workload="chat",
+    image_extras=False,
+) -> None:
     if os.name != "nt":
         raise ValueError("Generate this profile on the Windows PC where you will use it.")
     app, output = _local(app), _local(output)
@@ -231,13 +312,22 @@ def generate(app: Path, models: Path | None, memory_mb: int, output: Path, workl
     ):
         raise ValueError("Choose a new .wsb file outside the app and library.")
     _application(app, workload)
+    extras = {}
+    if image_extras and (not models or workload not in ("image", "both")):
+        raise ValueError("--image-extras requires --models and an image or both workload.")
     if models:
         total, largest = _library(models, workload)
+        if image_extras:
+            extras = _image_extras(models)
+            for size, biggest in extras.values():
+                total += size
+                largest = max(largest, biggest)
+            print("Additional read-only folders:", ", ".join(extras))
         print(
             f"The guest will copy {total / 2**30:.2f} GiB of models. "
             f"The largest uses {largest / 2**30:.2f} GiB on disk."
         )
-    profile = _profile(app, models, memory_mb, workload)
+    profile = _profile(app, models, memory_mb, workload, tuple(extras))
     with output.open("xb") as file:
         file.write(profile)
     print(f"Wrote {output}. Inspect the XML and verify the app's source before opening it.")
@@ -259,9 +349,16 @@ def main(argv=None) -> int:
         help="Model folders to map read-only (default chat)",
     )
     parser.add_argument("--output", type=Path, default=Path("Aether.wsb"), help="New .wsb path")
+    parser.add_argument(
+        "--image-extras",
+        action="store_true",
+        help="Also map the dedicated loras and vae folders read-only for image or both workloads",
+    )
     args = parser.parse_args(argv)
     try:
-        generate(args.app, args.models, args.memory_mb, args.output, args.workload)
+        generate(
+            args.app, args.models, args.memory_mb, args.output, args.workload, args.image_extras
+        )
     except (OSError, ValueError, RuntimeError) as exc:
         parser.error(str(exc))
     return 0

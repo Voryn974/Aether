@@ -8,12 +8,23 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path, PureWindowsPath
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from scripts import windows_sandbox as wsb
 
 
 class WindowsProfileTests(unittest.TestCase):
+    def test_rejects_cloud_placeholders_without_reading_them(self):
+        for attribute in (stat.FILE_ATTRIBUTE_OFFLINE, 0x40000, 0x400000):
+            info = SimpleNamespace(st_mode=stat.S_IFREG, st_nlink=1, st_file_attributes=attribute)
+            with (
+                self.subTest(attribute=attribute),
+                patch.object(Path, "lstat", return_value=info),
+                self.assertRaises(ValueError),
+            ):
+                wsb._plain(Path("adapter.safetensors"))
+
     def test_profile_only_maps_distribution(self):
         app = PureWindowsPath("C:/Local tools/Aether")
         root = ET.fromstring(wsb._profile(app, None, 4096))
@@ -100,6 +111,25 @@ class WindowsProfileTests(unittest.TestCase):
             with self.subTest(memory=value), self.assertRaises(ValueError):
                 wsb._profile(PureWindowsPath("C:/Aether"), None, value)
 
+    def test_extra_mappings_are_explicit_read_only_and_commands_use_fixed_guest_paths(self):
+        app = PureWindowsPath("C:/Apps/Aether")
+        library = PureWindowsPath("D:/R&D/private models")
+        for extras in ((), ("loras",), ("vae",), ("loras", "vae")):
+            xml = ET.fromstring(wsb._profile(app, library, 12288, "image", extras))
+            command = xml.findtext("LogonCommand/Command")
+            self.assertNotIn("R&D", command)
+            self.assertTrue(command.endswith(wsb._LAUNCH))
+            mapped = xml.findall("MappedFolders/MappedFolder")
+            self.assertTrue(all(entry.findtext("ReadOnly") == "true" for entry in mapped))
+            hosts = [entry.findtext("HostFolder") for entry in mapped]
+            for name, (guest, _) in wsb._EXTRAS.items():
+                self.assertEqual(str(library / name) in hosts, name in extras)
+                self.assertEqual(guest in command, name in extras)
+        with self.assertRaises(ValueError):
+            wsb._profile(app, library, 12288, "chat", ("vae",))
+        with self.assertRaises(ValueError):
+            wsb._profile(app, library, 12288, "both", ("outside",))
+
 
 class WindowsInputsTests(unittest.TestCase):
     def setUp(self):
@@ -167,6 +197,64 @@ class WindowsInputsTests(unittest.TestCase):
         engine.mkdir()
         (engine / "sd-cli.exe").write_bytes(b"MZ-sd-fixture")
         wsb._application(self.app, "both")
+
+    def test_only_dedicated_checked_component_folders_are_mapped(self):
+        adapter = self.library / "loras"
+        decoder = self.library / "vae"
+        adapter.mkdir()
+        decoder.mkdir()
+        with self.assertRaises(ValueError):
+            wsb._image_extras(self.library)
+        data = (2).to_bytes(8, "little") + b"{}" + bytes(32)
+        (adapter / "drawing.safetensors").write_bytes(data)
+        self.assertEqual(wsb._image_extras(self.library), {"loras": (len(data), len(data))})
+        for name, value in [
+            ("private.txt", data),
+            ("vae-0123456789abcdef.safetensors", data),
+            ("broken.safetensors", bytes(48)),
+        ]:
+            path = decoder / name
+            path.write_bytes(value)
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                wsb._image_extras(self.library)
+            path.unlink()
+        item = {
+            "repo": "Example/vae",
+            "revision": "a" * 40,
+            "file": "decoder.safetensors",
+            "size": len(data),
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "kind": "image",
+        }
+        uid = hashlib.sha256(json.dumps(list(item.values())).encode()).hexdigest()
+        metadata = self.library / ".index" / f"{uid}.json"
+        metadata.write_text(json.dumps({**item, "license": "test"}), encoding="utf-8")
+        with self.assertRaises(ValueError):
+            wsb._image_extras(self.library)
+        (decoder / f"decoder-{uid[:16]}.safetensors").write_bytes(data)
+        self.assertEqual(
+            wsb._image_extras(self.library),
+            {"loras": (len(data), len(data)), "vae": (len(data), len(data))},
+        )
+
+    def test_explicit_hub_lora_tag_can_identify_an_adapter_with_a_nonstandard_name(self):
+        folder = self.library / "loras"
+        folder.mkdir()
+        (self.library / "vae").mkdir()
+        data = (2).to_bytes(8, "little") + b"{}" + bytes(32)
+        item = {
+            "repo": "Example/paint",
+            "revision": "f" * 40,
+            "file": "brush.safetensors",
+            "size": len(data),
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "kind": "lora",
+        }
+        uid = hashlib.sha256(json.dumps(list(item.values())).encode()).hexdigest()
+        metadata = self.library / ".index" / f"{uid}.json"
+        metadata.write_text(json.dumps({**item, "license": "test"}), encoding="utf-8")
+        (folder / f"brush-{uid[:16]}.safetensors").write_bytes(data)
+        self.assertEqual(wsb._image_extras(self.library), {"loras": (len(data), len(data))})
 
     def test_unrelated_files_refused(self):
         for directory, check, root in (

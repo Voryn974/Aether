@@ -28,6 +28,7 @@ from shiboken6 import isValid
 
 from .appearance import MAX_APPEARANCE_BODY
 from .edition import FULL, NAME
+from .image_inputs import MAX_SOURCE_BODY
 from .native_glass import configure_glass, frame_for
 from .vault import write_note
 
@@ -38,6 +39,15 @@ ASSETS = {
     "/appearance.css": ("appearance.css", "text/css"),
     "/appearance.js": ("appearance.js", "text/javascript"),
     "/kit.js": ("kit.js", "text/javascript"),
+    "/studio-raster.js": ("studio-raster.js", "text/javascript"),
+    "/studio-source.js": ("studio-source.js", "text/javascript"),
+    "/studio-families.js": ("studio-families.js", "text/javascript"),
+    "/studio-presets.js": ("studio-presets.js", "text/javascript"),
+    "/adapter-options.js": ("adapter-options.js", "text/javascript"),
+    "/adapters.js": ("adapters.js", "text/javascript"),
+    "/studio-device.js": ("studio-device.js", "text/javascript"),
+    "/studio-plan.js": ("studio-plan.js", "text/javascript"),
+    "/studio-controls.js": ("studio-controls.js", "text/javascript"),
     **{"/" + name: (name, "image/svg+xml") for name in ("aurora.svg", "dusk.svg", "silk.svg")},
     "/alpine.png": ("alpine.png", "image/png"),
     "/app.js": ("app.js", "text/javascript"),
@@ -60,6 +70,8 @@ ASSETS = {
     "/manrope.woff2": ("manrope.woff2", "font/woff2"),
 }
 for stem in (
+    "studio",
+    "training",
     "agents",
     "usage",
     "committee",
@@ -148,8 +160,15 @@ def call(app, action, body, chosen: Path | None = None):
         if chosen is not None:
             # Paths enter only from our native picker, never from the renderer.
             if app.closed or not isinstance(payload, dict) or payload.get("confirm") is not True:
-                raise ValueError("Choose a local folder or new note first.")
-            if action == "vault-connect":
+                raise ValueError("Confirm the selection in the native file picker first.")
+            if action == "image-import":
+                if set(payload) != {"confirm", "category"} or payload["category"] not in (
+                    "loras",
+                    "vae",
+                ):
+                    raise ValueError("Choose a LoRA or VAE to import.")
+                result = app.hub.import_image_component(chosen, payload["category"])
+            elif action == "vault-connect":
                 result = app.vault.connect(chosen)
             elif action == "vault-save":
                 write_note(chosen, payload.get("text"))
@@ -216,6 +235,8 @@ class Protocol(QWebEngineUrlSchemeHandler):
         if device is None or not device.open(QIODevice.OpenModeFlag.ReadOnly):
             return request.fail(QWebEngineUrlRequestJob.Error.RequestFailed)
         limit = MAX_APPEARANCE_BODY if path == "/api/appearance-save" else MAX_BODY
+        if path == "/api/image-source":
+            limit = MAX_SOURCE_BODY
         if FULL and path == "/api/label-scan":
             limit = MAX_LABEL_BODY
         body = bytes(device.read(limit + 1))
@@ -233,7 +254,7 @@ class Protocol(QWebEngineUrlSchemeHandler):
                 self.last_activity = time.monotonic()
             return self.reply(request, "application/json", b"{}")
         chosen = None
-        if path in ("/api/vault-connect", "/api/vault-save"):
+        if path in ("/api/vault-connect", "/api/vault-save", "/api/image-import"):
             if self.picking:
                 self.slots.release()
                 return self.reply(
@@ -241,7 +262,15 @@ class Protocol(QWebEngineUrlSchemeHandler):
                 )
             self.picking = True
             try:
-                if path == "/api/vault-connect":
+                if path == "/api/image-import":
+                    selection, _ = QFileDialog.getOpenFileName(
+                        self.parent().parent(),
+                        "Choose a local LoRA or VAE",
+                        "",
+                        "SafeTensors (*.safetensors)",
+                        options=QFileDialog.Option.DontResolveSymlinks,
+                    )
+                elif path == "/api/vault-connect":
                     selection = QFileDialog.getExistingDirectory(
                         self.parent().parent(),
                         "Choose a local Obsidian vault or notes folder",
@@ -333,12 +362,17 @@ class Window(QWebEngineView):
         self.load(START)
 
     def save_media(self, request):
-        ext = MEDIA.get(request.mimeType())
+        # A reviewed text export is a wildcard list, never a provider media response.
+        wildcard = request.mimeType() == "text/plain"
+        ext = "txt" if wildcard else MEDIA.get(request.mimeType())
         if not ext or not request.url().toString().startswith("blob:aether://app/"):
             request.cancel()
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, "Save output", f"Aether.{ext}", f"Media (*.{ext})"
+            self,
+            "Save wildcard list" if wildcard else "Save output",
+            "Aether wildcards.txt" if wildcard else f"Aether.{ext}",
+            "Text (*.txt)" if wildcard else f"Media (*.{ext})",
         )
         if not path or Path(path).suffix.lower() != "." + ext:
             request.cancel()
@@ -357,6 +391,8 @@ def run(workspace, *, check=False):
     frame.show()
     if check:
         # Verify required native dependencies as well as the desktop bridge.
+        if not workspace.dispatch("changelog", {})["releases"]:
+            raise RuntimeError("Bundled release notes are unavailable.")
         if FULL and getattr(sys, "frozen", False):
             from .label_scan import _recognize
 

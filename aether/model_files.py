@@ -1,0 +1,62 @@
+"""Portable filenames and model routing shared by the desktop and Windows helper."""
+
+from __future__ import annotations
+
+import re
+import stat
+
+UNAVAILABLE_ATTRIBUTES = (
+    stat.FILE_ATTRIBUTE_REPARSE_POINT
+    | stat.FILE_ATTRIBUTE_OFFLINE
+    | 0x40000  # Windows recall on open
+    | 0x400000  # Windows recall on data access
+)
+
+COMFY_FOLDERS = (
+    "checkpoints",
+    "diffusion_models",
+    "vae",
+    "text_encoders",
+    "clip_vision",
+    "loras",
+    "controlnet",
+)
+# A downloaded filename contains an ID suffix. Never silently treat an orphaned
+# or damaged library entry as a manually added, unverified component.
+MANAGED_NAME = re.compile(r"-[0-9a-f]{16}\.safetensors\Z", re.I)
+_COMPONENT = re.compile(r"(?:^|[-._+])(loras?|vae)(?=[-._+]|$)", re.I)
+
+
+def weights_name(name) -> bool:
+    """A portable SafeTensors basename. Never interpret folders or drive aliases."""
+    return (
+        isinstance(name, str)
+        and re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.+ ()-]{0,180}\.safetensors", name) is not None
+        and ".." not in name
+        and not re.match(r"(?i)(?:con|prn|aux|nul|com[0-9]|lpt[0-9]) *\.", name)
+    )
+
+
+def safetensors_category(repo: str, filename: str, kind: str) -> str:
+    """Classify Hub artifacts conservatively. Format and integrity checks are separate."""
+    if kind == "lora":
+        return "loras" if "/" not in filename else "unclassified"
+    parts = filename.lower().split("/")
+    folder = parts[-2] if len(parts) > 1 else ""
+    base = parts[-1]
+    if repo.lower() == "google-t5/t5-base" and filename == "model.safetensors":
+        return "text_encoders"
+    if folder in COMFY_FOLDERS:
+        return folder
+    if folder == "lora":
+        return "loras"
+    if kind in ("image", "other"):
+        # E.g. pytorch_lora_weights, sdxl.vae or a standalone VAE repository
+        # containing only diffusion_pytorch_model.safetensors.
+        owner_name = repo.lower().split("/")[-1]
+        match = _COMPONENT.search(base) or _COMPONENT.search(owner_name)
+        if match:
+            return "vae" if match[1] == "vae" else "loras"
+    if kind in ("image", "video", "audio") and folder in ("", "all_in_one"):
+        return "checkpoints"
+    return "unclassified"

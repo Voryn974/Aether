@@ -1413,3 +1413,33 @@ dialog::backdrop {
     min-width: 140px;
   }
 }
+
+/* Release notes are bundled and readable with all network permissions off. */
+.release-entry {
+  padding: 13px 16px;
+  border: 1px solid var(--edge);
+  border-radius: 13px;
+  background: var(--field);
+}
+.release-entry summary {
+  font-weight: 720;
+  font-size: 14px;
+  cursor: pointer;
+}
+.release-entry h3 {
+  margin: 15px 0 5px;
+  font-size: 13px;
+}
+.release-entry ul {
+  margin: 0;
+  padding-left: 18px;
+}
+.release-entry li {
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 7px 0;
+  overflow-wrap: anywhere;
+}
+.release-entry li::marker {
+  color: var(--accent);
+}

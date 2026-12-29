@@ -124,6 +124,54 @@ class WorkspaceTests(unittest.TestCase):
         self.key("")
         self.assertFalse(self.app.keys)
 
+    def test_cloud_images_never_receive_local_controls_or_component_ids(self):
+        self.enable()
+        self.key()
+        payload = {
+            **self.cloud,
+            "mode": "image",
+            "model": self.app.providers["openai"]["modes"]["image"][0],
+            "options": {
+                "loras": [{"id": "f" * 64, "weight": 1}],
+                "vae": "a" * 64,
+                "device": "cpu",
+                "compute": {"threads": 2},
+                "initImage": "d" * 64,
+                "strength": 0.75,
+                "confirmUnknown": True,
+                "negative": "private",
+                "workflow": {},
+            },
+        }
+        with patch.object(
+            generation, "generate", return_value={"mime": "image/png", "data": b"image"}
+        ) as send:
+            ticket = self.api("generate", payload)
+            self.assertEqual(self.outcome(ticket)["status"], "media")
+            self.assertEqual(send.call_args.args[0]["options"], {})
+            self.assertEqual(self.api("media", ticket), ("image/png", b"image"))
+
+    def test_comfyui_requires_explicit_confirmation_before_sending_a_starting_image(self):
+        request = {
+            "provider": "comfy",
+            "mode": "image",
+            "model": "model.safetensors",
+            "prompt": "landscape",
+            "options": {"initImage": "a" * 64, "strength": 0.65},
+        }
+        with patch.object(generation, "generate") as send:
+            for approval in ({}, {"confirm": "diffusion"}, {"confirm": True}):
+                with self.assertRaisesRegex(ValueError, "Confirm"):
+                    self.api("generate", {**request, **approval})
+            send.assert_not_called()
+            send.return_value = {"mime": "image/png", "data": b"image"}
+            ticket = self.api("generate", {**request, "confirm": "comfy"})
+            self.assertEqual(self.outcome(ticket)["status"], "media")
+            self.assertEqual(
+                send.call_args.kwargs["resolve_image"], self.app.image_inputs.resolve_image
+            )
+            self.assertEqual(send.call_args.kwargs["image_index"], self.app.hub.image_index)
+
     def test_local_context_and_no_credentials(self):
         self.enable()
         self.key()

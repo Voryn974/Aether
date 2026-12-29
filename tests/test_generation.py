@@ -429,6 +429,8 @@ class Graphs(unittest.TestCase):
                 {"cfg": float("nan")},
                 {"cfg": True},
                 {"negative": "embedding:model"},
+                {"negative": "ｌｏｒａ：model"},
+                {"negative": "https://example.invalid/model"},
             ):
                 with self.assertRaises(GenerationError):
                     generation.generate(request("comfy", "image", model="m.safetensors", **bad))
@@ -460,7 +462,12 @@ class Graphs(unittest.TestCase):
     def test_checkpoints_and_new_combo_format(self):
         names = ["m-abc.safetensors", "m.ckpt", "other/thing.safetensors", "model.pkl"]
         for spec in ([names], ["COMBO", {"options": names}]):
-            response = {"CheckpointLoaderSimple": {"input": {"required": {"ckpt_name": spec}}}}
+            response = {
+                "CheckpointLoaderSimple": {
+                    "python_module": "nodes",
+                    "input": {"required": {"ckpt_name": spec}},
+                }
+            }
             with patch.object(Call, "send", return_value=response):
                 self.assertEqual(generation.discover("comfy"), ["m-abc.safetensors"])
 
@@ -480,7 +487,7 @@ class Graphs(unittest.TestCase):
         def fake_send(call, path, body=None, **kw):
             nonlocal filename
             seen.append(path)
-            if path.startswith("/object_info/"):
+            if path.startswith("/api/object_info/"):
                 kind = path.rsplit("/", 1)[1]
                 key = comfy._FILES[kind]
                 name = next(
@@ -488,13 +495,13 @@ class Graphs(unittest.TestCase):
                 )
                 if name == "{{model}}":
                     name = "m.safetensors"
-                return {kind: {"input": {"required": {key: [[name]]}}}}
-            if path == "/prompt":
+                return {kind: {"python_module": "nodes", "input": {"required": {key: [[name]]}}}}
+            if path == "/api/prompt":
                 prefix = body["prompt"]["7"]["inputs"]["filename_prefix"]
                 filename = prefix + "_00001_." + ext
                 self.assertNotIn("history", json.dumps(body))
                 return {"prompt_id": "job-1"}
-            if path == "/history/job-1":
+            if path == "/api/history/job-1":
                 record = {"type": "output", "filename": filename, "subfolder": ""}
                 return {"job-1": {"outputs": {"7": {field: [record]}}}}
             self.assertTrue(kw["binary"])
@@ -505,7 +512,7 @@ class Graphs(unittest.TestCase):
             model = "m.safetensors" if mode == "image" else "workflow"
             result = generation.generate(request("comfy", mode, model=model, workflow=graph))
             self.assertEqual(result, {"data": data, "mime": mime})
-            self.assertTrue(seen[-1].startswith("/view?"))
+            self.assertTrue(seen[-1].startswith("/api/view?"))
 
     def test_comfy_output_restricted_to_own_session_prefix(self):
         for change in [
@@ -533,6 +540,14 @@ class Loopback(unittest.TestCase):
             def log_message(self, *args):
                 pass
 
+            def do_POST(self):
+                parent.requests.append((self.path, self.headers))
+                parent.payload = self.rfile.read(int(self.headers["Content-Length"]))
+                self.send_response(200)
+                self.send_header("Content-Length", "2")
+                self.end_headers()
+                self.wfile.write(b"{}")
+
             def do_GET(self):
                 parent.requests.append((self.path, self.headers))
                 if self.path == "/slow":
@@ -553,7 +568,35 @@ class Loopback(unittest.TestCase):
         threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
         self.addCleanup(server.shutdown)
         self.addCleanup(self.release.set)
-        self.enterContext(patch.dict(genio.LOCAL_PORTS, {"ollama": server.server_port}))
+        self.enterContext(
+            patch.dict(
+                genio.LOCAL_PORTS, {"ollama": server.server_port, "comfy": server.server_port}
+            )
+        )
+
+    def test_comfy_multipart_is_only_allowed_for_the_fixed_local_image_route(self):
+        from tests.test_diffusion import sample_png
+
+        upload = genio.ComfyImage(sample_png())
+        for provider, endpoint in (
+            ("openai", "/api/upload/image"),
+            ("ollama", "/api/upload/image"),
+            ("comfy", "/api/prompt"),
+        ):
+            with self.subTest(provider=provider), self.assertRaises(GenerationError):
+                Call(provider, "unused").send(endpoint, upload)
+        self.assertFalse(self.requests)
+        self.assertEqual(Call("comfy", "unused").send("/api/upload/image", upload), {})
+        self.assertEqual(len(self.requests), 1)
+        path, headers = self.requests[0]
+        self.assertEqual(path, "/api/upload/image")
+        self.assertNotIn("Authorization", headers)
+        self.assertEqual(headers.get_content_type(), "multipart/form-data")
+        boundary = headers.get_boundary().encode()
+        self.assertTrue(self.payload.startswith(b"--" + boundary + b"\r\n"))
+        self.assertTrue(self.payload.endswith(b"\r\n--" + boundary + b"--\r\n"))
+        self.assertIn(b"Content-Type: image/png\r\n\r\n" + sample_png(), self.payload)
+        self.assertIn(('name="image"; filename="' + upload.filename + '"').encode(), self.payload)
 
     def test_proxy_environment_is_not_used_for_loopback(self):
         with patch.dict(os.environ, {"http_proxy": "http://127.0.0.1:1", "no_proxy": ""}):

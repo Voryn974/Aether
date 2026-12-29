@@ -13,10 +13,22 @@ import unicodedata
 from collections.abc import Callable
 from pathlib import Path
 
-from . import png
+from . import image_options, png
 from .genio import GenerationError
+from .image_components import Component
 
-_OPTIONS = {"width", "height", "steps", "cfg", "seed", "negative"}
+_OPTIONS = {
+    "width",
+    "height",
+    "steps",
+    "cfg",
+    "seed",
+    "negative",
+    "device",
+    "compute",
+} | image_options.IMAGE_FIELDS
+_SAMPLERS = {"euler_ancestral": "euler_a", "dpmpp_2m": "dpm++2m", "dpmpp_2m_sde": "dpm++2m_sde"}
+_TILE = {"x": "--circularx", "y": "--circulary", "xy": "--circular"}
 _PNG = png.SIGNATURE
 _MAX_OUTPUT = 8 << 20
 _TIMEOUT = 1800
@@ -66,14 +78,21 @@ def _regular(path: Path) -> bool:
     )
 
 
-def _args(executable: Path, checkpoint: Path, values: dict) -> list[str]:
-    # No free-form flags, model directives, scripts, remote backends or previews.
-    return [
+def _args(
+    executable: Path,
+    checkpoint: Path,
+    values: dict,
+    controls: image_options.ImageOptions,
+    device_args: list[str],
+) -> list[str]:
+    # No free-form flags, scripts, remote backends or previews.
+    args = [
         str(executable),
         "--mode",
         "img_gen",
         "--model",
         str(checkpoint),
+        *device_args,
         "--prompt-file",
         "positive.txt",
         "--negative-prompt-file",
@@ -99,6 +118,62 @@ def _args(executable: Path, checkpoint: Path, values: dict) -> list[str]:
         "--seed",
         str(values["seed"]),
     ]
+    if controls.sampler:
+        args.extend(["--sampling-method", _SAMPLERS.get(controls.sampler, controls.sampler)])
+    if controls.scheduler:
+        args.extend(["--scheduler", controls.scheduler])
+    if controls.clip_skip:
+        args.extend(["--clip-skip", str(controls.clip_skip)])
+    if controls.vae_tiling:
+        args.append("--vae-tiling")
+    if controls.tile:
+        args.append(_TILE[controls.tile])
+    if controls.loras:
+        args.extend(["--lora-model-dir", "adapters"])
+    if controls.vae:
+        args.extend(["--vae", "decoder.safetensors"])
+    if controls.init_image:
+        args.extend(["--init-img", "input.png", "--strength", str(controls.strength)])
+    return args
+
+
+def _stage(
+    work: Path,
+    checkpoint: Path,
+    controls: image_options.ImageOptions,
+    components: dict[str, Component],
+    cancelled: Callable[[], bool],
+) -> str:
+    """Only synthetic aliases and typed numbers can reach the engine's tag parser."""
+
+    def selected(uid: str, category: str) -> Component:
+        _check(cancelled)
+        component = components.get(uid)
+        if not component or component.id != uid or component.category != category:
+            raise GenerationError("Choose available image components and refresh the list.")
+        return component
+
+    tags = []
+    if controls.loras:
+        from .image_family import assess, inspect_file
+
+        # Inspect the selected files again. Component.copy also rechecks the
+        # file identity and, for Hub downloads, the entire published checksum.
+        selected_loras = [(selected(uid, "loras"), weight) for uid, weight in controls.loras]
+        assess(
+            inspect_file(checkpoint),
+            [inspect_file(component.path) for component, _ in selected_loras],
+            controls.confirm_unknown,
+        )
+        adapters = work / "adapters"
+        adapters.mkdir(mode=0o700)
+        for index, (component, weight) in enumerate(selected_loras, 1):
+            alias = f"adapter{index}"
+            component.copy(adapters / (alias + ".safetensors"), cancelled)
+            tags.append(f" <lora:{alias}:{weight:.6f}>")
+    if controls.vae:
+        selected(controls.vae, "vae").copy(work / "decoder.safetensors", cancelled)
+    return "".join(tags)
 
 
 def _environment(work: Path) -> dict:
@@ -189,13 +264,25 @@ def generate(
     options: dict,
     progress: Callable[[float, str], None],
     cancelled: Callable[[], bool],
+    *,
+    resolve: Callable[[image_options.ImageOptions], dict[str, Component]] | None = None,
+    resolve_image: Callable[[str], bytes] | None = None,
 ) -> dict:
     """Run after the application has authorized and verified this local model."""
+    from . import render_devices
+
     _check(cancelled)
     settings = _settings(options)
+    controls = image_options.parse(settings)
     positive = _plain(prompt, required=True)
     negative = _plain(settings.get("negative", ""))
     try:
+        executable, device_args = render_devices.arguments(
+            executable,
+            settings.get("device", "cpu"),
+            settings.get("compute", {}),
+            tiled=controls.vae_tiling,
+        )
         if (
             not _regular(executable)
             or not os.access(executable, os.X_OK)
@@ -207,11 +294,25 @@ def generate(
         progress(0.15, "Preparing private render files…")
         with tempfile.TemporaryDirectory(prefix="aether-image-") as name:
             work = Path(name).absolute()
+            if controls.init_image:
+                initial = controls.initial_png(resolve_image)
+                with (work / "input.png").open("xb") as stream:
+                    stream.write(initial)
+            if controls.loras or controls.vae:
+                if resolve is None:
+                    raise GenerationError("Select image components from the model library.")
+                progress(0.2, "Checking and staging image components…")
+                positive += _stage(work, checkpoint, controls, resolve(controls), cancelled)
             for filename, text in (("positive.txt", positive), ("negative.txt", negative)):
                 fd = os.open(work / filename, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
                 with os.fdopen(fd, "wb") as stream:
                     stream.write(text.encode("utf-8"))
-            _render(_args(executable, checkpoint, settings), work, progress, cancelled)
+            _render(
+                _args(executable, checkpoint, settings, controls, device_args),
+                work,
+                progress,
+                cancelled,
+            )
             progress(0.95, "Checking local image…")
             data = _png(work / "result.png", settings["width"], settings["height"])
         _check(cancelled)

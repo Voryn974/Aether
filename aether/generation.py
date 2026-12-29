@@ -79,6 +79,18 @@ def templates(inventory: list[dict] | None = None) -> dict:
     return comfy.templates(inventory)
 
 
+def comfy_components(image_index=None, selection=None) -> dict:
+    """Only called when the user asks to scan the local ComfyUI library."""
+    from . import comfy
+
+    try:
+        return comfy.components(Call("comfy"), image_index, selection)
+    except GenerationError:
+        raise
+    except (KeyError, ValueError, AttributeError, TypeError, IndexError, RecursionError):
+        raise GenerationError("Could not read the ComfyUI image components.") from None
+
+
 def _local_id(name) -> bool:
     return (
         isinstance(name, str)
@@ -374,6 +386,9 @@ def generate(
     api_key: str = "",
     progress=lambda fraction, message: None,
     cancelled=lambda: False,
+    *,
+    image_index=None,
+    resolve_image=None,
 ) -> dict:
     """Perform one explicitly authorized request and return text or typed bytes."""
     if not isinstance(request, dict):
@@ -422,7 +437,15 @@ def generate(
         elif provider == "comfy":
             from . import comfy
 
-            result = comfy.generate(call, mode, model, prompt, options)
+            result = comfy.generate(
+                call,
+                mode,
+                model,
+                prompt,
+                options,
+                image_index=image_index,
+                resolve_image=resolve_image,
+            )
         else:
             result = _local_chat(
                 call,

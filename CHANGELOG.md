@@ -6,6 +6,11 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Added
 
+- Added local image-to-image rendering through ComfyUI and the bundled image engine. Aether strips camera metadata and previews the starting image before submission.
+- Added up to three weighted LoRAs, an optional VAE, sampler and scheduler choices, CLIP skip, VAE tiling and a dedicated LoRA browser for public Hugging Face downloads.
+- Added model family checks before rendering. Known checkpoint and adapter conflicts are blocked. Unknown combinations need a fresh acknowledgment.
+- Added local LoRA training through ComfyUI with dataset review, rank, steps, learning rate, precision and seed controls.
+- Added GPU selection, independent encoder and decoder device choices, memory targets, offloading and advanced compute controls.
 - Added this changelog to the project and both desktop editions.
 - Added a manual desktop build check that inspects each edition and starts its chat engine, image engine and desktop app with outside access turned off in the app.
 - Added packaging for a Windows Setup executable, an Apple silicon disk image, a Debian package and a portable Linux archive. Installers distinguish the editions and leave personal data outside the install folder.
@@ -16,6 +21,9 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Fixed
 
+- A custom image workflow could disagree with the checkpoint named in the review. Aether now rejects conflicting checkpoint selections.
+- A changed graphics device at an existing backend slot now needs a new selection. CPU-only jobs skip the GPU probe.
+- Improved adapter detection for mixed repositories and individually tagged LoRA downloads. Local imports are staged before they appear in the library.
 - Build checks now inspect compressed Python modules for bundled tests. Linux checks also exercise Qt through an X11 display.
 - The macOS app now keeps its user guides after installation, and the packaging log shows the correct app path.
 - The Ubuntu build machine was missing graphics libraries that Qt needs to start. The native build now installs the EGL, OpenGL and X11 dependencies before packaging.
