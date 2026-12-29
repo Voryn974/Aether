@@ -8,6 +8,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 - Added this changelog to the project and both desktop editions.
 - Added a manual desktop build check that inspects each edition and starts its chat engine, image engine and desktop app with outside access turned off in the app.
+- Added packaging for a Windows Setup executable, an Apple silicon disk image, a Debian package and a portable Linux archive. Installers distinguish the editions and leave personal data outside the install folder.
 
 ### Changed
 

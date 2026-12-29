@@ -1,0 +1,272 @@
+"""Create native installers from a verified Aether desktop. No publishing."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import tomllib
+from pathlib import Path
+
+from scripts.desktop_build import PLATFORMS, ROOT, check_launch, validate
+
+
+def _run(*command, timeout=600):
+    print("Running", Path(command[0]).name, flush=True)
+    subprocess.run([str(arg) for arg in command], check=True, timeout=timeout)
+
+
+def _digest(file: Path) -> str:
+    with file.open("rb") as source:
+        return hashlib.file_digest(source, "sha256").hexdigest()
+
+
+def _match(source: Path, copy: Path, *, allow_uninstaller=False):
+    """Compare all bytes and relative link targets after extracting the installer."""
+
+    def inventory(root):
+        result = {}
+        for file in root.rglob("*"):
+            relative = file.relative_to(root).as_posix()
+            if file.is_symlink():
+                result[relative] = ("link", str(file.readlink()))
+            elif file.is_file():
+                result[relative] = ("file", _digest(file))
+        return result
+
+    original = inventory(source)
+    unpacked = inventory(copy)
+    if allow_uninstaller:
+        for name in ("unins000.exe", "unins000.dat", "unins000.msg"):
+            unpacked.pop(name, None)
+    if not original or original != unpacked:
+        changes = sorted(
+            k for k in original.keys() | unpacked.keys() if original.get(k) != unpacked.get(k)
+        )
+        raise ValueError(f"Installed files differ from the inspected payload: {changes[:6]}")
+    print(f"Matched {len(original)} files and links to their staged originals.", flush=True)
+
+
+def _windows(root, output, edition, version, work, compiler, check_install):
+    if not compiler or not compiler.is_file():
+        raise ValueError("Use --iscc with the path to Inno Setup's ISCC.exe.")
+    basename = root.name + "-Setup"
+    installer = output / (basename + ".exe")
+    if installer.exists():
+        raise FileExistsError(installer)
+    _run(
+        compiler,
+        "/Qp",
+        f"/DEdition={edition}",
+        f"/DVersion={version}",
+        f"/DFilename={basename}",
+        f"/DPayload={root}",
+        f"/DDestination={output}",
+        ROOT / "scripts" / "windows.iss",
+    )
+    if not check_install:
+        return
+    # Only the disposable native Windows runner performs an install. A packaging
+    # command on a developer PC must never change the existing installation.
+    if (
+        os.environ.get("GITHUB_ACTIONS") != "true"
+        or os.environ.get("BUILD_RUNNER") != "github-hosted"
+    ):
+        raise ValueError("Installation verification requires a disposable GitHub-hosted runner.")
+    target = work / ("Aether " + edition)
+    silent = ("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART")
+    _run(installer, *silent, "/SP-", "/NOICONS", "/CURRENTUSER", f"/DIR={target}")
+    uninstall = target / "unins000.exe"
+    if not uninstall.is_file():
+        raise ValueError("Missing uninstaller.")
+    try:
+        validate(target, edition)
+        _match(root, target, allow_uninstaller=True)
+        check_launch(target)
+    finally:
+        _run(uninstall, *silent)
+    if (target / "Aether" / "Aether.exe").exists():
+        raise ValueError("Uninstall did not remove the application.")
+    print("Verified Windows install, startup and removal.", flush=True)
+
+
+def _macos(root, output, edition, work):
+    # A read-only image with a named .app so Base and Full may coexist.
+    name = "Aether " + edition
+    app = name + ".app"
+    image = output / (root.name + ".dmg")
+    folder = work / "volume"
+    folder.mkdir()
+    source = root / "Aether.app"
+    _run("/usr/bin/ditto", source, folder / app)
+    (folder / "Applications").symlink_to("/Applications")
+    _run(
+        "/usr/bin/hdiutil",
+        "create",
+        "-srcfolder",
+        folder,
+        "-volname",
+        name,
+        "-format",
+        "UDZO",
+        "-fs",
+        "HFS+",
+        image,
+    )
+    _run("/usr/bin/hdiutil", "verify", image)
+    mount = work / "mounted"
+    mount.mkdir()
+    _run("/usr/bin/hdiutil", "attach", "-readonly", "-nobrowse", "-mountpoint", mount, image)
+    try:
+        recovered = work / "installed"
+        recovered.mkdir()
+        _run("/usr/bin/ditto", mount / app, recovered / app)
+        _match(source, recovered / app)
+        check_launch(recovered, mac_name=app)
+    finally:
+        _run("/usr/bin/hdiutil", "detach", mount)
+    print("Verified the application copied from the mounted disk image.", flush=True)
+
+
+def _desktop_entry(edition: str) -> str:
+    name = "aether-" + edition.lower()
+    return f"""[Desktop Entry]
+Type=Application
+Name=Aether {edition}
+Comment=Local AI assistant and creative studio
+Exec=/opt/{name}/Aether/Aether
+Icon={name}
+Terminal=false
+Categories=Utility;Graphics;
+StartupNotify=true
+Actions=Offline;
+
+[Desktop Action Offline]
+Name=Start with external permissions locked
+Exec=/opt/{name}/Aether/Aether --offline
+"""
+
+
+def _debian(root, output, edition, version, work):
+    name = "aether-" + edition.lower()
+    stage = work / "deb"
+    payload = stage / "opt" / name
+    shutil.copytree(root, payload, symlinks=True)
+    for child in payload.rglob("*"):
+        if not child.is_symlink():
+            child.chmod(0o755 if child.is_dir() or child.stat().st_mode & 0o111 else 0o644)
+    for folder in (
+        "opt",
+        "opt/" + name,
+        "DEBIAN",
+        "usr",
+        "usr/bin",
+        "usr/share",
+        "usr/share/applications",
+        "usr/share/pixmaps",
+    ):
+        directory = stage / folder
+        directory.mkdir(exist_ok=True)
+        directory.chmod(0o755)
+    (stage / "usr" / "bin" / name).symlink_to(f"../../opt/{name}/Aether/Aether")
+    icon = stage / "usr/share/pixmaps" / (name + ".png")
+    shutil.copyfile(payload / "aether.png", icon)
+    icon.chmod(0o644)
+    desktop = stage / "usr/share/applications" / (name + ".desktop")
+    desktop.write_text(_desktop_entry(edition), encoding="utf-8")
+    desktop.chmod(0o644)
+    size = sum(
+        (f.stat().st_size + 1023) // 1024
+        for f in stage.rglob("*")
+        if not f.is_symlink() and f.is_file()
+    )
+    control = stage / "DEBIAN/control"
+    control.write_text(
+        f"Package: {name}\nVersion: {version}\nArchitecture: amd64\n"
+        "Maintainer: Aether contributors <maintainers@aether.invalid>\n"
+        f"Section: utils\nPriority: optional\nInstalled-Size: {size}\n"
+        "Depends: libc6 (>= 2.39), libstdc++6, libgcc-s1, libgl1, libegl1, libopengl0, "
+        "libxkbcommon-x11-0, libxcb-cursor0, libnss3, libdbus-1-3, libgomp1, libvulkan1\n"
+        f"Description: Aether {edition} desktop assistant and creative studio\n"
+        " Includes a standalone desktop runtime. Download model weights separately.\n",
+        encoding="utf-8",
+    )
+    control.chmod(0o644)
+    deb = output / (root.name + ".deb")
+    _run("dpkg-deb", "--root-owner-group", "--threads-max=2", "-Zxz", "-z4", "--build", stage, deb)
+    recovered = work / "installed"
+    _run("dpkg-deb", "--extract", deb, recovered)
+    if (recovered / "usr/bin" / name).resolve(
+        strict=True
+    ) != recovered / "opt" / name / "Aether/Aether":
+        raise ValueError("Invalid launcher in .deb.")
+    installed = recovered / "opt" / name
+    _match(root, installed)
+    validate(installed, edition)
+    check_launch(installed)
+
+
+def _portable(root, output, edition, work):
+    # Non-Debian Linux users can extract the entire folder and run Aether directly.
+    def clean(info):
+        info.uid = info.gid = 0
+        info.uname = info.gname = ""
+        return info
+
+    package = output / (root.name + ".tar.xz")
+    with tarfile.open(package, "x:xz", preset=4) as archive:
+        archive.add(root, arcname=root.name, filter=clean)
+    recovered = work / "portable"
+    with tarfile.open(package, "r:xz") as archive:
+        archive.extractall(recovered, filter="data")
+    installed = recovered / root.name
+    _match(root, installed)
+    validate(installed, edition)
+    check_launch(installed)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--edition", choices=("Base", "Full"), required=True)
+    parser.add_argument("--input", default=ROOT / "dist", type=Path)
+    parser.add_argument("--output", default=ROOT / "dist" / "packages", type=Path)
+    parser.add_argument("--iscc", type=Path, help="Path to Inno Setup compiler on Windows")
+    parser.add_argument(
+        "--verify-windows-install",
+        action="store_true",
+        help="Run installer and uninstaller on a disposable GitHub runner",
+    )
+    args = parser.parse_args()
+    target = PLATFORMS.get((platform.system(), platform.machine().lower()))
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"]["version"]
+    if not target or not re.fullmatch(r"\d+\.\d+\.\d+", version):
+        parser.error("Check the build target and version.")
+    edition = args.edition
+    root = args.input.resolve() / f"Aether-{edition}-{version}-{target}"
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    if output.is_relative_to(root) or any(output.glob(root.name + "*")):
+        parser.error("Choose a fresh --output folder outside the desktop tree.")
+    validate(root, edition)
+    with tempfile.TemporaryDirectory(prefix="aether-package-") as tmp:
+        work = Path(tmp)
+        if sys.platform == "win32":
+            _windows(root, output, edition, version, work, args.iscc, args.verify_windows_install)
+        elif sys.platform == "darwin":
+            _macos(root, output, edition, work)
+        else:
+            _debian(root, output, edition, version, work)
+            _portable(root, output, edition, work)
+    for item in sorted(output.glob(root.name + "*")):
+        print(_digest(item), item.name, sep="  ")
+
+
+if __name__ == "__main__":
+    main()

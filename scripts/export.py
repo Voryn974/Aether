@@ -106,6 +106,7 @@ def _allowed(path: PurePosixPath) -> bool:
             ".html",
             ".icns",
             ".ico",
+            ".iss",
             ".java",
             ".js",
             ".kts",

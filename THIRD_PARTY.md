@@ -9,6 +9,7 @@ Aether's desktop shell, interface, artwork, provider adapters, job manager, hard
 | Qt WebEngine and Chromium | Displaying bundled assets | [Qt WebEngine licensing and Chromium third-party notices](https://doc.qt.io/qt-6/qtwebengine-licensing.html) |
 | psutil | Local system readings | [BSD 3-Clause](notices/psutil.txt), [source](https://github.com/giampaolo/psutil) |
 | Manrope, Latin variable font | Local typography | [SIL OFL 1.1](notices/Manrope.txt), from @fontsource-variable/manrope 6.0.0 |
+| Inno Setup 7.1.1 | Windows installer | [Jordan Russell and Martijn Laan, installer terms](https://github.com/jrsoftware/issrc/blob/is-7_1_1/license.txt) |
 | PyInstaller | Native desktop packaging | [Terms and bootloader exception](notices/PyInstaller.txt) |
 | llama.cpp b13743 | Optional local chat executable | [MIT](notices/llama.cpp.txt), [release](https://github.com/ggml-org/llama.cpp/releases/tag/b13743) |
 | stable-diffusion.cpp 400a530 | Optional local image executable | [MIT and associated component notices in the engine archive](https://github.com/leejet/stable-diffusion.cpp/releases/tag/master-1352-400a530) |

@@ -7,6 +7,7 @@ import filecmp
 import hashlib
 import importlib.metadata
 import platform
+import plistlib
 import re
 import shutil
 import subprocess
@@ -14,6 +15,7 @@ import sys
 import sysconfig
 import tarfile
 import tempfile
+import tomllib
 import urllib.request
 import venv
 import zipfile
@@ -302,7 +304,7 @@ def build(args):
                     "--icon",
                     str(ROOT / "assets/aether.icns"),
                     "--osx-bundle-identifier",
-                    "local.aether.studio",
+                    "local.aether.studio." + ("full" if OCR else "base"),
                 ]
             )
         subprocess.run([*cmd, str(ROOT / "launch.py")], check=True, cwd=ROOT)
@@ -341,11 +343,6 @@ def build(args):
                 cwd=ROOT,
             )
             shutil.move(work / "out" / "AetherSandbox.exe", release)
-        if system == "Darwin":
-            subprocess.run(
-                ["/usr/bin/codesign", "--force", "--deep", "--sign", "-", str(application)],
-                check=True,
-            )
         if system == "Linux":
             shutil.copyfile(ROOT / "assets/aether.png", release / "aether.png")
             isolated = release / "Aether-Isolated"
@@ -366,6 +363,31 @@ def build(args):
                 (release / guide).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ROOT / guide, release / guide)
         _notices(release, inside)
+        if system == "Darwin":
+            # Keep notices and the changelog in the app after a Finder drag install.
+            resources = application / "Contents" / "Resources" / "Aether Documents"
+            resources.mkdir()
+            for filename in ("CHANGELOG.md", "THIRD_PARTY.md", "SECURITY.md"):
+                shutil.copyfile(release / filename, resources / filename)
+            shutil.copytree(release / "notices", resources / "notices")
+            info = application / "Contents" / "Info.plist"
+            values = plistlib.loads(info.read_bytes())
+            version = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"][
+                "version"
+            ]
+            name = "Aether Full" if OCR else "Aether Base"
+            values.update(
+                CFBundleDisplayName=name,
+                CFBundleName=name,
+                CFBundleShortVersionString=version,
+                CFBundleVersion=version,
+                LSMinimumSystemVersion="15.0" if OCR else "14.0",
+            )
+            info.write_bytes(plistlib.dumps(values))
+            subprocess.run(
+                ["/usr/bin/codesign", "--force", "--deep", "--sign", "-", str(application)],
+                check=True,
+            )
 
         release.rename(dist)
     print(f"Ready: {dist / name}")

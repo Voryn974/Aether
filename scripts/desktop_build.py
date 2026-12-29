@@ -61,11 +61,11 @@ def validate(root: Path, edition: str) -> None:
             raise ValueError(f"Missing desktop file: {name}")
 
 
-def check_launch(root: Path) -> None:
+def check_launch(root: Path, *, mac_name="Aether.app") -> None:
     """Launch this build with temporary local storage and external permissions locked."""
     ext = ".exe" if os.name == "nt" else ""
     if sys.platform == "darwin":
-        contents = root / "Aether.app" / "Contents"
+        contents = root / mac_name / "Contents"
         app = contents / "MacOS" / "Aether"
         internal = contents / "Frameworks"
         subprocess.run(
@@ -86,6 +86,13 @@ def check_launch(root: Path) -> None:
             program = internal / folder / (name + ext)
             if not program.is_file():
                 raise ValueError(f"Missing runtime: {program}")
+            if (
+                folder == "diffusion"
+                and sys.platform == "darwin"
+                and int(platform.mac_ver()[0].split(".")[0]) < 26
+            ):
+                print("Bundled image runtime needs macOS 26. Skipping its launch on this Mac.")
+                continue
             if folder == "diffusion-gpu" and os.name == "nt":
                 loader = Path(os.environ["SYSTEMROOT"]) / "System32/vulkan-1.dll"
                 if not loader.is_file():
