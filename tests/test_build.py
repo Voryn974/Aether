@@ -111,3 +111,23 @@ class BuildTests(unittest.TestCase):
                 self.assertNotIn("latest", name)
                 self.assertIsNotNone(re.fullmatch("[a-f0-9]{64}", digest))
                 self.assertEqual(name, Path(name).name)
+
+
+class StagedBuildTests(unittest.TestCase):
+    def test_native_check_rejects_private_and_development_files(self):
+        from pathlib import PurePosixPath
+
+        from scripts.desktop_build import check_path
+
+        for name in (
+            "app/.aether/notes",
+            "cache/weights.gguf",
+            "docs/tests/sample.py",
+            "app/appearance.json",
+            "private.env.key",
+            "nested/.env",
+            "models/adapter.safetensors",
+        ):
+            with self.assertRaisesRegex(ValueError, "Unexpected file"):
+                check_path(PurePosixPath(name))
+        check_path(PurePosixPath("Aether/_internal/aether/ui/app.js"))

@@ -7,6 +7,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 ### Added
 
 - Added this changelog to the project and both desktop editions.
+- Added a manual desktop build check that inspects each edition and starts its chat engine, image engine and desktop app with outside access turned off in the app.
 
 ### Fixed
 

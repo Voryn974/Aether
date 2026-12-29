@@ -1,0 +1,139 @@
+"""Build a single native desktop from a committed, edition-specific export."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import platform
+import subprocess
+import sys
+import tempfile
+import tomllib
+import zipfile
+from pathlib import Path, PurePosixPath
+
+from scripts import export
+
+ROOT = Path(__file__).resolve().parents[1]
+PLATFORMS = {
+    ("Linux", "x86_64"): "Linux-x86_64",
+    ("Windows", "amd64"): "Windows-x64",
+    ("Darwin", "arm64"): "macOS-arm64",
+}
+
+
+def check_path(path: PurePosixPath) -> None:
+    """Reject development files, personal settings and model weights."""
+    if (
+        export.development_only(path)
+        or path.suffix.lower() in {".gguf", ".safetensors", ".sqlite", ".sqlite3", ".key", ".log"}
+        or path.name
+        in {"appearance.json", "instructions.json", "paper-journal.json", "committees.json"}
+        or any(part.startswith(".env") or part in {".git", ".aether"} for part in path.parts)
+    ):
+        raise ValueError(f"Unexpected file in package: {path}")
+
+
+def validate(root: Path, edition: str) -> None:
+    """Inspect the staged payload, including Python's compressed standard library."""
+    full = edition == "Full"
+    for path in root.rglob("*"):
+        check_path(PurePosixPath(path.relative_to(root).as_posix()))
+        if path.is_symlink():
+            if path.readlink().is_absolute() or not path.resolve(strict=True).is_relative_to(root):
+                raise ValueError(f"Unexpected external link: {path.name}")
+        elif path.suffix == ".zip":
+            with zipfile.ZipFile(path) as archive:
+                for name in archive.namelist():
+                    check_path(PurePosixPath(name))
+    for pattern in (
+        "workouts.js",
+        "meals.js",
+        "eng.traineddata",
+        "tesserocr*.so",
+        "tesserocr*.pyd",
+    ):
+        if (
+            pattern.endswith(".pyd")
+            and os.name != "nt"
+            or pattern.endswith(".so")
+            and os.name == "nt"
+        ):
+            continue
+        if any(root.rglob(pattern)) != full:
+            raise ValueError(f"Incorrect {edition} contents: {pattern}")
+    for name in (
+        "CHANGELOG.md",
+        "README.md",
+        "THIRD_PARTY.md",
+        "SECURITY.md",
+        "notices/Python.txt",
+    ):
+        if not (root / name).is_file():
+            raise ValueError(f"Missing desktop file: {name}")
+
+
+def check_launch(root: Path) -> None:
+    """Launch this build with temporary local storage and external permissions locked."""
+    ext = ".exe" if os.name == "nt" else ""
+    if sys.platform == "darwin":
+        contents = root / "Aether.app" / "Contents"
+        app = contents / "MacOS" / "Aether"
+        internal = contents / "Frameworks"
+        subprocess.run(
+            ["/usr/bin/codesign", "--verify", "--deep", "--strict", str(contents.parent)],
+            check=True,
+        )
+    else:
+        app = root / "Aether" / ("Aether" + ext)
+        internal = app.parent / "_internal"
+    with tempfile.TemporaryDirectory(prefix="aether-check-") as tmp:
+        env = dict(os.environ, HOME=tmp, USERPROFILE=tmp)
+        if sys.platform == "linux":
+            env.update(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software")
+        for folder, name in (("runtime", "llama-server"), ("diffusion", "sd-cli")):
+            program = internal / folder / (name + ext)
+            subprocess.run([str(program), "--version"], check=True, env=env, cwd=tmp, timeout=60)
+        subprocess.run(
+            [str(app), "--offline", "--check"], check=True, env=env, cwd=tmp, timeout=120
+        )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--edition", choices=("Base", "Full"), required=True)
+    parser.add_argument("--output", type=Path, default=ROOT / "dist")
+    parser.add_argument("--wheels", type=Path, help="Local pinned wheels for offline builds")
+    parser.add_argument(
+        "--archives", type=Path, help="Local pinned engine archives for offline builds"
+    )
+    args = parser.parse_args()
+    target = PLATFORMS.get((platform.system(), platform.machine().lower()))
+    if not target:
+        parser.error("Use a supported native build machine.")
+    output = args.output.absolute()
+    output.mkdir(exist_ok=True, parents=True)
+    with tempfile.TemporaryDirectory(prefix="stage-", dir=output) as temp:
+        archive = export.export(export.snapshot("HEAD"), Path(temp), args.edition)
+        with zipfile.ZipFile(archive) as source:
+            source.extractall(temp)
+        tree = Path(temp) / archive.stem
+        version = tomllib.loads((tree / "pyproject.toml").read_text("utf-8"))["project"]["version"]
+        if archive.stem != f"Aether-{args.edition}-{version}-source":
+            raise ValueError("Inconsistent package version.")
+        dest = output / f"Aether-{args.edition}-{version}-{target}"
+        cmd = [sys.executable, "-I", "scripts/build.py", "--bootstrap", "--output", str(dest)]
+        if args.wheels:
+            cmd.extend(["--wheels", str(args.wheels.absolute())])
+        if args.archives:
+            cmd.extend(["--archives", str(args.archives.absolute())])
+        else:
+            cmd.append("--fetch-engines")
+        subprocess.run(cmd, cwd=tree, check=True)
+        validate(dest, args.edition)
+        check_launch(dest)
+        print(f"Verified {dest.name}", flush=True)
+
+
+if __name__ == "__main__":
+    main()

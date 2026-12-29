@@ -314,6 +314,8 @@ def build(args):
                     *base,
                     "--name",
                     "AetherSandbox",
+                    "--paths",
+                    str(ROOT),
                     "--onefile",
                     "--console",
                     str(ROOT / "scripts" / "windows_sandbox.py"),
