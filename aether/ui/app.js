@@ -1,6 +1,7 @@
 import { comfyGuide, loraCatalog, publicResults } from "./adapters.js";
 import { loraFiles } from "./adapter-options.js";
 import { initStudio } from "./studio.js";
+import { initTips } from "./tips.js";
 import { filePath, fileSets, setFor } from "./file-sets.js";
 import { setupPanel, installFiles } from "./library-sets.js";
 import { checkpointProblem, familyLabel } from "./studio-families.js";
@@ -354,6 +355,7 @@ function sync() {
   $("attach").disabled = selectedCloud().length > 0;
   for (const n of document.querySelectorAll("[data-screen]"))
     n.classList.toggle("active", n.dataset.screen === screen);
+  tips.update();
 }
 async function refresh() {
   Object.assign(state, await api("state"));
@@ -374,6 +376,7 @@ async function hardware() {
   const hw = library.hardware;
   $("memory").textContent = format(hw.available) + " of " + format(hw.ram) + " RAM free";
   $("ram").value = hw.ram ? Math.max(0, 1 - hw.available / hw.ram) : 0;
+  tips.update();
 }
 async function go(name, mode) {
   closeModal();
@@ -499,7 +502,7 @@ function guide() {
       ),
       heading("Create media"),
       para(
-        "For images, download a full SD 1.5 or SDXL SafeTensors checkpoint and choose On-device image. The studio also supports ComfyUI on port 8188, a local speech engine and enabled cloud providers. Check the Hardware tab for the ComfyUI model path.",
+        "Choose Model library → File sets to download a checkpoint and supporting files. Use On-device image or connect to ComfyUI Standard (8188) or Desktop (8000). Select Tips in Create studio for step-by-step instructions.",
       ),
       heading("Choose what leaves your device"),
       para(
@@ -508,6 +511,7 @@ function guide() {
       hint("Close the window to end your session."),
     ),
     [
+      tips.dialogButton("Getting started", ["guide", "chat", "images", "privacy"]),
       btn("Privacy & keys", "shield", () => go("privacy")),
       btn("Browse models", "cube", () => go("library"), "primary"),
     ],
@@ -655,7 +659,11 @@ function picker(multi = false) {
     update();
   }
   render();
-  actions.push(btn("Cancel", null, closeModal), apply);
+  actions.push(
+    tips.dialogButton(multi ? "Compare models" : "Select model", ["chat", "runtimes", "cloud"]),
+    btn("Cancel", null, closeModal),
+    apply,
+  );
   modal(multi ? "Compare models" : "Select model", list, actions, "wide");
 }
 $("topmodel").onclick = () => picker(false);
@@ -1214,6 +1222,8 @@ async function start() {
   renderChat();
   if (state.full) {
     const { initPlanner } = await import("./planner.js");
+    const { dailyTopics } = await import("./daily-tips.js");
+    tips.setDaily(dailyTopics);
     planner = initPlanner(workspaceTools);
     if (screen === "today") await planner.open("today");
   } else {
@@ -1832,6 +1842,7 @@ function drawLibrary() {
       ),
     );
   $("library").replaceChildren(page);
+  tips.update();
 }
 async function showLibrary() {
   if (library) drawLibrary();
@@ -1852,6 +1863,8 @@ const studio = initStudio({
     return comfyGuide(library.hardware, copy, desktop);
   },
   showSet,
+  updateTips: () => tips.update(),
+  trainingTips: () => tips.dialogButton("Train a LoRA", ["training", "comfy", "loras"]),
   browseLoras() {
     libTab = "loras";
     loraResults = null;
@@ -1867,6 +1880,69 @@ const studio = initStudio({
     go("library");
   },
 });
+function openLibrary(tab, filter = "all") {
+  libTab = tab;
+  kind = filter;
+  repoData = loraResults = null;
+  repoQuery = "";
+  go("library");
+}
+
+const tips = initTips({
+  copy,
+  context() {
+    const info = { page: screen, title: pages[screen], library, lock: state.locked };
+    if (screen === "chat") info.connected = !!selection.length;
+    if (screen === "library") {
+      Object.assign(info, { tab: libTab, filter: kind });
+      if (libTab === "sets") Object.assign(info, { starter: selectedSet, extras: setExtras });
+    }
+    if (screen === "studio") Object.assign(info, studio.tipContext());
+    return info;
+  },
+  actions(topic) {
+    const chat = ["Find chat models", "cube", () => openLibrary("browse", "chat")];
+    const privacy = ["Privacy & keys", "shield", () => go("privacy")];
+    const hardwareAction = ["Hardware", "chip", () => openLibrary("device")];
+    const studioInfo = screen === "studio" ? studio.tipContext() : {};
+    const starter = [
+      "File sets",
+      "folder",
+      () => {
+        if (screen === "library") openLibrary("sets");
+        else showSet(studioInfo.starter?.id || "sd15");
+      },
+    ];
+    if (topic === "chat") return [chat, privacy];
+    if (topic === "chatReady") return [["Select model", "stack", () => picker(false)]];
+    if (topic === "library") return [starter, hardwareAction];
+    if (topic === "installed") return [["Browse", "search", () => openLibrary("browse")]];
+    if (topic === "sets") return [hardwareAction];
+    if (topic === "hardware") return [starter];
+    if (topic === "loras")
+      return screen === "studio" ? [["Find LoRAs", "cube", () => openLibrary("loras")]] : [starter];
+    if (topic === "cloudMedia" || topic === "inbox") return [privacy];
+    if (topic === "privacy") return [["Custom instructions", "sliders", () => go("instructions")]];
+    if (topic === "comfy") return [hardwareAction, starter];
+    if (
+      [
+        "images",
+        "advanced",
+        "reference",
+        "training",
+        "flux",
+        "turbo",
+        "zimage",
+        "audio",
+        "video",
+      ].includes(topic)
+    )
+      return [starter, hardwareAction];
+    return [];
+  },
+});
+$("look-close").before(tips.dialogButton("Appearance", ["appearance"], $("appearance")));
+
 window.addEventListener("aether-expired", async () => {
   // The review button must never turn an expired grant back on from an old plan.
   if ($("dialog").matches("dialog[open].mr-review")) closeModal();

@@ -46,6 +46,8 @@ ASSETS = {
     "/studio-presets.js": ("studio-presets.js", "text/javascript"),
     "/adapter-options.js": ("adapter-options.js", "text/javascript"),
     "/file-sets.js": ("file-sets.js", "text/javascript"),
+    "/tip-plan.js": ("tip-plan.js", "text/javascript"),
+    "/tip-topics.js": ("tip-topics.js", "text/javascript"),
     "/library-sets.js": ("library-sets.js", "text/javascript"),
     "/library-sets.css": ("library-sets.css", "text/css"),
     "/adapters.js": ("adapters.js", "text/javascript"),
@@ -75,6 +77,7 @@ ASSETS = {
 }
 for stem in (
     "studio",
+    "tips",
     "training",
     "agents",
     "usage",
@@ -99,6 +102,7 @@ if FULL:
         "label",
         "schedule-parser",
         "dates",
+        "daily-tips",
         "planner",
         "planner-ai",
         "meals",

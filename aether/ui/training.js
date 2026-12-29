@@ -76,7 +76,7 @@ export function initTraining(ctx) {
 
   function show(title, contents, actions) {
     panel = contents;
-    modal(title, contents, actions, "wide studio-train");
+    modal(title, contents, [ctx.trainingTips(), ...actions], "wide studio-train");
   }
 
   function intro() {

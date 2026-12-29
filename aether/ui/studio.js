@@ -27,6 +27,7 @@ import {
   numberField,
 } from "./kit.js";
 import { icon } from "./icons.js";
+import { fileSets, setFor } from "./file-sets.js";
 import {
   addLora,
   componentsPanel,
@@ -1284,6 +1285,8 @@ export function initStudio(ctx) {
           componentsPanel(draft, namedLoras(available, library().inventory), {
             path: library().hardware.root,
             browseLoras: ctx.browseLoras || ctx.browseImages,
+            getDecoder:
+              !draft.turboVariant && ["sd15", "sdxl"].includes(base) ? () => ctx.showSet(base) : null,
             compatibility(conflict) {
               submit.disabled = disabled || !!conflict;
               submit.title = conflict ? conflict.summary : "";
@@ -1342,11 +1345,49 @@ export function initStudio(ctx) {
       );
     }
     if (!submit.parentElement) form.append(submit);
+    if (comfy && (mode === "audio" || mode === "video"))
+      form.append(btn("Get model files", "download", () => ctx.showSet(mode), "subtle"));
     if (comfy) form.append(hint("ComfyUI keeps its own history and output files."));
     if (direct)
       form.append(hint("Large renders can take minutes. Stop chat models first to free memory."));
     root.replaceChildren(box("page stack", header(), box("studiogrid", form, box("stack outputs"))));
     drawOutputs();
+    ctx.updateTips();
   }
-  return { open, draw, clearSession, clearSource, speech, use, useSet };
+
+  function tipContext() {
+    const draft = drafts[mode];
+    if (!draft || !library()) return { mode };
+    const name = draft.provider;
+    const service = provider(name)?.local ? name : "cloud";
+    const image = mode === "image";
+    const connection = service === "comfy";
+    const info = { mode, service, connected: !!draft.model };
+    if (connection) info.port = comfyDesktop ? 8000 : 8188;
+    if (service === "cloud") return info;
+    if (!image) return { ...info, starter: fileSets.find((item) => item.id === mode) };
+    const entry = components[name]?.checkpoints?.find((item) => item.id === draft.model);
+    const file = library().inventory.find((item) =>
+      connection ? item.local_name === (draft.pending?.name || entry?.label) : item.id === draft.model,
+    );
+    const starter = setFor(file);
+    const profile = draft.zImage
+      ? "zimage"
+      : draft.fluxVariant
+        ? "flux"
+        : draft.turboVariant
+          ? "turbo"
+          : "";
+    return {
+      ...info,
+      starter,
+      profile,
+      connected: !draft.pending && !!entry,
+      custom: connection && !!draft.workflow,
+      advanced: draft.advanced,
+      source: !!draft.source,
+      addons: !!root.querySelector(".adapters[open]"),
+    };
+  }
+  return { open, draw, clearSession, clearSource, speech, use, useSet, tipContext };
 }

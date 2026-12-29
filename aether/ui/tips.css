@@ -1,0 +1,213 @@
+#tips-toggle {
+  flex: none;
+  color: var(--muted);
+  font-size: 13px;
+  gap: 6px;
+  padding: 8px 10px;
+}
+#tips-toggle[aria-expanded="true"] {
+  background: var(--selected);
+  color: var(--selected-text);
+}
+#tips-toggle:hover {
+  color: var(--text);
+}
+[data-page="today"] #tips-toggle {
+  color: var(--on-glass);
+  border-radius: 30px;
+  box-shadow: 0 4px 18px var(--shade);
+  background: var(--glaze);
+  backdrop-filter: blur(20px);
+  border: 1px solid var(--border-glass);
+  padding: 6px 11px;
+}
+#tips-host {
+  display: contents;
+}
+#tips-panel {
+  flex: 0 0 clamp(314px, 23vw, 385px);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  background: var(--panel);
+  color: var(--text);
+  border-left: 1px solid var(--edge);
+  overflow: hidden;
+  z-index: 3;
+  font-size: 13px;
+}
+#tips-panel:focus {
+  outline: none;
+}
+#tips-panel .tips-head {
+  flex: none;
+  padding: 18px 16px 13px 22px;
+  border-bottom: 1px solid var(--edge);
+}
+#tips-heading {
+  font-weight: 750;
+  font-size: 16px;
+  letter-spacing: -0.03em;
+}
+#tips-heading svg {
+  color: var(--accent);
+}
+#tips-context {
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-size: 11px;
+  font-weight: 750;
+  margin: 20px 22px 0;
+}
+#tips-body {
+  padding: 6px 20px 30px 22px;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+#tips-body h3 {
+  margin: 0 0 16px;
+  font-size: 19px;
+  letter-spacing: -0.035em;
+  line-height: 1.35;
+}
+#tips-body .tips-steps {
+  counter-reset: step;
+  margin: 0 0 15px;
+  padding: 0;
+  list-style: none;
+}
+#tips-body .tips-steps li {
+  display: grid;
+  grid-template-columns: 23px 1fr;
+  align-items: start;
+  gap: 10px;
+  margin-bottom: 13px;
+  line-height: 1.58;
+  color: var(--text);
+}
+#tips-body .tips-steps li::before {
+  counter-increment: step;
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-weight: 700;
+  font-size: 11px;
+  color: var(--selected-text);
+  background: var(--selected);
+}
+#tips-body .tips-more {
+  border-top: 1px solid var(--edge);
+  margin: 0;
+  padding: 0;
+  background: transparent;
+}
+#tips-body .tips-more > summary {
+  font-weight: 650;
+  cursor: pointer;
+  padding: 13px 0;
+  color: var(--text);
+}
+#tips-body .tips-more > summary::marker {
+  color: var(--low);
+}
+#tips-body .tips-more > summary:hover {
+  color: var(--accent);
+}
+#tips-body .tips-more .stack {
+  gap: 8px;
+  margin: 0 0 15px;
+}
+#tips-body .tips-actions {
+  gap: 6px;
+  margin: 12px 0 19px;
+}
+#tips-body .tips-actions button {
+  padding: 7px 11px;
+  font-size: 12px;
+  gap: 7px;
+}
+#tips-body code {
+  font:
+    12px/1.55 ui-monospace,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+#tips-body > .hint {
+  margin-bottom: 14px;
+}
+#tips-body .tips-more .hint {
+  line-height: 1.5;
+  font-size: 12px;
+}
+#tips-body .tips-more button {
+  padding: 5px;
+  flex: none;
+}
+#tips-body .tips-more .chip {
+  flex: none;
+  font-size: 10px;
+}
+:is(#dialogbody, .look-body) > #tips-panel {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--field);
+  height: auto;
+  margin: 0 0 15px;
+}
+:is(#dialogbody, .look-body) > #tips-panel #tips-body {
+  overflow: visible;
+  padding-bottom: 12px;
+}
+:is(#dialogbody, .look-body) > #tips-panel .tips-head {
+  padding-block: 10px;
+}
+.look-head h2 {
+  flex: 1;
+}
+.look-head [aria-controls="tips-panel"] {
+  padding: 6px 9px;
+}
+.look-body > #tips-panel {
+  margin-top: 12px;
+}
+@media (max-width: 1379px) {
+  #tips-host > #tips-panel {
+    position: fixed;
+    top: 70px;
+    right: 14px;
+    bottom: 14px;
+    height: auto;
+    width: 345px;
+    border: 1px solid var(--line);
+    border-radius: 19px;
+    box-shadow: 0 18px 70px #0005;
+  }
+  [data-page="today"] #tips-host > #tips-panel {
+    top: clamp(80px, 11vh, 120px);
+  }
+}
+@container (max-width: 680px) {
+  #tips-toggle > span {
+    display: none;
+  }
+}
+@container (max-width: 540px) {
+  #tips-toggle {
+    padding: 7px;
+  }
+  #pagetitle {
+    min-width: 0;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+}

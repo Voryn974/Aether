@@ -588,8 +588,10 @@ export function componentsPanel(draft, available, actions) {
     draft.fluxVariant || draft.zImage ? null : btn("Train LoRA", "sliders", actions.train, "subtle"),
   );
   const section = stack(
-    row(
+    box(
+      "row wrap",
       btn("Download LoRAs", "download", actions.browseLoras, "subtle"),
+      actions.getDecoder ? btn("Download VAE", "download", actions.getDecoder, "subtle") : null,
       spacer(),
       commitButton("Refresh", "refresh", actions.refresh, "subtle"),
     ),

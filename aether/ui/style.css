@@ -566,7 +566,7 @@ main,
 #aura:before {
   content: "";
   position: absolute;
-  width: min(960px, 84vw);
+  width: min(960px, 98cqw);
   height: clamp(450px, 71vh, 800px);
   pointer-events: none;
   background:
@@ -577,7 +577,7 @@ main,
 #orb {
   position: absolute;
   height: 132%;
-  max-width: 110vw;
+  max-width: 82cqw;
   object-fit: contain;
   pointer-events: none;
   animation: pulse 13s ease-in-out infinite alternate;

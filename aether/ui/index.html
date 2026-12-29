@@ -34,6 +34,7 @@
     <link rel="stylesheet" href="meals.css" />
     <link rel="stylesheet" href="workouts.css" />
     <!-- full:end -->
+    <link rel="stylesheet" href="tips.css" />
     <script src="app.js" type="module"></script>
   </head>
   <body data-workspace="planner" data-page="today">
@@ -149,6 +150,16 @@
           aria-label="Appearance"
         ></button>
         <button id="compare" data-icon="compare" aria-haspopup="dialog">Compare</button>
+        <button
+          id="tips-toggle"
+          data-icon="help"
+          aria-label="Tips"
+          aria-controls="tips-panel"
+          aria-expanded="false"
+          title="Tips for this page (F1)"
+        >
+          <span>Tips</span>
+        </button>
         <button id="privacy" class="status" title="Manage external access">
           <span data-icon="shield"></span><span id="scope">Local only</span>
         </button>
@@ -239,6 +250,23 @@
         <section id="instructions" class="screen scroll" hidden></section>
         <section id="privacyPage" class="screen scroll" hidden></section>
       </main>
+    </div>
+    <div id="tips-host">
+      <aside id="tips-panel" aria-labelledby="tips-heading" tabindex="-1" hidden>
+        <div class="tips-head row">
+          <div id="tips-heading" class="row">Tips</div>
+          <div class="spacer"></div>
+          <button
+            id="tips-close"
+            class="icon"
+            data-icon="close"
+            aria-label="Close tips"
+            title="Close tips (Esc)"
+          ></button>
+        </div>
+        <div id="tips-context" aria-live="polite"></div>
+        <div id="tips-body"></div>
+      </aside>
     </div>
     <dialog id="dialog" aria-labelledby="dialogtitle">
       <div class="row dhead">

@@ -149,12 +149,11 @@ def image_set(ui, service):
     assert ui.js("document.querySelector('[name=vae]').value") == files[MSE]["id"]
     assert ui.js("!!document.querySelector('.studio-family.good')")
     ui.check_size()
+    ui.by_text("Download VAE")
+    ui.wait("document.querySelector('[name=fileSet]')?.value === 'sd15'")
     # Reuse the same installation without extras. The previous Studio selection
     # must not silently put either component back into the next request.
     before = list(service.lookups), list(service.downloads)
-    ui.click("#models")
-    ui.by_text("File sets")
-    choose(ui, "[name=fileSet]", "sd15")
     assert not ui.js("!!document.querySelector('.setup-choice input:checked')")
     ui.by_text("Use in studio")
     ui.wait("document.querySelector('.studioform [name=vae]')?.value === ''")
