@@ -2,6 +2,8 @@
 
 Open **Model library**. Aether reads the hardware on this computer and estimates the fit of each example file in the catalog. This step works offline. No GPU is required to try a small GGUF chat model with a CPU build of llama.cpp.
 
+For images, sound or video, start with [File sets](#file-sets). To reuse existing files, see [Import a checkpoint](#import-a-checkpoint), [local LoRAs and VAEs](#use-a-trusted-local-lora-or-vae) or [ComfyUI folders](#connect-the-library-to-comfyui). Open **Tips** for help with the current tab.
+
 ![Browse models with estimated fit](screenshots/library.png)
 
 ## First local chat
@@ -23,7 +25,7 @@ Aether prefers its bundled runtime when present. Otherwise it checks absolute PA
 | Unlikely | The file exceeds the free disk budget or estimated memory exceeds capacity. A smaller quantization, resolution or an offloading runtime may help. |
 | Unknown | The device lacks a reliable reading, or a component must be evaluated within a complete workflow. |
 
-The built-in catalog uses example sizes captured from public metadata. A new repository lookup checks the current revision and recalculates each file's estimate. Catalog sizes refer to **one file**. For audio and video, include the other files listed below when budgeting storage.
+The built-in catalog uses example sizes captured from public metadata. A new repository lookup checks the current revision and recalculates each file’s estimate. **Browse** shows a size per file. For audio, video and Z-Image, check the [total for the whole set](#required-files-and-disk-space).
 
 - Downloads require space for the file plus a 256 MiB reserve on the volume holding the library. Aether checks space again immediately before writing.
 - Chat estimates use the GGUF file size plus the larger of 1 GiB or 25% for context and runtime overhead. They assume CPU-capable inference. Actual GPU acceleration depends on the installed llama.cpp build and drivers.
@@ -33,31 +35,79 @@ The built-in catalog uses example sizes captured from public metadata. A new rep
 
 ## Public Hugging Face repositories
 
-Enter an exact `owner/repository` such as `Qwen/Qwen3-4B-GGUF`. Aether supports public, ungated repositories. It requires a commit ID, the file byte count and the Hub's LFS SHA-256. It selects standalone little-endian GGUF v2/v3 chat models and identifiable SafeTensors checkpoints or components. It skips split weights, pickle checkpoints, executables, model Python code, unsupported paths and unclassified files. Some models require separate converters or loaders and will not appear.
+In **Browse**, enter an exact `owner/repository` such as `Qwen/Qwen3-4B-GGUF` and choose **Look up**. Aether supports public, ungated repositories. It requires a commit ID, the file byte count and the Hub’s LFS SHA-256. It selects standalone little-endian GGUF v2/v3 chat models and identifiable SafeTensors checkpoints or components. It skips sharded weights, pickle checkpoints, executables, model Python code, unsupported paths and unclassified files. Some models require separate converters or loaders and will not appear.
 
 Looking up a repository sends the requested name to Hugging Face. Downloads use the exact commit and filename you selected. Hugging Face, its delivery service and any configured network proxy can observe connection details and the requested assets. Aether sends no hardware readings, prompts or provider keys during these requests. Only an explicit set of HTTPS hosts is accepted. An unrecognized redirect stops the download.
 
 Each transfer checks the file format signature, exact byte count and SHA-256 before the downloaded file enters the library. Interrupted transfers are discarded on handled errors or cancellation. Cancellation is cooperative and a network read can take time to return. A matching hash confirms that the file matches the published metadata. It cannot establish trust in the publisher or guarantee the safety of a native file parser. Review model cards and licenses independently, keep runtimes updated and only load models from publishers you trust.
 
+## File sets
+
+For a first image, open **Model library → File sets** and leave **Stable Diffusion 1.5** selected. The 3.97 GiB checkpoint contains everything the model needs for a 512 × 512 picture. You can use **On-device image** where available. For another starter, check its engine and total storage below. Already have a full model? [Import a checkpoint](#import-a-checkpoint) or [connect an existing ComfyUI folder](#connect-the-library-to-comfyui).
+
+1. Under **Model and supporting files**, pick a starter. Leave the optional files unchecked for the smallest installation. A checked option must also be installed before you can use the set.
+2. Click **Review downloads**. Verify the repository names and choose **Enable & check** or **Check files**. This requests current file details from Hugging Face. It does not download the weights yet. Restart normally first if downloads are locked.
+3. Review each file’s publisher, revision, license, destination, size and hardware estimate. Expand **File details** for SHA-256. Allow space for all missing files plus at least 256 MiB. Choose **Download** with the displayed total. **Stop** keeps finished files. Review again to fetch the rest.
+4. At **Files ready**, choose **Use in studio**. An image set selects the base and the checked extras, replacing previous adapter and decoder selections. If you picked a Fast LCM LoRA, apply the [LCM settings](studio.md#faster-sd-15-or-sdxl-sampling) too. For a ComfyUI starter, [share the library](#connect-the-library-to-comfyui) before generating.
+5. You can turn off downloads in **Privacy & keys**. Continue to [your first image](studio.md#make-an-image) or [sound and video](generation.md#images-video-and-sound-with-comfyui).
+
+### Required files and disk space
+
+These are example disk sizes before optional files, cache and output. See [hardware fit](#interpreting-hardware-fit) for memory. The table uses the **local folder / publisher filename**. For Wan and Z-Image the publisher adds `split_files/` before that path. Aether stores each download with a dash and 16 hexadecimal characters before the extension. T5 Base becomes `text_encoders/t5-base-<id>.safetensors`. Use the copy icon on a file row for the actual installed path or its destination folder.
+
+| Set and minimum storage | Local folder and publisher file | Engine |
+| --- | --- | --- |
+| [Stable Diffusion 1.5](https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5) · 3.97 GiB | `checkpoints/v1-5-pruned-emaonly.safetensors` | On-device or ComfyUI |
+| [SDXL Base 1.0](https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0) · 6.46 GiB | `checkpoints/sd_xl_base_1.0.safetensors` | On-device or ComfyUI |
+| [SD Turbo](https://huggingface.co/stabilityai/sd-turbo) · 4.86 GiB | `checkpoints/sd_turbo.safetensors` | On-device or ComfyUI |
+| [SDXL Turbo](https://huggingface.co/stabilityai/sdxl-turbo) · 6.46 GiB | `checkpoints/sd_xl_turbo_1.0_fp16.safetensors` | On-device or ComfyUI |
+| [Z-Image Turbo](https://huggingface.co/Comfy-Org/Z-Image-Turbo) · 19.27 GiB | `diffusion_models/z_image_turbo_bf16.safetensors` (11.46 GiB)<br>`text_encoders/qwen_3_4b.safetensors` (7.49 GiB)<br>`vae/ae.safetensors` (319.8 MiB) | ComfyUI |
+| [FLUX.1 Schnell · FP8](https://huggingface.co/Comfy-Org/Flux-1-Schnell) · 16.05 GiB | `checkpoints/flux1-schnell-fp8.safetensors` | ComfyUI |
+| [FLUX.1 Dev · FP8](https://huggingface.co/Comfy-Org/Flux-1-Dev) · 16.06 GiB | `checkpoints/flux1-dev-fp8.safetensors` | ComfyUI |
+| [Stable Audio Open](https://huggingface.co/Comfy-Org/stable-audio-open-1.0) and [T5 Base](https://huggingface.co/google-t5/t5-base) · 5.35 GiB | `checkpoints/stable-audio-open-1.0.safetensors` (4.52 GiB)<br>`text_encoders/model.safetensors` (850.3 MiB) | ComfyUI |
+| [Wan 2.1 · Text to video](https://huggingface.co/Comfy-Org/Wan-2.1) · 9.15 GiB | `diffusion_models/wan2.1_t2v_1.3B_fp16.safetensors` (2.64 GiB)<br>`text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors` (6.27 GiB)<br>`vae/wan_2.1_vae.safetensors` (242.1 MiB) | ComfyUI |
+
+A set matches the expected repository, filename and destination. The automatic SD Turbo, SDXL Turbo, FLUX.1 and Z-Image profiles also require the exact reviewed publisher files. If a publisher changes one, the set can become unavailable. Renaming a file will not activate a profile. Use all three Z-Image files together.
+
+## Import a checkpoint
+
+1. Find a trusted, complete **SD 1.x, SD 2.x or SDXL** file with its text encoder or encoders, VAE and standard four-channel image model. Use a regular, fully local `.safetensors` file up to 16 GiB with a simple filename such as `landscape-v2.safetensors`. Keep the file and its parent folders free of links. Avoid cloud placeholders and network shares.
+2. In **Model library**, click **Import checkpoint**. Check the destination and allow free space for another full copy plus 256 MiB. Click **Choose file to copy** and select the file. No config file or network access is needed.
+3. After validation and copying, find **Local import** under **Installed**. Check the SHA-256 in **File details** against a trusted source, then choose **Use in studio**. The importer keeps your original in place. Removing the installed entry deletes only Aether’s copy. If Aether detects a duplicate by hash, use the existing entry in **Installed**.
+
+This route is for conventional complete image checkpoints. Standalone transformers, sharded weights, incomplete or unsupported layouts, LoRAs and VAEs do not qualify. The local hash helps detect later changes and cannot establish who published a file. An imported file stays separate from publisher-backed file sets. Dropping a file directly into `checkpoints` does not register it for on-device rendering.
+
 ## Image components
 
-The **Image** catalog includes optional adapters and decoders for [Studio image controls](studio.md). Select a full image checkpoint first. Match each component to its base family and review the publisher’s license.
+A LoRA changes what a base model draws. A VAE encodes and decodes images. Full checkpoints usually have their own VAE. Start there before adding extras.
 
-| Component | Intended base | Suggested file |
+| Optional file | Intended base | Disk space |
 | --- | --- | --- |
-| [LCM LoRA](https://huggingface.co/latent-consistency/lcm-lora-sdv1-5) | SD 1.5 | `pytorch_lora_weights.safetensors` |
-| [MSE VAE](https://huggingface.co/stabilityai/sd-vae-ft-mse-original) | SD 1.x | `vae-ft-mse-840000-ema-pruned.safetensors` |
-| [FP16 VAE](https://huggingface.co/madebyollin/sdxl-vae-fp16-fix) | SDXL | `sdxl.vae.safetensors` |
+| [Fast LCM](https://huggingface.co/latent-consistency/lcm-lora-sdv1-5) · `loras/pytorch_lora_weights.safetensors` | SD 1.5 | 128.4 MiB |
+| [MSE decoder](https://huggingface.co/stabilityai/sd-vae-ft-mse-original) · `vae/vae-ft-mse-840000-ema-pruned.safetensors` | SD 1.x | 319.1 MiB |
+| [Pixel art](https://huggingface.co/nerijs/pixel-art-xl) · `loras/pixel-art-xl.safetensors` | SDXL | 162.6 MiB |
+| [Fast LCM](https://huggingface.co/latent-consistency/lcm-lora-sdxl) · `loras/pytorch_lora_weights.safetensors` | SDXL | 375.6 MiB |
+| [FP16 decoder](https://huggingface.co/madebyollin/sdxl-vae-fp16-fix) · `vae/sdxl.vae.safetensors` | SDXL | 319.1 MiB |
+| [Watercolor](https://huggingface.co/gokaygokay/Flux-Watercolor-Strokes-LoRA) · `loras/watercolor_strokes.safetensors` | FLUX.1 Dev | 85.6 MiB |
 
-Aether uses repository, folder and file names to recognize image components. A single root SafeTensors file in a LoRA-tagged public repository can also be identified as an adapter. The file’s model architecture may still be incompatible with your selected checkpoint. For an existing trusted local file, open **Create studio → Image → On-device image → LoRAs & VAE** and choose **Import LoRA** or **Import VAE**. The native picker copies the file into your local model library without replacing an existing file. You can also place a file directly in the library’s top-level `loras` or `vae` folder, then choose **Refresh**. The path appears under **Local component folders**. To remove an imported file, close Aether and remove your copy from the corresponding folder. Use **Installed** to remove downloads managed by Aether.
+### Download another LoRA
 
-The on-device engine accepts standard SafeTensors LoRAs and SD 1.5 or SDXL decoders up to 2 GiB per file. Use a plain filename ending in `.safetensors`. Avoid subdirectories, symbolic links, hard links and cloud placeholders. Filenames ending in a dash and 16 hexadecimal digits before the extension are reserved for indexed downloads. Keep each component folder to 1,024 files or fewer.
+1. From **Create studio → Image → LoRAs & VAE**, click **Download LoRAs**, or open **Model library → LoRAs**.
+2. Filter suggestions by checkpoint family and choose **View LoRAs**, or enter a public `owner/repository`. These actions request public file information when downloads are enabled. For a keyword search, enter 2–80 characters and confirm the search term that Hugging Face will receive.
+3. Check the publisher’s intended base, license, trigger words and recommended strength. Choose one compatible `.safetensors` variant, click **Download** and review the destination before confirming.
+4. In **Downloaded LoRAs** or **Installed**, click **Use in studio**. Check the adapter and base together under [LoRAs & VAE](studio.md#loras-and-vaes). If ComfyUI cannot see it, share the library and scan again.
 
-Aether checks the tensor header, byte ranges and expected adapter or decoder layout before importing or staging a file. For managed downloads it also rechecks the published SHA-256 at render time. Local additions have no independent publisher hash. Verify those files yourself before importing them. Keep temporary disk space for one additional copy of all active components, plus a 256 MiB reserve. These copying and validation steps apply to on-device rendering. A separately running ComfyUI server controls the files that it loads.
+### Use a trusted local LoRA or VAE
 
-Aether estimates the family of a local checkpoint or LoRA from its SafeTensors header. The ComfyUI adapter uses matching local library entries and queries the local server for model metadata. It limits the initial scan and rechecks selected adapters before submission. Metadata may be missing or incorrect, and identical filenames in different libraries can refer to different files. Avoid duplicate names and confirm any uncertain match against the publisher’s documentation.
+To download a decoder with SD 1.5 or SDXL Base, choose **LoRAs & VAE → Download VAE**, then check the optional MSE or FP16 decoder in that file set. Confirm the files and choose **Use in studio** to load the selected starter.
 
-Imports use a private staging directory and appear in the library only after validation. A forced shutdown can leave an incomplete `.aether-import-*` directory in `loras` or `vae`. While Aether is closed, check for leftover temporary files before retrying. On macOS and Linux the library volume must support hard links for the import picker. Direct placement remains available.
+For local files, open **Create studio → Image → On-device image → LoRAs & VAE**. Choose **Import LoRA** or **Import VAE** to copy a trusted file into the library. Alternatively, put the file directly in `loras` or `vae` under **Local component folders** and click **Refresh**. For a separate ComfyUI library, see [the folder guide](#connect-the-library-to-comfyui).
+
+On-device components must be standard SafeTensors LoRAs or compatible SD decoders, up to 2 GiB per file. Keep up to 1,024 files at the top level of each folder. Avoid subdirectories, symbolic links, hard links and cloud placeholders. A dash followed by 16 hexadecimal digits before the extension is reserved for managed downloads.
+
+Aether checks tensor headers, byte ranges and the expected layout. For managed downloads it also rechecks SHA-256 when staging on-device components. Verify any local additions yourself. Leave temporary space for one copy of all active components plus 256 MiB. ComfyUI controls its own loading.
+
+On macOS and Linux, use a volume with hard-link support for the import picker. To remove manually added components, close Aether and remove the corresponding copies from their folders. Remove managed downloads through **Installed**. After an interrupted import, check for incomplete `.aether-import-*` folders while Aether is closed.
 
 ## Move a library to a disconnected computer
 
@@ -68,29 +118,26 @@ Imports use a private staging directory and appear in the library only after val
 
 ## Connect the library to ComfyUI
 
-Aether stores models under `~/.aether/models` by default. On Windows that is `%USERPROFILE%\.aether\models`. Use `--models` with a private local directory to choose another volume. Each downloaded file receives a short identifier in its basename so similarly named files can coexist. The generated `aether_paths.yaml` points ComfyUI at the appropriate subdirectories without copying large weights.
+Aether uses `~/.aether/models` by default, or `%USERPROFILE%\.aether\models` on Windows. Choose a different private local folder with `--models`. The library includes `aether_paths.yaml`, a generated list of model folders. Sharing it lets ComfyUI read the same weights without making another copy.
 
-From a trusted ComfyUI installation with its Python environment active, run the following command. Replace the example path with the absolute configuration path shown by Aether.
+1. Install or start a trusted local [ComfyUI](https://docs.comfy.org/installation/desktop). Use **Create studio → Image → ComfyUI → Local ComfyUI service** to match the running server. **Standard** uses `127.0.0.1:8188` and **Desktop** uses `127.0.0.1:8000`. The selected service also applies to Sound, Video and LoRA training.
+2. **If your files already appear in ComfyUI**, skip to step 4. For ordinary image models, put standalone `.safetensors` files at the top level of the service’s `models/checkpoints`, `models/loras` and `models/vae` folders. Keep filenames unique across all shared folders. Use Aether’s [managed file sets](#file-sets) for the automatic Turbo, FLUX.1 and Z-Image profiles.
+3. **If you downloaded files in Aether**, expand **Set up ComfyUI** in Studio or **Model library → Hardware**. Copy the configuration path and add it to the server’s extra model paths, then restart the server. For a manual or Windows portable install, you can use the displayed command instead. Run it in the indicated folder with the correct Python environment. Close any server already using that port first.
+4. In **Image**, choose **Connect ComfyUI**. Select a checkpoint and check any LoRAs and VAE. After adding files, choose **Scan again**. For sound or video, open the corresponding set and choose **Use in studio**. Check the selected service before approval.
+
+For example, this starts a Standard server from its own folder. Replace the path with the absolute path shown by Aether.
 
 ```sh
 python main.py --listen 127.0.0.1 --port 8188 --disable-auto-launch --disable-all-custom-nodes --disable-api-nodes --disable-metadata --extra-model-paths-config "/absolute/path/to/aether_paths.yaml"
 ```
 
-ComfyUI 0.50.0 also accepts `--offline` in place of `--disable-api-nodes`. For Linux network isolation, use [the isolated launcher](isolation.md) instead. It supplies the paths file automatically. A separately launched server controls its own network use, history and output storage.
-
-| Workflow | Repository | Required files in that repository |
-| --- | --- | --- |
-| Image at 512 px | [Stable Diffusion 1.5](https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5) | `v1-5-pruned-emaonly.safetensors` |
-| Image at 1024 px | [SDXL Base](https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0) | `sd_xl_base_1.0.safetensors` |
-| Sound | [Stable Audio Open](https://huggingface.co/Comfy-Org/stable-audio-open-1.0) and [T5 Base](https://huggingface.co/google-t5/t5-base) | `stable-audio-open-1.0.safetensors` and T5's `model.safetensors` |
-| Video | [Wan 2.1](https://huggingface.co/Comfy-Org/Wan-2.1) | `wan2.1_t2v_1.3B_fp16.safetensors`, `umt5_xxl_fp8_e4m3fn_scaled.safetensors` and `wan_2.1_vae.safetensors` under `split_files` |
-
-The sound starter needs about 5.35 GiB of weights and the video starter about 9.15 GiB. Allow extra room for the runtime, outputs and temporary data. Refresh the template in **Create studio** after installing files. Check that each loader uses the installed filename, including the identifier. The [generation guide](generation.md) covers supported nodes and settings. The image starter can load compatible LoRAs and VAEs from the configured model folders. Scan ComfyUI after adding or moving files.
+Aether does not start or reconfigure an existing Desktop server for you. Switching ports clears the previous service’s scanned selections. ComfyUI 0.50.0 also accepts `--offline` in place of `--disable-api-nodes`. On Linux the [isolated launcher](isolation.md) can provide the paths file automatically and uses Standard only. A separately launched server controls its own network access, history and storage.
 
 ## Care and troubleshooting
 
 - Keep the model directory private, local and outside source control. The weights, index and paths file persist when a chat is cleared. Aether does not encrypt these files. Use OS disk encryption when needed.
+- If a trusted file is missing from a picker, try a short basename such as `sky-study.safetensors`. Use up to 181 characters before the lowercase extension. Begin with an ASCII letter, digit or underscore. Spaces, periods, parentheses, plus signs and hyphens can follow. Avoid double periods and reserved device names.
 - If no variants appear, check the canonical repository name, access restrictions, supported file types and integrity metadata. A renamed repository can require a new lookup.
 - If launch fails, close any existing server on port 8086, check RAM and confirm a current llama-server is installed. Its command-line interface must support `--offline`, `--no-webui`, `--no-cache-prompt` and `--api-key-file`.
 - A missing or truncated file is omitted from the inventory. After a hard crash, inspect the dedicated library folder while Aether is closed for incomplete `.part` files and orphaned entries. Aether avoids overwriting conflicting files. An empty directory passed with `--models` provides a clean library without altering the existing one.
-- From the developer Git checkout, run `python -m unittest tests.test_models tests.test_image_controls` for offline checks. The tests simulate downloads and runtime behavior. They need no cloud key, GPU or model files.
+- See [verification notes](verification.md) for tested configurations and limits.

@@ -1,6 +1,6 @@
 # Keeping a session offline
 
-Choose the boundary you need before launching Aether.
+Choose the boundary you need before launching Aether. [Install and verify the desktop](install.md) first. Prepare any local models and runtimes before disconnecting.
 
 | Launch | What it does | Where it works |
 | --- | --- | --- |
@@ -12,15 +12,28 @@ Choose the boundary you need before launching Aether.
 
 Use **Linux isolated mode** when local model software must have no direct IP route to the internet, your LAN or other services on the host. Enabling network access requires quitting the isolated session and starting a new one. There is no in-session switch to relax the kernel boundary.
 
-In a locked session, **Market research** offers only synthetic practice data. External communication sources, public feeds, model downloads and cloud lookups cannot run. A previously downloaded model can still answer local questions. The [privacy guide](../SECURITY.md) lists what remains on disk.
+In a locked session, the [Market desk research team](market.md) can use synthetic practice data with a local model. External communication sources, public feeds, model downloads and cloud lookups cannot run. A previously downloaded model can still answer local questions. The [privacy guide](../SECURITY.md) lists what remains on disk.
+
+## Lock the app’s external permissions
+
+Quit all running copies first. These examples use the default Base installation. Substitute `Aether Full` or `aether-full` for Full.
+
+| Package | Start a locked session |
+| --- | --- |
+| Windows Setup, PowerShell | `& "$env:LOCALAPPDATA\Programs\Aether Base\Aether\Aether.exe" --offline` |
+| Mac app in Applications, Terminal | `open "/Applications/Aether Base.app" --args --offline` |
+| Debian package | `aether-base --offline` |
+| Linux portable, from the extracted folder | `./Aether/Aether --offline` |
+
+You can also choose **Lock for session** in **Privacy & keys**. Local services can still reach networks available to them. If that matters for your workload, use one of the system-level controls below.
 
 ## Start on Linux
 
 1. Install trusted dependencies, runtimes and models before going offline. Finish all downloads, including any auxiliary encoders, tokenizers and VAEs needed by your workflow. Avoid network-mounted or cloud-synced directories.
-2. Quit the connected app. Open a terminal as your ordinary user and run one of the commands below from the source project with its environment active. For an installed build, replace `python -m aether` with the path to its launcher and keep the same flags.
+2. Quit the connected app. Open a terminal as your ordinary user. For a Debian installation run `aether-base --isolated` or `aether-full --isolated`. In an extracted portable folder run `./Aether-Isolated`.
 3. Select a local model in the app. If a service is still starting, wait for it to load and refresh the list.
 
-The Linux desktop archive includes an `Aether-Isolated` launcher next to the Aether folder. Run `./Aether-Isolated` for the private network without extra local servers.
+The following commands assume a source checkout with the Python environment active. For an installed build replace `python -m aether` with `aether-base`, `aether-full` or `./Aether/Aether` and keep the flags. Choose just one of `--offline` and `--isolated`. Isolation already includes the permission lock.
 
 ### Use a downloaded GGUF with llama.cpp
 
@@ -48,7 +61,9 @@ python -m aether --isolated --isolated-ollama \
 
 Omit `--isolated-ollama` for ComfyUI alone. The ComfyUI directory must contain a trusted installation with `main.py`. If you omit `--comfy-python`, the launcher tries `.venv/bin/python` then `venv/bin/python` under that directory. The interpreter must already have all required packages.
 
-The launcher uses private loopback port 8188 and supplies the model library's generated `aether_paths.yaml`. It requests that ComfyUI disable browser launch, all custom nodes, API nodes and metadata embedding. Older versions may lack these options. Confirm the installed version supports `--disable-auto-launch`, `--disable-all-custom-nodes`, `--disable-api-nodes`, `--disable-metadata` and `--extra-model-paths-config` before use. Outputs, logs, recent prompts and temporary files may still be saved by local runtimes. Check their storage policies.
+Choose **Standard · 127.0.0.1:8188** for ComfyUI in Studio. The managed service uses private loopback port 8188. The separate ComfyUI Desktop connection on port 8000 is unavailable in isolated mode. See [generation setup](generation.md) for the normal and permission-locked modes.
+
+The launcher supplies the model library’s generated `aether_paths.yaml`. It requests that ComfyUI disable browser launch, all custom nodes, API nodes and metadata embedding. Confirm the installed version supports `--disable-auto-launch`, `--disable-all-custom-nodes`, `--disable-api-nodes`, `--disable-metadata` and `--extra-model-paths-config` before use. Outputs, logs, recent prompts and temporary files may still be saved by local runtimes. Check their storage policies.
 
 ## What happens at Linux startup
 
@@ -71,7 +86,9 @@ For untrusted code or stricter confidentiality, use a dedicated offline machine 
 
 ## Verify on Linux
 
-Run the optional kernel check from the project root as an ordinary user.
+An installed application can check startup in a private namespace with a temporary profile. Run `aether-base --isolated --check`, `aether-full --isolated --check` or `./Aether-Isolated --check`. The check exits automatically.
+
+Developers can run the optional kernel test from a complete Git checkout as an ordinary user. [Release packages](install.md) exclude the test suite.
 
 ```sh
 AETHER_TEST_NETNS=1 python -m unittest tests.test_isolation -v
@@ -83,18 +100,18 @@ This test uses a temporary child process. It binds the same port independently o
 
 The optional helper writes a plain XML profile. It neither enables Windows features nor opens a virtual machine. Use a supported Windows PC, for example Windows 11 Pro, Enterprise or Education with hardware virtualization and [Windows Sandbox](https://learn.microsoft.com/windows/security/application-security/application-isolation/windows-sandbox/) already available. Windows Home users can use a disconnected VM.
 
-1. Verify the source of the Windows build and compare its published checksum. Open the folder containing `AetherSandbox.exe` and the `Aether` subdirectory. For the default installer this is `%LOCALAPPDATA%\Programs\Aether Base` or `%LOCALAPPDATA%\Programs\Aether Full`. Keep the installation on a fixed local drive. The `Aether` directory itself should contain just `Aether.exe` and `_internal`, including `_internal\runtime\llama-server.exe`.
-2. Use the regular app to prepare a small chat GGUF, a full image checkpoint, or both in a dedicated library, then close the app. A library with only the files you need saves startup time and disk space.
+1. [Check the Windows installer](install.md#verify-the-download) and install your edition. Open the folder containing `AetherSandbox.exe` and the `Aether` subdirectory. For the default installer this is `%LOCALAPPDATA%\Programs\Aether Base` or `%LOCALAPPDATA%\Programs\Aether Full`. Keep the installation on a fixed local drive. The `Aether` directory itself should contain just `Aether.exe` and `_internal`, including `_internal\runtime\llama-server.exe`.
+2. Use the regular app to prepare a small chat GGUF, a standalone image checkpoint supported by the on-device renderer, or both in a dedicated library, then close the app. ComfyUI-only workflows require a separate environment. A library with only the files you need saves startup time and disk space.
 3. From the folder containing the helper, use PowerShell to generate a new profile.
 
 ```powershell
 .\AetherSandbox.exe --app .\Aether --models "$env:USERPROFILE\.aether\models" --memory-mb 8192 --output .\Aether.wsb
 ```
 
-From a source checkout with Python 3.11 or newer, the standalone helper has the same options. Point it at an extracted Windows build.
+From a source checkout with Python 3.11 or newer, the standalone helper has the same options. Point it at the `Aether` folder containing the installed Windows executable.
 
 ```powershell
-py -3 .\scripts\windows_sandbox.py --app "C:\Apps\Aether" --models "$env:USERPROFILE\.aether\models" --output .\Aether.wsb
+py -3 .\scripts\windows_sandbox.py --app "$env:LOCALAPPDATA\Programs\Aether Base\Aether" --models "$env:USERPROFILE\.aether\models" --output .\Aether.wsb
 ```
 
 The default `--workload chat` copies GGUF chat weights. For CPU image rendering choose `--workload image` or `--workload both`. For example, if you have enough memory for a 12 GiB guest and your host, run
@@ -135,7 +152,7 @@ The helper checks layout, paths, metadata consistency, sizes and basic file sign
 
 ## macOS and other disconnected VMs
 
-Aether's `--isolated` command requires Linux. For a network boundary on a Mac, use a trusted virtualization product that supports the guest and CPU architecture you need. For example, an Apple silicon Mac can run a compatible ARM64 guest.
+Aether’s `--isolated` command requires Linux. For a network boundary on a Mac, use a trusted virtualization product that supports the guest and CPU architecture you need. For example, an Apple silicon Mac can run a compatible macOS guest. The universal desktop supports Intel and Apple silicon. Its bundled chat and image engines require Apple silicon, and its image engine needs macOS 26 or later. Match your guest to the [installation requirements](install.md#macos).
 
 1. Prepare trusted installers and models separately. Use an offline installation image or a read-only virtual disk to import only the files needed by the guest.
 2. With the VM powered off, remove every virtual network adapter, including shared, bridged and host-only interfaces. Disable shared folders, synchronized clipboard, drag and drop, camera, microphone and USB passthrough.

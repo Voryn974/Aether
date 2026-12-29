@@ -1,55 +1,85 @@
 # Security and privacy
 
-Aether is an unsigned desktop preview for one trusted user on a trusted computer. It has no telemetry, advertising, extension store, automatic cloud fallback or remote UI listener. It has not had an independent security audit. Keep the OS, Qt, Python and inference engines patched. For sensitive data use an encrypted device, a separate OS account and a disconnected virtual machine.
+Aether is a desktop preview for one trusted user on a trusted computer. **All four external permissions start off at every launch.** You can use the desktop without an account. Aether has no telemetry, advertising, automatic cloud fallback or remote UI listener.
+
+[Verify your installation](docs/install.md#verify-the-download) and keep system protections enabled. Windows Setup lacks a publisher signature. The Mac app is signed locally and lacks Apple notarization. This preview has had no independent security audit. Keep the OS, Qt, Python and inference engines updated. For sensitive material, use an encrypted device, a separate OS account and an isolated environment.
 
 ## Connections
 
-All four switches in **Privacy & keys** start off at every launch. **Lock for session** and `--offline` keep them off until exit. The [isolation guide](docs/isolation.md) explains how to enforce a network boundary outside Aether. Aether cannot prevent other software, including local AI services, from using its own connections.
+**Privacy & keys → Lock for session** or starting with `--offline` keeps external permissions off until you quit. These controls apply to Aether. **Local services and sync tools can still use their own network connections.** See [network isolation](docs/isolation.md) for an operating-system boundary.
 
 ![The four independent permissions](docs/screenshots/privacy.png)
 
-| Permission | What can leave the computer after approval |
+| Permission | What you authorize |
 | --- | --- |
-| Cloud APIs | A session key to its own provider. Model list requests are separate from generation. Generation sends the selected prompt, model and settings to fixed provider APIs. Approved text may include global instructions, pasted content, extracts from notes, messages, calendar details or another model’s response. |
-| Model downloads | A repository, revision and filename to Hugging Face and its permitted delivery hosts. Downloads can use the system proxy. Hardware readings stay local. |
-| Inbox connections | Read-only requests to the chosen account or channel. A connected source can refresh in other tabs while the app is open. [Inbox](docs/inbox.md) has no send, delete or mark-as-read API. The provider sees its connection credentials. |
-| Market data | Approved USD pairs and candle intervals to Coinbase Exchange, optionally a broad sentiment request to Alternative.me and a public headline feed request to CoinDesk. The optional HTTP CONNECT proxy can see destination names. A prompt is never part of a feed request. Public data services can see connection metadata such as IP addresses. |
+| Cloud APIs | [Refreshing a model list](docs/cloud-models.md) sends the session key to that provider. Generation sends the selected model, prompt and settings to the chosen OpenAI, Anthropic or Google API. Each provider sees only its own API key. |
+| Model downloads | Browsing the built-in catalog stays local. An exact repository lookup sends its name to Hugging Face. A public **LoRA keyword search** shows the term for approval and sends it to Hugging Face. Keep private details out of searches. File transfers identify the repository, revision and filename and can use approved delivery hosts and the system proxy. Hardware readings stay local. |
+| Inbox connections | The [connected service](docs/inbox-connections.md) receives its credentials and read-only requests for the chosen account or channel. Scheduled refresh can continue in other tabs. Inbox cannot send, delete or mark messages read. Sending text to a cloud AI for drafting requires separate approval. |
+| Market data | Coinbase Exchange receives approved USD pairs, intervals and time ranges. Optional requests fetch a broad sentiment index from Alternative.me and headlines from CoinDesk. Feed requests exclude your question. The optional [research proxy](docs/market-data.md#connections) can see destination names. |
 
-**Model approvals.** Check the actual recipients. The normal cloud confirmation shows the complete request and destination. For [Market research](docs/market.md), you can instead explicitly approve one listed group of sequential calls with future data and bounded handoffs. Some text will be generated after that approval. Review each cloud prompt individually if you need to inspect every excerpt first. In a mixed round a local model's answer may reach a cloud provider. Each follow-up needs fresh approval. No automatic fallback or broker access is available.
+External services can observe your IP address and request timing. Some actions offer to enable a permission for the session. Check the switches afterward. Search results and repository lookups authorize no transfer of weights. Review the exact file or [set of files](docs/models.md) before downloading. Stopping a set leaves completed files installed.
 
-Cloud providers can retain content and charge for requests. Cancellation cannot recall a sent request. Model output, uploaded content, news and incoming messages are untrusted text. They can give misleading instructions. Review suggestions before using them. Aether never grants an AI a shell, browser or trading account. AI-generated market information cannot be taken as financial advice.
+### Review AI requests
+
+Check every listed recipient and prompt before approving. One comparison can send several billable requests. Assistant text attachments require a local-only selection. Automatic conversation history stays local. An approved cloud prompt can contain pasted text, note excerpts, messages or a local model’s output.
+
+Enabled [custom instructions](docs/instructions.md) apply to cloud chat by default. Turn off **Apply to cloud models too** to keep them local. Creative prompts have a separate opt-in. Never put secrets in prompts, searches or instructions.
+
+[Market research](docs/market.md) lets you approve one round of up to six calls, including future observations and excerpts generated during the round. Select **Show the exact prompt before each cloud call** for individual review. Follow-ups require fresh approval. AI-generated market information may be inaccurate and cannot be taken as financial advice. Aether has no broker, wallet or order access.
+
+Treat model output, notes, headlines and messages as untrusted text. Review any suggested action independently. Agents have no shell or browser access. Cancellation cannot retract a sent request or prevent all charges and retention.
 
 ## Local trust boundaries
 
-- **Desktop** uses an off-the-record Qt WebEngine profile and a private URL scheme. The request interceptor limits navigation and asset access. Aether restricts scripts and network resources with a content security policy and renders model output as text. Keep the Chromium sandbox enabled.
-- **Model files** can trigger complex native parsers. Choose trusted publishers. Downloads require an expected revision, byte count and SHA-256. Aether checks supported formats and rehashes managed chat and direct image weights before launch. Matching metadata cannot establish that the publisher or weights are trustworthy. Keep the library and executable directories private and use one running Aether instance per library.
-- **Local AI services** receive prompts on IPv4 loopback. Managed llama.cpp uses port 8086, with temporary workers on 8087–8092. Workers have random per-run credentials. Verify the processes on Ollama 11434, LM Studio 1234 and ComfyUI 8188 before use. These are independently operated services. A loopback address does not guarantee offline inference.
-- **Obsidian** connects only to a chosen vault or notes folder. Explicit exports write a file. Adding an existing-note link requires a reviewed preview and creates a hidden backup beside the source. Concurrent editors and sync clients can still change, upload or delete files. See [linking and recovery](docs/vault.md). Use private local drives outside cloud-synchronized folders.
+- **Desktop** uses an off-the-record Qt WebEngine profile, a private URL scheme, a content security policy and restricted navigation. Keep the Chromium sandbox enabled.
+- **Model library** checks supported formats, size and SHA-256 for downloads. It rechecks managed GGUFs and direct image checkpoints before loading. A local checkpoint import records a checksum of the copy. Imported LoRAs and VAEs have no independent publisher checksum. Hashes and family checks cannot guarantee model safety. Use trusted files, keep the library and executable directories private and run one Aether instance per library.
+- **Obsidian** indexes a chosen Markdown folder in memory. Explicit exports create files. Adding a reviewed link creates a hidden backup beside the source note. Sync clients can copy both. See [vault privacy and recovery](docs/vault.md).
+
+### Local services and isolation
+
+Local HTTP requests use `127.0.0.1`. Verify the actual service on each port before sharing text or images. A local address alone cannot authenticate the server or restrict its internet access.
+
+| Service | Port and scope |
+| --- | --- |
+| Managed llama.cpp | `8086` for chat and `8087–8092` for temporary workers. Each launched server uses a random bearer key. |
+| Ollama and LM Studio | `11434` and `1234` respectively. Check the server’s model, logging and cloud settings. |
+| ComfyUI | **Standard** uses `8188` by default. **Desktop** uses `8000` when selected. Scans, generation and training use the chosen service without a silent switch to another port. |
+
+On supported Linux hosts, `--isolated` gives Aether and its children private loopback networking. They cannot reach the host’s IP services. Local files and filesystem-based Unix sockets can remain accessible. Add `--isolated-comfy` with a trusted installation for a private Standard server on `8188`. Desktop on `8000` is unavailable there.
+
+The Windows Sandbox profile disables guest networking. For macOS or stricter separation, use a disconnected VM. [Check the setup and limits](docs/isolation.md) before relying on isolation.
+
+### Studio images and LoRA training
+
+- **Starting images** are flattened locally and stripped of embedded metadata. Visible content can still identify people or places. Aether holds one prepared image in memory until you replace or remove it, lock or clear the session, or quit. Cloud image generation uses the reviewed text prompt, including expanded wildcard choices, and excludes the starting image.
+- **On-device image** uses a private temporary folder for prompts, inputs, selected components and the output. Normal cleanup removes these copies. The original file stays in place.
+- **ComfyUI** scans and compatibility checks can request model names and metadata before you approve a render. Review the destination, prompt, workflow and iterations. Each image-to-image iteration uploads a cleaned PNG to that local service. **ComfyUI keeps each copy in its input folder**, even if a later step fails. It also manages its own outputs, history, logs and queue. Use a trusted [server configuration](docs/generation.md) with custom nodes, API nodes and output metadata disabled.
+- **[LoRA training](docs/training.md)** uses the selected local ComfyUI service. A scan lists supported nodes, checkpoints and input folders. After approval, Aether sends the folder name, checkpoint, caption, adapter prefix and settings. ComfyUI reads every supported image in that folder at execution time. Use a dedicated, unchanged dataset you have permission to use. Trained weights can memorize private details. Importing the result copies it into Aether’s library and leaves the original in ComfyUI.
+
+Stopping a ComfyUI render in Aether stops monitoring. Training cancellation requests removal of that pending job only. **Check ComfyUI’s queue to stop a running job.** Clearing Aether leaves the server’s files and history intact.
 
 ## What survives a session
 
-The normal profile lives in `~/.aether` under the current user's home folder. Both editions use the same profile. **The following data is unencrypted** and survives **Clear session**.
+Both editions share `~/.aether` under the current user’s home folder (`%USERPROFILE%\.aether` on Windows). **Aether stores these files unencrypted.** They survive **Clear session** and uninstall.
 
 | File or folder | Contents |
 | --- | --- |
-| `appearance.json` | Saved theme, colors and optional processed background image |
-| `instructions.json` | Saved global instructions and where they apply |
-| `committees.json` | Saved model groups and their configuration |
-| `paper-journal.json` | Saved paper simulations, including notes |
-| `models/` or the folder passed with `--models` | Downloaded weights, verification metadata and the ComfyUI paths file |
+| `appearance.json` | Saved theme, colors and optional processed background |
+| `instructions.json` | Saved custom instructions and where they apply |
+| `committees.json` | Saved model groups and configuration |
+| `paper-journal.json` | Saved paper simulations and notes |
+| `models/` or the folder passed with `--models` | Downloaded and imported weights, verification metadata and `aether_paths.yaml` containing the library path |
 
 <!-- full:start -->
-Full also stores planner entries, health data, goals, imported activity, workouts, recipes and journal content in `planner.sqlite3`. Database side files can exist while in use. Back up this directory with Aether closed. Removing a database row does not guarantee physical erasure. Nutrition OCR works locally. The language pack is bundled and verified before recognition. Review all food and health estimates. Optional companion export files on phones or computers remain wherever you save them.
+Full also stores planner entries, health data, goals, imported activity, workouts, recipes and journal content in `planner.sqlite3`. Database side files can exist while in use. Nutrition label recognition runs locally. Review estimates before saving or including health information in an AI request. Companion exports remain wherever you save them.
 <!-- full:end -->
 
-Saved images, reports, notes, backups and clipboard copies also remain. To remove saved data, use the matching delete controls or close Aether and privately back up the profile before removing any unwanted files. Removing the program itself leaves these files intact. Never publish the profile or include it in a bug report.
+**Session memory** includes provider keys, Inbox credentials, messages, chats, drafts, usage counters, Studio previews and the note index. Aether omits key values from its settings and state responses. After about 30 minutes without a key press, pointer press or scroll in the app, external permissions expire. Background polling does not extend them. Expiration disconnects Inbox, forgets credentials and requests cancellation of external work. Loaded messages, drafts and local work can remain visible.
 
-**Session data** includes keys, linked accounts, chats, usage counters, research discussions, unsaved drafts and the note index. Aether does not write provider keys into its settings or return them in state responses. After approximately 30 minutes without keyboard, pointer or wheel input, Aether revokes external permissions, cancels associated work and forgets credentials. The UI sends an empty activity signal, without the key value or pointer coordinates. Polling does not extend the timer. Already loaded messages and drafts remain accessible until cleared.
+**Clear session** requests cancellation, stops managed local chat, forgets keys and connections, disconnects the vault and clears session content. Quit before handing over the computer. Neither action securely erases memory, swap, crash records or provider logs. Local chat startup briefly creates a key file. Speech synthesis can create a temporary WAV. A forced shutdown may leave temporary files.
 
-**Clear session** requests cancellation, stops managed local chat, forgets keys and connections, disconnects the vault and clears session content. Quit before handing the machine to another user. Neither action securely erases memory, swap, crash records or external provider logs.
-
-Local chat startup briefly uses a credential file. Image generation uses private temporary input and output files. Speech synthesis can create a temporary WAV. Normal cleanup and handled cancellation remove temporary files. An abrupt exit can leave copies. ComfyUI and external services may keep independent outputs, metadata, prompts and logs.
+Back up the profile privately with Aether closed before removing files. Check separately saved images, wildcard lists, reports, vault backups, clipboard history, model folders and other applications’ storage. Keep sensitive files outside synced directories.
 
 ## Reporting a problem
 
-Report concerns privately to the repository owner. Include the release version, OS and a minimal example with invented data. Do not include personal paths, private vaults, health records, keys or tokens. Revoke a potentially exposed key at its provider. Repository owners should enable private vulnerability reporting before wider distribution.
+Report concerns privately to the repository owner. Include the version, OS and a minimal example with invented data. Omit personal paths, private vaults, health records, keys and tokens. Never publish your profile or include it in a report. Revoke any exposed credentials at the provider.

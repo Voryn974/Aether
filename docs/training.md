@@ -4,16 +4,16 @@ A LoRA is a small set of learned weights you can switch on for a specific subjec
 
 ## Prepare the local trainer
 
-1. Start a trusted, up-to-date [local ComfyUI server](generation.md#images-video-and-sound-with-comfyui) on `127.0.0.1:8188`. Use the built-in nodes only. Disable custom nodes, online partner nodes and output metadata. ComfyUI 0.50.0 accepts `--offline` for offline operation. Aether’s [isolation guide](isolation.md) covers a stronger operating-system boundary.
-2. Put a full SD 1.5 or SDXL `.safetensors` checkpoint in the top level of ComfyUI’s `models/checkpoints` folder, or configure ComfyUI to use the [Aether model library](models.md). Match the checkpoint license to your intended use.
-3. Create a new private folder directly under ComfyUI’s input folder, for example `input/SkyStudy`. Start with a few small PNG, JPEG or WebP images that you have permission to use. All supported images in the folder will be read. Check the contents yourself and avoid links, private images and oversized files. Use a short folder name starting with a letter, number or underscore.
+1. [Connect a trusted ComfyUI installation](models.md#connect-the-library-to-comfyui). In **Create studio → Image → ComfyUI**, choose **Standard** for `127.0.0.1:8188` or **Desktop** for `127.0.0.1:8000`. Check that the service shown in the training dialog matches. Use the built-in nodes with custom nodes, API nodes and output metadata disabled. For a stronger network boundary, see [Linux isolation](isolation.md).
+2. Choose a full SD 1.5 or SDXL Base `.safetensors` checkpoint. [File sets](models.md#file-sets) offers both. Share the library or use a trusted file at the top level of the service’s `models/checkpoints` folder. Review the checkpoint license for training and sharing.
+3. Create a private directory directly inside the running service’s input folder, for example `input/SkyStudy`. Use a name up to 80 characters beginning with an ASCII letter, number or underscore. Put a few small PNG, JPEG or WebP files you have permission to use there. **Every supported image in the folder is part of the dataset.** Avoid links, sensitive material and oversized files. Studio’s starting image is separate.
 
 ComfyUI reads the images from that local folder. Aether sends the folder name, selected checkpoint, caption, training settings and a unique output prefix to the local service. No cloud key is used. Aether does not modify ComfyUI’s installation or fetch missing training packages. ComfyUI can retain prompts, files, logs and history independently. Keep the input, output and model folders outside cloud-synchronized directories.
 
 ## Run one fine-tune
 
-1. Open **Create studio → Image**. Choose **On-device image** or the ComfyUI starter workflow, then expand **LoRAs & VAE → Train LoRA**.
-2. Choose **Scan local trainer**. This requests supported node types, checkpoints and input folder names from ComfyUI. Select the exact base checkpoint and the dataset folder. Choose a short adapter name such as `SkyStudy`.
+1. Open **Create studio → Image** with the standard ComfyUI image starter or **On-device image**. Expand **LoRAs & VAE → Train LoRA**. Training always uses the selected ComfyUI service. If the button is missing, restore the starter and switch from FLUX.1 or Z-Image to an SD checkpoint.
+2. Choose **Scan local trainer**. This requests supported node types, checkpoints and input folder names from ComfyUI. Select the exact base and dataset. Use an adapter name of 1–32 ASCII letters or digits, with optional dashes or underscores after the first character, for example `SkyStudy`.
 3. Enter a shared caption for all images, such as “skystudy, watercolor clouds at sunset”. Choose a distinctive word you can reuse when generating. Use one line of plain text, up to 500 characters. Paths, colons and model directives are excluded. Global chat instructions do not change your training caption.
 4. Choose **Review training**, check the input folder and settings, confirm that you have permission and select **Start training**. Aether checks the available inputs again, then submits one local job. ComfyUI reads the folder at execution time. Keep its contents unchanged until the run finishes.
 5. **Hide** leaves monitoring active. Select **Train LoRA** again to see the elapsed time. ComfyUI shows individual steps. Aether stops waiting after six hours. **Cancel if queued** stops monitoring and requests removal of this pending job only. To stop an already running job, use ComfyUI. Check its queue after a timeout, cancellation or lost connection before submitting again.
@@ -35,9 +35,10 @@ The trainer uses AdamW, mean squared error, batch size one and gradient checkpoi
 
 ## Use the result
 
-ComfyUI saves a `.safetensors` file in its output directory. Look for the unique filename prefix shown in Aether. Choose **Import LoRA…** and select that file in the native file picker. Aether copies it into the local library and keeps the original. Imported files remain after **Clear session**.
-
-In **On-device image**, use the same checkpoint and select the adapter in **LoRAs & VAE**. The matching library checkpoint and adapter can be selected automatically when their filenames match. If ComfyUI points at your Aether library, refresh its model list to use the adapter there. Otherwise put a copy under ComfyUI’s `models/loras` and scan again. Include your trigger word in the prompt. Compare a fixed-seed render with the adapter enabled and disabled. If the effect is too strong, lower its weight.
+1. Check ComfyUI’s `output` directory for the unique prefix displayed by Aether. An adapter named `SkyStudy` produces a file matching `output/Aether_SkyStudy_*.safetensors`.
+2. Choose **Import LoRA…** and select that result. Aether copies [a validated adapter up to 2 GiB](models.md#use-a-trusted-local-lora-or-vae) into its `loras` folder. The original stays in ComfyUI. Imported weights remain after **Clear session**.
+3. In **On-device image**, confirm the base checkpoint and adapter under **LoRAs & VAE**. Aether can select them automatically when the checkpoint filename and output prefix match. In **ComfyUI**, rescan the shared library to select the import. For a separate library, copy the adapter to `models/loras` there and scan again.
+4. Include your trigger word in the prompt. Compare [fixed-seed renders](studio.md#compare-results) with and without the adapter. Lower its weight if the effect is too strong.
 
 ## Compatibility
 

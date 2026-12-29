@@ -1,8 +1,10 @@
 # CPU and GPU rendering
 
-Open **Create studio → Image**, select **On-device image** and choose a **Render device**. CPU is the default. Connect a supported GPU, install its driver, and refresh the device list to choose a different processor.
+1. Open **Create studio → Image**, choose **On-device image** and select a [complete image checkpoint](models.md#file-sets). For a first run try Stable Diffusion 1.5 at 512 × 512 with one iteration.
+2. Choose **Render device**. CPU is the default. To use a supported GPU, install its driver, click the refresh icon beside the device list and select the card by name.
+3. Enter a prompt and choose **Generate image**. Review the selected device and any stage overrides before approving. If a device is missing, refresh and choose again. Aether will not silently move that render to CPU.
 
-The on-device renderer asks its own engine which backends work. The Hardware page estimates memory using system information. Seeing a GPU there does not guarantee that the renderer can use it.
+The on-device renderer asks its own engine which backends work. **Model library → Hardware** uses system information to estimate memory. A GPU can appear there even when the engine cannot use it. A library estimate covers the default configuration. It cannot predict whether custom limits or stages split across devices will fit.
 
 | System | Bundled image acceleration |
 | --- | --- |
@@ -12,7 +14,7 @@ The on-device renderer asks its own engine which backends work. The Hardware pag
 
 The CPU engine is separate on Windows and Linux. A missing Vulkan driver leaves CPU rendering available. A compatible engine installed for a source build may offer additional GPU backends. Aether lists the local devices it can identify, excludes known software emulation and rechecks the selected slots and device labels before rendering. If a card becomes unavailable or its label changes, refresh the list and choose again. Two identical cards may share the same label.
 
-**ComfyUI manages its own device.** Choose that backend in Studio to use the device configured in an existing local ComfyUI installation. Check the server's startup log to confirm which GPU or CPU it is using. Cloud services manage their own hardware.
+**ComfyUI manages its own device.** For [a separate ComfyUI installation](models.md#connect-the-library-to-comfyui), check the server’s startup log to confirm its GPU or CPU. The controls below affect only on-device image rendering. Cloud services manage their own hardware.
 
 ## Fine control
 
@@ -20,14 +22,20 @@ In **Advanced**, expand **Advanced device settings**. Start with the automatic v
 
 | Control | When to use it |
 | --- | --- |
-| CPU threads | Leave at zero for automatic selection or reserve some logical cores for other tasks. |
-| RAM and VRAM | Set soft targets in GiB. Zero keeps the automatic behavior. They cannot guarantee that a job will fit. VRAM applies only when using a GPU. |
-| Offload to CPU | Hold weights in system memory to reduce GPU memory pressure. Transfers can add latency. |
-| CLIP encoder and VAE decoder | Follow the main device or choose a different one for each stage. Try CPU here if sampling fits on the GPU but the whole pipeline does not. |
-| Attention | Auto, flash or off. Flash attention depends on engine and GPU support. |
-| Segmented compute | Split processing into smaller chunks if supported. |
-| CFG batching | Process conditional and unconditional inputs together where supported. Batching may use more memory. |
-| LoRA mode | Apply adapters by merging weights or during the forward pass. Auto lets the engine choose. |
-| VAE tiling | Decode in tiles to reduce peak memory. Smaller tiles can reduce memory use. More overlap may soften seams at the cost of time. |
+| CLIP encoder and VAE decoder | **Follow main** uses the render device. You can place each stage on CPU or another listed device. Try CPU if only the sampling stage fits on the GPU. |
+| CPU threads | Use 0 for automatic selection or 1–256 threads. Leave some logical cores free for other applications. |
+| RAM target and VRAM target | Use 0 for automatic limits. Set RAM from 0.25 to 4,096 GiB and VRAM from 0.25 to 512 GiB. Peak use can exceed these targets. VRAM appears when at least one stage uses a GPU. |
+| Keep GPU weights in RAM | Hold weights in system memory to reduce GPU pressure. Transfers can take extra time. |
+| Attention | Automatic, Flash or Off. Flash attention depends on engine and GPU support. |
+| Segmented compute | Automatic, On or Off. Split processing into smaller chunks where supported. |
+| CFG batching | Automatic, On or Off. Processing conditional and unconditional inputs together can use more memory. |
+| LoRA application | With an active adapter, choose Automatic, Merge or Forward. Forward applies the adapter during inference instead of combining its weights with the base beforehand. |
+| VAE tile size and Tile overlap | Enable **Tile VAE decoding** under **LoRAs & VAE** first. Use 128–512 px in steps of 64, default 256. Overlap is a fraction from 0 to 0.75 in steps of 0.01, default 0.5. Smaller tiles can reduce peak memory. More overlap can soften seams and increase render time. |
 
-For a first image, try a full SD 1.5 checkpoint at 512 × 512 with one iteration. If the job runs out of memory, reduce the dimensions, close competing workloads or switch to CPU. GPU kernels, drivers, optimizations and different engines can produce different images even with the same seed. See [Studio](studio.md) for prompts, images and model choices.
+## If a render fails
+
+- **The GPU is missing.** Check the driver and platform requirements above, restart Aether and refresh render devices. Recheck the CLIP and VAE menus if you had assigned them to a different card.
+- **The job runs out of memory.** Close competing workloads and reduce image dimensions. Try tiled VAE decoding. If GPU memory is still tight, put the encoders and decoder on CPU or move the whole job to CPU.
+- **The engine rejects an override.** Choose **Reset device settings** to restore automatic values. This keeps the main device, prompt and image settings. Try a single change and review the next approval.
+
+Use [a fixed seed](studio.md#compare-results) when comparing settings. Drivers, GPU kernels, optimizations and different engines can change the result even with that seed.

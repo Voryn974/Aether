@@ -10,6 +10,7 @@ Aether's desktop shell, interface, artwork, provider adapters, job manager, hard
 | psutil | Local system readings | [BSD 3-Clause](notices/psutil.txt), [source](https://github.com/giampaolo/psutil) |
 | Manrope, Latin variable font | Local typography | [SIL OFL 1.1](notices/Manrope.txt), from @fontsource-variable/manrope 6.0.0 |
 | Inno Setup 7.1.1 | Windows installer | [Jordan Russell and Martijn Laan, installer terms](https://github.com/jrsoftware/issrc/blob/is-7_1_1/license.txt) |
+| Microsoft Visual C++ v14 Redistributable | Windows x64 engine prerequisite, version 14.44 or later. The redistributable installer is obtained separately. | [Microsoft download instructions and supported versions](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) |
 | PyInstaller | Native desktop packaging | [Terms and bootloader exception](notices/PyInstaller.txt) |
 | llama.cpp b13743 | Optional local chat executable | [MIT](notices/llama.cpp.txt), [release](https://github.com/ggml-org/llama.cpp/releases/tag/b13743) |
 | stable-diffusion.cpp 400a530 | Optional local image executable | [MIT and associated component notices in the engine archive](https://github.com/leejet/stable-diffusion.cpp/releases/tag/master-1352-400a530) |
@@ -25,8 +26,18 @@ Aether's desktop shell, interface, artwork, provider adapters, job manager, hard
 
 ## Desktop distribution
 
-Desktop builds include the upstream Qt for Python component inventories where available under `notices/`. Debian-based Linux packages also include copyright notices and source-package versions for matched system libraries in `notices/debian/`. The corresponding source is available through the [Debian source archive](https://sources.debian.org/) for Debian builds. These inventories describe the upstream packages, which can contain additional components.
+The [installation guide](docs/install.md) describes the available packages. Find this file and the accompanying `notices/` folder at the following locations.
 
-The desktop build uses dynamically loaded, replaceable Qt libraries. You may replace those libraries with compatible modified versions and reverse engineer as necessary to debug your modifications. The source and build recipe are included separately. The desktop archive places notices inside the application’s internal files, alongside the engines and bundled font. For a platform release, retain the associated notices and make the corresponding library sources available as their licenses require. Check license and signing requirements on each target before redistributing binaries. Do not add model weights to a release without reviewing the model's own terms.
+| Platform | Location |
+| --- | --- |
+| Windows | The installation folder alongside `AetherSandbox.exe` |
+| Mac | Use **Show Package Contents** on the installed app, then open `Contents/Resources/Aether Documents` |
+| Linux | `/opt/aether-base`, `/opt/aether-full` or the top level of the extracted portable folder |
+
+Desktop builds include upstream Qt for Python component inventories where available under `notices/`. On Debian-based build hosts the packager also collects copyright notices and source-package versions for matching system libraries in `notices/debian/`. Use the versions listed in `packages.txt` to find the corresponding source through [Ubuntu Packages](https://packages.ubuntu.com/) or the [Debian source archive](https://sources.debian.org/). These inventories describe the upstream packages, which can contain additional components.
+
+The desktop build uses dynamically loaded, replaceable Qt libraries. You may replace those libraries with compatible modified versions and reverse engineer as necessary to debug your modifications. The source and [build recipe](docs/build.md) are available separately. The universal Mac desktop combines native Intel and Apple silicon components from pinned wheels. Its separately bundled engines are Apple silicon only.
+
+For a platform release, retain the associated notices and make the corresponding library sources available as their licenses require. Check license and signing requirements on each target before redistributing binaries. Do not add model weights to a release without reviewing the model's own terms.
 
 Ollama, LM Studio, ComfyUI, eSpeak NG and platform speech engines are optional user-managed installations. Cloud provider services and model licenses have independent terms. Aether is unaffiliated with the providers.

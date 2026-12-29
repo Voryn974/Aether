@@ -1,14 +1,22 @@
 # Aether
 
-Aether is a privacy-first desktop AI assistant combining local and cloud models, multi-agent collaboration, creative generation, market research and personal productivity in one customizable workspace.
+Aether is a desktop AI assistant for Windows, macOS and Linux. Chat with a model on your computer, compare answers from several models or create an image from a prompt and a reference photo. External access starts off. You choose when to use a cloud provider.
 
-Aether opens its own window and runs chat and still image generation on your computer with separately downloaded models. You can also choose a cloud API per request. External access starts off.
+**[Install Aether](docs/install.md)** · [What’s new](CHANGELOG.md) · [Model downloads](docs/models.md) · [Image generation](docs/studio.md) · [Privacy](SECURITY.md)
 
-![Assistant in local-only mode](docs/screenshots/assistant.png)
-
-See the [changelog](CHANGELOG.md) for new features, changes, fixes and known issues.
+![Assistant with local-only mode and the Tips panel open](docs/screenshots/tips.png)
 
 ## Choose a download
+
+In **Releases → v0.3.0 → Assets**, select **Base** or **Full** and the file for your computer. The desktop downloads include the interface and Python. Model weights are downloaded separately. The installers and named source archives exclude the project’s test cases.
+
+| Computer | Download | Install |
+| --- | --- | --- |
+| Windows x64 | `-Windows-x64-Setup.exe` | Run Setup and open Aether from Start. The bundled engines need the Microsoft Visual C++ v14 x64 runtime. |
+| Mac, Intel or Apple silicon | `-macOS-universal2.dmg` | Drag the app to Applications. Base requires macOS 14 or later and Full requires macOS 15 or later. |
+| Linux x86-64, glibc 2.39+ | `-Linux-x86_64.deb` or `.tar.xz` | Install the Debian package on a compatible system or extract the portable archive and open the launcher. |
+
+[Verify your download](docs/install.md#verify-the-download) before installing. Windows Setup is unsigned. The Mac app has an ad-hoc signature and lacks Apple notarization. Keep system protections enabled if your computer blocks it. Bundled Mac inference needs Apple silicon, and the bundled image engine needs macOS 26 or later. Intel Macs can use compatible separately installed local services or cloud APIs.
 
 **Base** includes Assistant, Model library, Create studio, Committee, Agents, Inbox, Obsidian, Market desk, Usage, Appearance, Custom instructions and privacy controls.
 
@@ -18,30 +26,614 @@ See the [changelog](CHANGELOG.md) for new features, changes, fixes and known iss
 ![Today with sample activities, meals and hydration](docs/screenshots/full-today.png)
 
 Optional iOS and Android companion source projects in the Full source ZIP can export selected Apple Health and Health Connect records. Review and import the resulting CSV files in **Insights → Sources**. This is a manual transfer, without direct watch pairing or continuous health sync.
-
-The repository builds Full by default. Use `python scripts/export.py` in a Git checkout to produce separate Base and Full source ZIPs from the current commit. The Base export omits the planner modules, database code, OCR assets and phone projects.
 <!-- full:end -->
 
-**Desktop archive** — verify the [checksum](docs/build.md#check-an-archive-before-use), then extract the whole archive to a private local folder. On Linux x86-64, run `./Aether/Aether` inside the extracted directory. After obtaining your models, use `./Aether-Isolated` for a private Linux network. Keep the adjacent folders and symlinks intact. A packaged app needs no separate Python install or web browser.
+For contributors, the [build guide](docs/build.md) explains how to run from source and build the two editions. A Git checkout defaults to Full.
 
-**Source ZIP** — extract it and build on the target OS using a trusted 64-bit Python 3.12 installation. The commands download pinned Python packages and engine archives. See [Build and run](docs/build.md) for a source launch or offline build.
+## Follow along in the app
 
-| Platform | Build command | Inside `dist/Aether-desktop` |
-| --- | --- | --- |
-| Windows x64 | `py -3.12 scripts\build.py --bootstrap --fetch-engines` | `Aether\Aether.exe` |
-| Apple silicon, macOS 14+ for Base or 15+ for Full | `python3.12 scripts/build.py --bootstrap --fetch-engines` | `Aether.app` |
-| Linux x86-64 | `python3.12 scripts/build.py --bootstrap --fetch-engines` | `./Aether/Aether` |
+Choose **Tips** in the top bar or press **F1**. Keep the panel open as you move between pages. The steps change with the active tab, model and generation mode. In Assistant, **Select model → Tips** shows how to connect a model without closing the menu. Press **Escape** to dismiss the panel. The instructions work offline and never read your prompts or drafts.
 
-The prebuilt Linux preview targets recent distributions with glibc 2.39 or later. The bundled Apple silicon image engine needs macOS 26 or later. Windows and macOS are source build targets pending native verification. This preview is unsigned. Keep operating system protections enabled.
+<!-- tips:start -->
+<!-- Generated with node scripts/update_guide.mjs -->
 
-## Try a local model
+## Assistant and model setup
 
-1. Open **Model library → Hardware**. Check available memory, disk and detected accelerators. The [fit estimates](docs/models.md) work offline.
-2. In **Browse**, choose **Qwen 2.5 · 0.5B → View files**. Approve the Hugging Face lookup and review the publisher and license. Keep **Cloud APIs** off.
-3. Download a single `q4_k_m.gguf` variant, about 469 MiB for this starter. Aether checks the revision, format, byte count and SHA-256. Larger models generally need more resources. A successful short test cannot guarantee long-context performance or accurate answers.
-4. Disable **Model downloads** under **Privacy & keys**, or quit and relaunch [in isolation](docs/isolation.md). Under **Installed** choose **Start & test**. After a successful test, open **Assistant** and type your message. Press Enter to send or Shift+Enter for a new line.
+### Add a local chat model
 
-Model files are separate downloads with their own terms. You can [move a verified library to a disconnected computer](docs/models.md#move-a-library-to-a-disconnected-computer).
+1. Open Model library → Hardware. Check free memory, disk and the chat engine.
+2. In Browse → Chat, choose Qwen 2.5 · 0.5B → View files. Approve model downloads when asked. Cloud APIs can stay off.
+3. Check the publisher and license. Download one complete GGUF variant such as Q4_K_M. Aether puts it in gguf/.
+4. In Installed, choose Start & test. When it passes, Assistant selects the model. Type a message and press Enter.
+
+Keep **Model downloads** off after installation if you want to stay local. The [model guide](docs/models.md) covers hardware estimates and moving a library to a disconnected computer.
+
+<details>
+<summary>Chat with your selection</summary>
+
+1. Use the model menu to switch models. Compare sends one prompt to several selected models.
+2. Choose Session context to include recent messages with a local model. Cloud requests use the reviewed prompt.
+3. Press Enter to send or Shift+Enter for a new line. Save anything you need before you clear the session.
+
+</details>
+
+<details>
+<summary>Connect Ollama or LM Studio</summary>
+
+1. Load a chat model in Ollama on port 11434 or start the LM Studio local server on port 1234.
+2. In Assistant, open Select model and scan the matching service. Aether connects only to this computer.
+3. Pick a model and choose Use model. Separately installed services manage their own network access.
+
+</details>
+
+<details>
+<summary>Connect a cloud model</summary>
+
+1. In Privacy & keys, turn on Cloud APIs. Add your own key for the provider you want.
+2. Expand its chat models. Refresh from provider or add the exact API model ID available to your account.
+3. In Assistant, open Select model and choose the provider and model. Adjust reasoning effort when supported.
+4. Review the text before Send once. The provider can retain data and charge for requests.
+
+</details>
+
+<details>
+<summary>Set response preferences</summary>
+
+1. Choose a preset such as Professional or No emojis, or write your own rules.
+2. Decide whether to apply them to cloud models and creative prompts. Keep secrets out of instructions.
+3. Choose Save and enable the first time, or Save instructions to update your rules. Check the preview before sharing anything externally.
+
+</details>
+
+<details>
+<summary>Choose a model</summary>
+
+1. Check Hardware for available memory and storage. Fit estimates depend on the runtime and settings.
+2. Use Browse for one model or File sets for a complete media starter. You can also enter a public Hugging Face owner/repository.
+3. View files and check the variant, license and download size. Each approved file goes into its own model folder.
+4. Open Installed to run a chat model or use a media model in Studio.
+
+</details>
+
+<details>
+<summary>Check this computer</summary>
+
+1. Refresh hardware after closing other workloads. Check free disk, memory and the detected engines.
+2. Compare estimated fit with current free memory. A larger canvas, context or batch can use more.
+3. For local GPU rendering, check Render device in Studio. ComfyUI handles its own hardware selection.
+
+</details>
+
+<details>
+<summary>Use installed models</summary>
+
+1. For a chat GGUF, choose Start & test. Stop a running model before switching to another GGUF.
+2. For an image checkpoint, choose Use in studio. For a split model, open its File set and finish missing downloads.
+3. File details shows the saved path and checksum. Keep the generated filenames intact.
+
+</details>
+
+## Create studio
+
+Describe a scene or add a starting image. Use the built-in controls for local images, or connect a separate trusted ComfyUI installation. The starters build the workflow for you.
+
+![Image prompt, starting image and settings in Create studio](docs/screenshots/studio-controls.png)
+
+### Install a file set
+
+1. Select a starter to see its required files. Check optional LoRAs or a replacement decoder only if you want them.
+2. Choose Review downloads. Approve the repository lookup, then check each exact file, size, license and destination.
+3. Confirm the download. If you stop, finished files remain installed. Review again to get only the missing files.
+4. Choose Use in studio to load your selection. With ComfyUI, share the folders and connect before rendering.
+
+### Make an image
+
+1. Open Model library → File sets. Stable Diffusion 1.5 needs one complete checkpoint. Its text encoder and decoder are included.
+2. Choose Use in studio. With On-device image, select the CPU or an available GPU. With ComfyUI, select the local service and connect.
+3. Describe the subject, composition and light. Use Add starting image under the prompt for an optional reference.
+4. Choose Generate image, review the settings and approve. Save the results you want to keep.
+
+### Required files and optional extras
+
+Choose **one** starter. The table counts required files only. Leave room for working files and review the live download size. Select a name below the table for the publisher, exact filename and destination of each part.
+
+| Starter | Required | Approx. size | Local engine |
+| --- | ---: | ---: | --- |
+| Stable Diffusion 1.5 | 1 | 4.0 GiB | On-device or ComfyUI |
+| SDXL Base 1.0 | 1 | 6.5 GiB | On-device or ComfyUI |
+| SD Turbo | 1 | 4.9 GiB | On-device or ComfyUI |
+| SDXL Turbo | 1 | 6.5 GiB | On-device or ComfyUI |
+| Z-Image Turbo | 3 | 19.3 GiB | ComfyUI |
+| FLUX.1 Schnell · FP8 | 1 | 16.1 GiB | ComfyUI |
+| FLUX.1 Dev · FP8 | 1 | 16.1 GiB | ComfyUI |
+| Stable Audio Open | 2 | 5.4 GiB | ComfyUI |
+| Wan 2.1 · Text to video | 3 | 9.2 GiB | ComfyUI |
+
+<details>
+<summary>Stable Diffusion 1.5</summary>
+
+Use one full checkpoint for 512 px images. Its built-in decoder is enough to get started.
+
+| Component | Publisher repository | File in Aether | Size |
+| --- | --- | --- | ---: |
+| Complete checkpoint (required) | [stable-diffusion-v1-5/stable-diffusion-v1-5](https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5) | `checkpoints/v1-5-pruned-emaonly.safetensors` | 4.0 GiB |
+| Fast LCM LoRA (optional) | [latent-consistency/lcm-lora-sdv1-5](https://huggingface.co/latent-consistency/lcm-lora-sdv1-5) | `loras/pytorch_lora_weights.safetensors` | 128.4 MiB |
+| MSE decoder (optional) | [stabilityai/sd-vae-ft-mse-original](https://huggingface.co/stabilityai/sd-vae-ft-mse-original) | `vae/vae-ft-mse-840000-ema-pruned.safetensors` | 319.1 MiB |
+
+</details>
+
+<details>
+<summary>SDXL Base 1.0</summary>
+
+Start with the full checkpoint. Try 1024 × 1024 if your device has enough memory.
+
+| Component | Publisher repository | File in Aether | Size |
+| --- | --- | --- | ---: |
+| Complete checkpoint (required) | [stabilityai/stable-diffusion-xl-base-1.0](https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0) | `checkpoints/sd_xl_base_1.0.safetensors` | 6.5 GiB |
+| Pixel art LoRA (optional) | [nerijs/pixel-art-xl](https://huggingface.co/nerijs/pixel-art-xl) | `loras/pixel-art-xl.safetensors` | 162.6 MiB |
+| Fast LCM LoRA (optional) | [latent-consistency/lcm-lora-sdxl](https://huggingface.co/latent-consistency/lcm-lora-sdxl) | `loras/pytorch_lora_weights.safetensors` | 375.6 MiB |
+| FP16 decoder (optional) | [madebyollin/sdxl-vae-fp16-fix](https://huggingface.co/madebyollin/sdxl-vae-fp16-fix) | `vae/sdxl.vae.safetensors` | 319.1 MiB |
+
+</details>
+
+<details>
+<summary>SD Turbo</summary>
+
+SD 2.x · 512 × 512, 2 steps, CFG 1, Euler and Simple. Includes the text encoder and decoder.
+
+| Component | Publisher repository | File in Aether | Size |
+| --- | --- | --- | ---: |
+| Complete checkpoint (required) | [stabilityai/sd-turbo](https://huggingface.co/stabilityai/sd-turbo) | `checkpoints/sd_turbo.safetensors` | 4.9 GiB |
+
+</details>
+
+<details>
+<summary>SDXL Turbo</summary>
+
+512 × 512, 2 steps, CFG 1, Euler ancestral and Simple. Includes both encoders and the decoder.
+
+| Component | Publisher repository | File in Aether | Size |
+| --- | --- | --- | ---: |
+| Complete checkpoint (required) | [stabilityai/sdxl-turbo](https://huggingface.co/stabilityai/sdxl-turbo) | `checkpoints/sd_xl_turbo_1.0_fp16.safetensors` | 6.5 GiB |
+
+</details>
+
+<details>
+<summary>Z-Image Turbo</summary>
+
+ComfyUI · 9 steps, CFG 1. The three files work together. Use the matching Qwen encoder and decoder.
+
+| Component | Publisher repository | File in Aether | Size |
+| --- | --- | --- | ---: |
+| Image model (required) | [Comfy-Org/Z-Image-Turbo](https://huggingface.co/Comfy-Org/Z-Image-Turbo) | `diffusion_models/z_image_turbo_bf16.safetensors` | 11.5 GiB |
+| Qwen 3 text encoder (required) | [Comfy-Org/Z-Image-Turbo](https://huggingface.co/Comfy-Org/Z-Image-Turbo) | `text_encoders/qwen_3_4b.safetensors` | 7.5 GiB |
+| Image decoder (required) | [Comfy-Org/Z-Image-Turbo](https://huggingface.co/Comfy-Org/Z-Image-Turbo) | `vae/ae.safetensors` | 319.8 MiB |
+
+</details>
+
+<details>
+<summary>FLUX.1 Schnell · FP8</summary>
+
+ComfyUI · 4 steps. This all-in-one file includes CLIP-L, T5-XXL and the decoder.
+
+| Component | Publisher repository | File in Aether | Size |
+| --- | --- | --- | ---: |
+| Complete checkpoint (required) | [Comfy-Org/Flux-1-Schnell](https://huggingface.co/Comfy-Org/Flux-1-Schnell) | `checkpoints/flux1-schnell-fp8.safetensors` | 16.1 GiB |
+
+</details>
+
+<details>
+<summary>FLUX.1 Dev · FP8</summary>
+
+ComfyUI · 20 steps, guidance 3.5. Includes the encoders and decoder. Check the non-commercial license.
+
+| Component | Publisher repository | File in Aether | Size |
+| --- | --- | --- | ---: |
+| Complete checkpoint (required) | [Comfy-Org/Flux-1-Dev](https://huggingface.co/Comfy-Org/Flux-1-Dev) | `checkpoints/flux1-dev-fp8.safetensors` | 16.1 GiB |
+| Watercolor LoRA (optional) | [gokaygokay/Flux-Watercolor-Strokes-LoRA](https://huggingface.co/gokaygokay/Flux-Watercolor-Strokes-LoRA) | `loras/watercolor_strokes.safetensors` | 85.6 MiB |
+
+</details>
+
+<details>
+<summary>Stable Audio Open</summary>
+
+ComfyUI · Pair the audio checkpoint with the T5 text encoder for the Sound starter.
+
+| Component | Publisher repository | File in Aether | Size |
+| --- | --- | --- | ---: |
+| Audio checkpoint (required) | [Comfy-Org/stable-audio-open-1.0](https://huggingface.co/Comfy-Org/stable-audio-open-1.0) | `checkpoints/stable-audio-open-1.0.safetensors` | 4.5 GiB |
+| T5 Base text encoder (required) | [google-t5/t5-base](https://huggingface.co/google-t5/t5-base) | `text_encoders/model.safetensors` | 850.3 MiB |
+
+</details>
+
+<details>
+<summary>Wan 2.1 · Text to video</summary>
+
+ComfyUI · Use the 1.3B text-to-video model, its UMT5 encoder and its decoder together.
+
+| Component | Publisher repository | File in Aether | Size |
+| --- | --- | --- | ---: |
+| Video model (required) | [Comfy-Org/Wan-2.1](https://huggingface.co/Comfy-Org/Wan-2.1) | `diffusion_models/wan2.1_t2v_1.3B_fp16.safetensors` | 2.6 GiB |
+| UMT5 text encoder (required) | [Comfy-Org/Wan-2.1](https://huggingface.co/Comfy-Org/Wan-2.1) | `text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors` | 6.3 GiB |
+| Video decoder (required) | [Comfy-Org/Wan-2.1](https://huggingface.co/Comfy-Org/Wan-2.1) | `vae/wan_2.1_vae.safetensors` | 242.1 MiB |
+
+</details>
+
+### Where the files go
+
+Use **Tips → Model folders on this device** in Assistant, Model library or Create studio to copy the actual paths. The default library is `~/.aether/models` on macOS and Linux or `%USERPROFILE%\.aether\models` on Windows.
+
+| Folder | Contents |
+| --- | --- |
+| `gguf/` | Chat models. Use Download and Start & test so Aether can verify and register the file. |
+| `checkpoints/` | Complete image or audio models. Use Download or Import checkpoint for supported local SD files. |
+| `loras/` | Optional image adapters. Match the checkpoint family. You can import a trusted .safetensors file here. |
+| `vae/` | Decoders. A complete checkpoint usually includes one. Use the specified VAE for split models. |
+| `diffusion_models/` | Separate Z-Image or Wan model weights. These need the matching encoder and decoder. |
+| `text_encoders/` | Qwen, T5 or UMT5 weights used by the corresponding media starter. |
+| `clip_vision/` | Image encoders for compatible external workflows. |
+| `controlnet/` | Control weights for compatible external workflows. |
+
+Downloads go to the matching folder automatically. Aether adds identifiers to avoid collisions. Keep the generated names and `.index/` intact. Use **Installed → File details** to find a saved file. To [share the folders with ComfyUI](docs/models.md#connect-the-library-to-comfyui), use the generated `aether_paths.yaml` and restart the service.
+
+### Studio controls
+
+<details>
+<summary>Add a reference image</summary>
+
+1. In Image, use On-device image or a ComfyUI starter. Choose Add starting image below the prompt and select a PNG, JPEG or WebP.
+2. Match aspect ratio to reduce stretching. Lower Denoise strength preserves more of the original image.
+3. Generate and review. Use as input starts another variation from a result. Remove clears the current starting image.
+4. ComfyUI retains a cleaned copy in its input folder. Cloud image requests here use text only.
+
+</details>
+
+<details>
+<summary>Connect ComfyUI</summary>
+
+1. Start a trusted ComfyUI installation locally. Standard normally uses port 8188 and Desktop uses 8000.
+2. If you downloaded files in Aether, open Model library → Hardware → Set up ComfyUI. Use the generated aether_paths.yaml with a local server, then restart it.
+3. In Create studio → Image, choose ComfyUI and the matching service. Select Connect ComfyUI, or scan again after adding files.
+4. Pick the model, enter your prompt and review the request. ComfyUI manages its own GPU, history and output folder.
+
+</details>
+
+<details>
+<summary>Pick a matching LoRA</summary>
+
+1. Check the base model family. A FLUX.1 adapter cannot be used with SDXL.
+2. In Model library → LoRAs, filter the catalog or search by keyword. Review the public search term before sending it.
+3. Download a matching SafeTensors file. In Studio, open LoRAs & VAE and choose Add LoRA. Use Download VAE for SD 1.5 or SDXL Base.
+4. Adjust each weight. Known mismatches are blocked. Check the publisher’s model card before approving an unknown pairing.
+
+</details>
+
+<details>
+<summary>Use SD Turbo or SDXL Turbo</summary>
+
+1. In File sets, choose the exact Turbo variant. The tuned controls appear for a recognized checkpoint.
+2. Start at 512 × 512, 2 steps and CFG 1 with no negative prompt. SD Turbo uses Euler and SDXL Turbo uses Euler ancestral. Both use Simple.
+3. Try 1–4 steps. For a starting image, steps multiplied by denoise strength must be at least 1. For example, use 2 steps with 50% or more.
+4. Use Advanced for fine control or Reset Turbo to restore the preset.
+
+</details>
+
+<details>
+<summary>Use Z-Image Turbo</summary>
+
+1. In File sets, install the BF16 image model, Qwen 3 4B text encoder and matching VAE. Allow about 19.3 GiB on disk plus working space.
+2. Share the library, restart ComfyUI and scan it. The starter appears when all three managed files are visible.
+3. Start at 1024 × 1024, 9 steps, CFG 1 and RES multistep. Use Advanced to adjust seed or steps. Review all three filenames before sending.
+
+</details>
+
+<details>
+<summary>Use FLUX.1</summary>
+
+1. Choose the complete Schnell or Dev FP8 file from File sets. Both contain the encoders and VAE. Check the license.
+2. Share the library with ComfyUI and rescan. Select the recognized checkpoint in Studio.
+3. Try 4 steps for Schnell or 20 steps and guidance 3.5 for Dev. Use matching LoRAs and dimensions divisible by 16.
+
+</details>
+
+<details>
+<summary>Use an LCM accelerator</summary>
+
+1. In File sets, select the Fast LCM LoRA that matches Stable Diffusion 1.5 or SDXL Base.
+2. After Use in studio, choose Simple → Set up fast LCM rendering → Apply LCM. Selecting the LoRA alone leaves the existing sampler in place.
+3. Check for the LCM sampler, Normal scheduler, 6 steps, guidance 1 and LoRA weight 1 before generating.
+
+</details>
+
+<details>
+<summary>Compare image settings</summary>
+
+1. Switch to Advanced for seed, step and sampler controls supported by your model. A fixed seed helps compare settings.
+2. Set Iterations and choose what to vary. Use Wildcards to pick text from a local list for each seed.
+3. In LoRAs & VAE, select compatible adapters and an optional decoder where supported. Review each take before rendering.
+
+</details>
+
+<details>
+<summary>Train a local LoRA</summary>
+
+1. Use a trusted local ComfyUI with the built-in training nodes and a supported SD 1.5 or SDXL checkpoint.
+2. Place images you have rights to use in a dedicated ComfyUI folder such as input/MySet/. The entire folder is used.
+3. In LoRAs & VAE, choose Train LoRA → Scan local trainer. Check caption, resolution, steps, rank, precision and learning rate.
+4. Review the run before starting. Training can use substantial memory. Import the resulting SafeTensors adapter from ComfyUI’s output folder.
+
+</details>
+
+<details>
+<summary>Generate speech</summary>
+
+1. Choose a provider and voice. Local speech uses the Mac voice service or an installed eSpeak NG engine.
+2. Enter the exact words to read aloud. Custom response instructions do not change spoken scripts.
+3. Generate, play back the result and use Save as to keep it.
+
+</details>
+
+<details>
+<summary>Generate sound</summary>
+
+1. In File sets, choose Stable Audio Open and review the checkpoint and T5 Base encoder.
+2. Share both folders with ComfyUI and select the service in Sound. Use the starter and describe the sound.
+3. Review the local workflow, generate and save the clip. A cloud provider only needs its own API setup.
+
+</details>
+
+<details>
+<summary>Generate video</summary>
+
+1. In File sets, install the Wan 2.1 text-to-video model, UMT5 encoder and Wan VAE.
+2. Share those folders with ComfyUI. In Video, select the service and describe the scene and camera movement.
+3. Review the starter and save the result. Video can take significant time and memory.
+
+</details>
+
+<details>
+<summary>Create with a cloud API</summary>
+
+1. Enable Cloud APIs in Privacy & keys and add a key for a provider that supports this media type.
+2. Select the provider and an available model. Enter a prompt or speech script. Local checkpoints and LoRAs stay on your device.
+3. Review the submitted text, destination and potential cost before sending once.
+
+</details>
+
+See the [Studio walkthrough](docs/studio.md), [CPU and GPU settings](docs/render-devices.md), [local LoRA training](docs/training.md) and [media guide](docs/generation.md).
+
+## Tips for the other pages
+
+<details>
+<summary>Get started with Aether</summary>
+
+1. Open Assistant to choose a chat model or Create studio to generate media.
+2. Choose Tips or press F1 to see steps for the page you are on. Press Escape to close Tips.
+3. Use What’s new to read about features, fixes and known issues included with this version.
+
+</details>
+
+<details>
+<summary>Compare and refine answers</summary>
+
+1. Open the model count dropdown, select participants and choose Done. Set effort where supported. Groups save reusable selections.
+2. Enter one question and choose Ask committee. If memory is tight, review the warning and choose Run consecutively.
+3. Choose one answer or tick Include on several replies. Combine & refine lets you select the writer and review the synthesis.
+
+</details>
+
+<details>
+<summary>Work with an agent</summary>
+
+1. Select a role or choose Add agent. Set its instructions and choose a model.
+2. Enter a task and choose Generate draft. Review what the agent proposes.
+3. Use Hand off → Add to prompt to give another role selected text for review.
+
+</details>
+
+<details>
+<summary>Organize the agent canvas</summary>
+
+1. Choose an agent on Canvas to see its role and model. Add agent creates another role.
+2. Generate a draft for the selected role. Use Hand off to pass the reviewed draft to another agent.
+3. Reset zoom to 100% or switch to Map to find a role.
+
+</details>
+
+<details>
+<summary>Draft a reply</summary>
+
+1. Enable Inbox connections in Privacy & keys. Choose Connect, select a service and refresh interval, then Connect & refresh.
+2. Open a message. Set Context & tone, select a model and choose Generate reply. For your own text, choose Refine my draft.
+3. Review the suggestion before Use suggestion. Copy draft and send it in your messaging app.
+
+</details>
+
+<details>
+<summary>Work with Obsidian</summary>
+
+1. Choose vault folder and select a trusted local Markdown vault. Open Notes or Graph.
+2. Search for a title, folder or tag. Select a note to read its links and backlinks.
+3. Use Ask about this note or include up to six notes. Review any text you send to a model.
+
+</details>
+
+<details>
+<summary>Link two notes</summary>
+
+1. In Graph, select the source note and choose Link notes.
+2. Select the destination node. Check the proposed link and source file.
+3. Choose Add link to write the change. Use the reader to inspect the link.
+
+</details>
+
+<details>
+<summary>Ask the research team</summary>
+
+1. Use Assign models to pick one model for all six roles or assign each role manually. Choose Done.
+2. Describe your research question. Review research shows the sources, model calls and permissions before approval.
+3. Approve the plan to fetch supported market data. Review follow-ups separately. AI-generated information is not financial advice.
+
+</details>
+
+<details>
+<summary>Track a paper scenario</summary>
+
+1. Choose a market and refresh data once or start a refresh interval. Check the source and time.
+2. Open a new simulation, review the assumptions and choose Record simulation.
+3. Review outcomes in the journal. This is paper trading only. AI-generated information is not financial advice.
+
+</details>
+
+<details>
+<summary>Understand session usage</summary>
+
+1. Run a request and return to Session to see calls and reported or estimated tokens.
+2. Choose Set rates and Apply rates to estimate costs. Confirm actual charges with your provider.
+3. Clear usage removes the session counts and rates.
+
+</details>
+
+<details>
+<summary>Check system load</summary>
+
+1. Use Refresh to update this computer’s hardware readings.
+2. Compare available memory while models are running. Stop unused models or lower image resolution if space is tight.
+
+</details>
+
+<details>
+<summary>Control external access</summary>
+
+1. Enable only what you need. Cloud APIs, downloads, Inbox connections and market data have separate switches.
+2. Add provider keys only in the key fields. Aether keeps them in memory for the session.
+3. Lock for session blocks new external requests in Aether until restart. Use OS isolation to restrict separate services too.
+
+</details>
+
+<details>
+<summary>Customize your workspace</summary>
+
+1. Open Appearance and choose a window mode and accent. Semi-transparent adds an opacity control.
+2. Choose a background or a local image and adjust strength and blur. Transparent mode hides the background.
+3. Select Save changes to keep these settings on this device.
+
+</details>
+
+<!-- full:start -->
+### Full edition
+
+<details>
+<summary>Plan today</summary>
+
+1. Type a task, food or water entry into Quick entry and choose Add. Review the proposed changes.
+2. Use the sparkle control to plan with a local or cloud model. Check the entries before saving.
+3. Open Assistant from the rail for chat, model downloads and creative tools.
+
+</details>
+
+<details>
+<summary>Schedule an event</summary>
+
+1. Pick the day and select New event. Choose the time and optional repeat schedule, then Add to calendar.
+2. For a proposed schedule, use Plan with AI → Generate draft. Review the dates and times before adding events.
+
+</details>
+
+<details>
+<summary>Log food and water</summary>
+
+1. Choose Log food. Enter a portion such as 6 oz of chicken breast, then Estimate locally or Use AI. Manual entry accepts your own values.
+2. For a label, use Scan label → Choose photo → Read label. Verify the serving size and nutrients before logging the portion.
+3. Use Custom amount → Log water for a drink. Set daily targets in Goals. AI estimates can be wrong.
+
+</details>
+
+<details>
+<summary>Plan meals</summary>
+
+1. Choose Add meal and Add to plan, or use Plan with AI to generate and review a draft.
+2. Use Recipes for saved meals. Grocery list groups the ingredients from your plan.
+3. Choose Log → Add to food log when you eat a planned meal. That updates Nutrition.
+
+</details>
+
+<details>
+<summary>Use saved recipes</summary>
+
+1. Review a saved recipe’s portions, ingredients and nutrition.
+2. Add the recipe to your week. Check Grocery list for its ingredients and log the serving when eaten.
+
+</details>
+
+<details>
+<summary>Prepare a grocery list</summary>
+
+1. Add meals with ingredients to the week. Open Grocery list to review the combined list.
+2. Check off groceries as you shop. Update the meal plan if ingredients or quantities change.
+
+</details>
+
+<details>
+<summary>Plan or log a workout</summary>
+
+1. Choose Add workout and select Planned or Completed. Record exercises, sets or cardio details.
+2. Choose Plan workout or Log workout. Plan with AI can draft a session for review.
+3. Compare History, Strength and Cardio. Year view opens Insights.
+
+</details>
+
+<details>
+<summary>Review activity</summary>
+
+1. Choose a year in Activity. Select a day to open its workouts.
+2. Use Recovery to add a check-in or Sources to review wearable exports.
+
+</details>
+
+<details>
+<summary>Record recovery</summary>
+
+1. Select a day and choose Add check-in.
+2. Review your recovery data and choose Save check-in. Check Sources before adding a duplicate wearable record.
+
+</details>
+
+<details>
+<summary>Use wearable exports</summary>
+
+1. Export the selected Apple Health or Health Connect records with the matching companion.
+2. Under Workouts or Recovery, select Choose CSV. Review the records and import them locally. Watch data does not sync automatically.
+
+</details>
+
+<details>
+<summary>Write a journal note</summary>
+
+1. Choose New note, add text and #tags, then Save note.
+2. Ask about this note or select up to six notes for a question. Review what the model will receive.
+3. Save to Obsidian writes a separate copy after your approval.
+
+</details>
+
+<details>
+<summary>Track a habit</summary>
+
+1. Choose New habit. Enter a name and start date, then choose Add habit.
+2. Tick days in the grid as you complete the habit. Select its name to edit it or check your streak.
+
+</details>
+
+<details>
+<summary>Start a focus timer</summary>
+
+1. Select 25, 50 or 90 minutes to start, or choose Custom minutes and Start.
+2. Pause, resume or cancel as needed. Keep Aether open for the completed session to be recorded.
+
+</details>
+
+<!-- full:end -->
+<!-- tips:end -->
 
 ## Connect your notes
 
@@ -74,14 +666,6 @@ Try “Compare BTC, ETH and SOL. Where is hourly volume unusual?” **Review res
 ![Market research question and six roles](docs/screenshots/market-research.png)
 
 **Market information produced by AI may be inaccurate and cannot be taken as financial advice.** Synthetic examples are fictional. Paper simulations cannot predict real returns.
-
-## Create media
-
-In **Create studio → Image**, choose **On-device image** and a full downloaded Stable Diffusion checkpoint. A starter is `v1-5-pruned-emaonly.safetensors`, about 4 GiB. Enter a description, review the settings and confirm the render. CPU generation can take several minutes. Save a result before closing the app. **Reuse settings** brings the local prompt and seed back into the editor.
-
-![Image produced during a local network-isolated test](docs/screenshots/studio.png)
-
-The [generation guide](docs/generation.md) covers local speech, optional ComfyUI image, short video and sound workflows, and provider-dependent cloud images, speech and video. Aether never substitutes a paid API for a local engine.
 
 ## Privacy and release status
 

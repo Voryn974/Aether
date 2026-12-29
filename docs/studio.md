@@ -1,48 +1,54 @@
 # Create images in Studio
 
-Open **Create studio → Image**. A single prompt is enough. For a variation on something you already have, attach one starting image. Aether handles the built-in workflow.
+Open **Create studio → Image**. Both editions can make images from text alone or use a reference image with a local engine. You can complete the whole local workflow with the built-in controls.
 
-1. Choose **On-device image** and a full checkpoint from [Model library](models.md), or start a trusted local [ComfyUI server](generation.md#images-video-and-sound-with-comfyui) and choose **Connect ComfyUI**. Aether contacts the local server when you connect or submit work. It never silently switches to a cloud provider.
-2. Describe your image. Try `A cabin beside a glassy alpine lake, __light__, watercolor landscape`.
-3. Optionally choose **Add starting image**. Check the preview and use **Match aspect ratio** to reduce stretching. Lower denoise strength preserves more of the original. Higher values allow larger changes.
-4. Choose an aspect ratio. In **Simple**, **Fast**, **Balanced** and **Detailed** set steps and guidance. Switch to **Advanced** for exact controls. Switching views preserves your choices.
-5. Choose **Generate image**. Check the expanded prompts, model, device and settings, then approve. Select a thumbnail to inspect the result. Save each image you want to keep.
+## Make an image
 
-## Choose how to render
+1. In **Model library → File sets**, install [Stable Diffusion 1.5](models.md#file-sets) and choose **Use in studio**. Already have a model? [Import a complete checkpoint](models.md#import-a-checkpoint) or [connect ComfyUI](models.md#connect-the-library-to-comfyui).
+2. Confirm the **Checkpoint**. Choose **On-device image** for CPU or an [available GPU](render-devices.md). For **ComfyUI**, select **Standard** (8188) or **Desktop** (8000) and click **Connect ComfyUI**. The server manages its own devices.
+3. Describe the scene, for example `A cabin beside a glassy alpine lake, __light__, watercolor landscape`. The `__light__` [wildcard](#wildcards) chooses a lighting phrase. Leave the starting image empty for a new scene.
+4. For SD 1.5, try 512 × 512, **Simple → Balanced** and one iteration. Some [specialized models](generation.md#specialized-image-starters) have different presets. Switch to **Advanced** for exact settings. Switching views keeps your choices.
+5. Click **Generate image**. Check the expanded text, model, destination, device and settings, then approve. Select a thumbnail to inspect the result. Save any images you want to keep.
 
-| Mode | What Aether does |
-| --- | --- |
-| On-device image | Uses a local image engine and a downloaded checkpoint. The default is CPU. Choose an available GPU under **Render device**. |
-| ComfyUI | Scans a local installation on request and builds the workflow from your choices. The server manages its own devices, files and history. Select **Set up ComfyUI** for the library configuration and startup instructions. |
-| Cloud | Sends one reviewed text prompt per approval. Starting images, negative prompts, adapters, wildcard lists and device settings stay on this computer. The provider sees the selected wildcard values as expanded text and any enabled cloud creative instructions. |
+For cloud image generation, choose the provider and model instead of a local engine. Review each request separately. Only the expanded text and any enabled cloud creative instructions go into the cloud image prompt. The starting image, negative prompt, wildcard lists, adapters and device settings stay on your computer. A local error never switches you to a paid provider.
 
-The local image starters support prompt-only and image-to-image generation. In **Advanced**, choose **Generation settings** for negative prompts, sampler, scheduler, CLIP skip and a fixed seed. **Workflow JSON** is optional. A custom ComfyUI graph can override controls and runs one image at a time. It disables the starting image and adapter controls. Choose **Restore starter** to return to the standard controls.
+![Studio showing a prompt, optional starting image and gallery of local results](screenshots/studio-controls.png)
 
-### Starting images and privacy
+## Start from a reference image
 
-Choose a static PNG, JPEG or WebP up to 12 MiB, 24 megapixels and 8,192 pixels per side. Aether creates a new PNG from the pixels, flattening transparency onto white and reducing the long edge to at most 1,536 pixels. The renderer receives the prepared image, without the original filename, camera metadata or embedded workflow.
+1. With a local image starter selected, choose **Add starting image** or select a gallery result and click **Use as input**. For a file, use a static PNG, JPEG or WebP up to 12 MiB, 24 megapixels and 8,192 pixels per side.
+2. Inspect the preview. Choose **Match aspect ratio** to adjust output dimensions to the source. If the image is too wide or tall, crop a copy first to avoid stretching. **Replace image** changes the source. **Remove** returns to text alone.
+3. Describe what to keep and what to change. For instance, try `The same cabin at dusk, amber windows and fine snow on the roof`. Set **Denoise strength** from 1% to 100%. Start at 35% for a close variation on a conventional model, or the default 65% for larger changes. At 100% little of the source may remain.
+4. For SD Turbo, SDXL Turbo and Z-Image Turbo, allow at least one denoising step in **every** iteration. Two steps require at least 50%, four require 25% and nine require 12%. Raise the strength or step count if prompted.
+5. Click **Generate image** and review the preview and destination. Aether flattens transparency onto white and creates a new PNG up to 1,536 pixels on its longest edge and 8 MiB. The copy omits the original filename, camera metadata and embedded workflow. Visible details in the picture remain.
 
-**Replace image** replaces that copy. **Remove**, **Lock for session**, **Clear session** or closing Aether discards it. Each approved ComfyUI iteration uploads a cleaned PNG to that server’s input folder. Delete those copies and any saved outputs or history from ComfyUI separately.
+On-device rendering uses a temporary copy. **ComfyUI retains a separate PNG for each submitted iteration** in its input folder, even if rendering later fails. Remove copies, outputs and history from that server separately. **Remove**, **Lock for session**, **Clear session** or closing Aether discards the source in Aether.
 
-![Studio with the Add starting image button below the prompt and a gallery of local results](screenshots/studio-controls.png)
+## LoRAs and VAEs
 
-## Pair a checkpoint with LoRAs
-
-Open **LoRAs & VAE → Download LoRAs** for [library downloads](models.md#image-components). Use **Add LoRA** to select an available adapter. Compare checkpoint and adapter families before you render.
+1. Select a base checkpoint. Expand **LoRAs & VAE** and choose **Add LoRA**. For new files, use **Download LoRAs**, **Download VAE** for SD 1.5 or SDXL Base, or [import a trusted local component](models.md#image-components). In a file set, tick the optional decoder, review missing downloads and select **Use in studio**. This loads the selected starter and its checked options. After changing files, refresh the list or rescan ComfyUI with the icon beside **Checkpoint**.
+2. Choose up to three distinct adapters. Managed files display their repository and variant so you can distinguish identical filenames. With eight or more choices you can filter by publisher, filename or family. Check the selected filename even when a filter is active.
+3. Review the detected family for each adapter and add any trigger words from the model card to the prompt. Start with weight 1 or the publisher’s recommendation. Use a nonzero weight between −2 and 2. Remove the adapter to disable it.
+4. Leave **VAE decoder** on **From checkpoint** unless the model calls for a separate decoder. Verify the VAE against the publisher’s model card. Z-Image Turbo and FLUX.1 use their matched decoders. Try **Tile VAE decoding** to reduce peak memory.
+5. Compare a fixed seed with the adapter on and off. Change just one weight at a time. For a custom adapter trained on your own images, see [LoRA fine-tuning](training.md).
 
 | Status | What to do |
 | --- | --- |
-| Compatible | The detected families match. Check the exact version, license and any trigger words on the model card. |
-| Incompatible | Select a different checkpoint or remove the conflicting adapter. Aether blocks known mismatches. |
-| Unknown | Verify the model cards and acknowledge the uncertainty on each approval. If unsure, leave that adapter off. |
+| Compatible | The detected families match. Check the exact version and intended base. An architecture match alone cannot guarantee that an engine applies every layer. |
+| Incompatible | Remove a conflicting adapter or switch models. Known mismatches between adapters are blocked even if the base family is unclear. |
+| Unknown | Review the model cards and acknowledge the uncertainty at each approval. If unsure, leave that adapter off. |
 
-The family check covers the checkpoint and up to three active LoRAs. It cannot establish that a file is safe or that the runtime supports a particular model. Use trusted files. VAE compatibility is a separate check you make against the model card.
+Aether estimates families from local SafeTensors headers or matching library and server metadata. It rechecks selected ComfyUI adapters before submission. Metadata can be incomplete. An adapter labeled only FLUX requires confirmation with a FLUX.1 base. An identified FLUX.2 adapter conflicts with FLUX.1. Use trusted files and keep filenames unique across shared folders.
 
-Each adapter has a weight from −2 to 2. Start with 1. Remove it to disable it. Use the publisher’s trigger words if required. Keep **VAE decoder** on **From checkpoint** unless the model calls for a compatible separate decoder. **Tile VAE decoding** can reduce peak memory. It differs from **Seamless tiling**, which creates repeating textures on the on-device engine.
+### Faster SD 1.5 or SDXL sampling
 
-For a quick SD 1.5 example, download a full SD 1.5 checkpoint and its LCM LoRA from the library. When both matching files are detected, **Simple → Set up fast LCM rendering** offers weight 1, the LCM sampler, Normal scheduler, six steps and guidance 1. Review the change before applying. With LCM selected, **Fast**, **Balanced** and **Detailed** use four, six and eight steps.
+Choose the matching **Fast LCM LoRA** in [File sets](models.md#file-sets) for SD 1.5 or SDXL Base. After selecting **Use in studio**, choose **Simple → Set up fast LCM rendering → Apply LCM** when offered. Attaching the adapter alone does not set up the sampler. Check for weight 1, LCM sampler, Normal scheduler, six steps and guidance 1. With LCM active, **Fast**, **Balanced** and **Detailed** use four, six and eight steps. Start with the checkpoint’s own VAE.
 
-If a download is missing in ComfyUI, share the library configuration in **Set up ComfyUI**, restart the server and scan again. Verify the exact filenames. For a manually managed installation, put trusted standalone `.safetensors` files at the top level of the appropriate checkpoint, LoRA or VAE folder.
+## Advanced controls
+
+Open **Advanced → Generation settings** to adjust seed, steps, guidance, sampler, scheduler, negative prompt and CLIP skip where supported. CLIP skip 1 uses the last text encoder layer and 2 goes back one layer. Use engine defaults unless the model card says otherwise. On-device **Seamless tiling** creates repeating textures along either or both axes. VAE tiling changes how decoding uses memory.
+
+**Workflow JSON** is optional on supported ComfyUI starters. A [custom graph](generation.md#importing-a-workflow) can override controls, runs one image at a time and disables starting images and the adapter panel. Choose **Restore starter** to return to built-in controls.
 
 ## Wildcards
 
@@ -67,7 +73,7 @@ Use up to 24 named lists and 64 KiB of text total. Start each name with an ASCII
 
 ## Compare results
 
-On-device rendering and the ComfyUI starter support one to six sequential iterations. Choose **Seed +1** for fresh samples, or vary **Guidance** or **Steps** to compare one setting at a time with the same prompt and seed. Review the full series before starting.
+On-device rendering and the ComfyUI starter support one to six sequential iterations. Choose **Seed +1** for fresh samples, or vary **Steps** or **Guidance** to compare one setting at a time with the same prompt and seed. FLUX.1 and Z-Image keep CFG fixed, so choose steps or seed. Review the full series before starting.
 
 For example, set **Steps** to 12, choose three **Iterations**, switch **Vary each image** to **Steps** and enter 24 for **End steps**. The three images use 12, 18 and 24 steps. Even with seed −1, all three share the same randomly chosen seed and expanded prompt. Hardware, engine versions and model files can affect reproducibility.
 

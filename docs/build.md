@@ -1,50 +1,61 @@
-# Build and run Aether
+# Build and verify Aether
 
-Use a trusted 64-bit CPython 3.12 installation with the venv module. The quick build creates its own environment. Work from the folder containing `pyproject.toml`. Use a local directory you own. Keep your model library outside the project.
+For ready-to-run Base and Full downloads, follow the [installation guide](install.md). This guide covers local development, the native installers and the release process.
 
-## Check a complete build on your computer
+## Check an archive before use
 
-From a Git clone with Python 3.12, run `python -m scripts.desktop_build --edition Base` or `python -m scripts.desktop_build --edition Full`. On Windows you can use `py -3.12` in place of `python`. The command packages the current **commit**, checks the resulting directory for unwanted files, starts each bundled engine with its version flag and launches the desktop with a temporary profile and external permissions locked. These checks require a working desktop and its graphics libraries. They do not load generative models. Use a new `--output` directory for another run.
+[Verify the download](install.md#verify-the-download) against `Aether-0.3.0-SHA256SUMS.txt` before opening it. The same procedure applies to `Aether-Base-0.3.0-source.zip` and `Aether-Full-0.3.0-source.zip`. If all ten named assets are present in the same directory as the checksum file, run `sha256sum -c Aether-0.3.0-SHA256SUMS.txt` on Linux or `shasum -a 256 -c Aether-0.3.0-SHA256SUMS.txt` on macOS.
 
-## Quick build
+## Prerequisites
 
-Choose one command below. The `--bootstrap` option creates a temporary Python environment, installs the hash-checked dependencies from PyPI, builds the application and removes the temporary environment. The `--fetch-engines` option downloads pinned engine packages from GitHub, including the separate Vulkan engine on Windows and Linux. These commands never upload anything. Allow several GiB of free space for the build.
+Build on the target OS with a trusted 64-bit CPython 3.12 installation including `venv`. Work in a private local directory containing `pyproject.toml`. Keep the model library outside it. Allow several GiB for wheels, temporary files, the complete desktop and installer extraction. Run desktop checks as an ordinary user with Qt WebEngine’s sandbox enabled.
 
-## Windows x64
+| Target | Build requirements |
+| --- | --- |
+| Windows x64 | [Microsoft Visual C++ v14 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) for x64, version 14.44 or later, for the engines. Setup packaging also requires [Inno Setup 7.1.1 x64](https://github.com/jrsoftware/issrc/releases/tag/is-7_1_1). |
+| macOS | Base needs macOS 14 or later. Full needs macOS 15 or later for the pinned OCR wheel. Install Xcode command line tools. Use an Intel Mac and the official CPython 3.12 universal2 distribution for a universal desktop. Native Apple silicon builds produce arm64-only packages. |
+| Linux x86-64 | The release targets Ubuntu 24.04 and compatible systems with glibc 2.39 or later. Install the Qt desktop and graphics dependencies listed in the **Install Qt desktop libraries** step of `.github/workflows/desktop.yml`. Packaging uses `binutils`, `ldconfig` and `dpkg-deb`. The X11 check uses `xvfb` and `xauth`. |
 
-In PowerShell, use the Python launcher. No activation or script-policy changes are necessary.
+Both bundled Mac engines require Apple silicon. The image engine also requires macOS 26 or later. Other supported Macs can use compatible separately installed native tools or local services. See [model setup](models.md) and [render devices](render-devices.md).
+
+## Quick build from an edition’s source ZIP
+
+Extract the whole ZIP, open its project directory and choose your platform command. An ordinary Git checkout builds Full by default. For a verified build of a particular commit and edition, use [native packaging](#build-native-installers-from-a-git-checkout).
+
+**Windows PowerShell**
 
 ```powershell
 py -3.12 scripts\build.py --bootstrap --fetch-engines
 ```
 
-Open `dist\Aether-desktop\Aether\Aether.exe`. Keep `_internal` in place. The optional `AetherSandbox.exe` helper sits next to the Aether folder. See [Windows Sandbox instructions](isolation.md).
-
-## macOS on Apple silicon and Linux x86-64
-
-Use a native arm64 Python on an Apple silicon Mac. Base supports macOS 14 or later. The Full build requires macOS 15 or later for the pinned English OCR wheel. The packaged image engine requires macOS 26 or later. Earlier supported Macs can run chat and use an independently installed compatible sd-cli or ComfyUI for images. Linux needs a desktop supporting Qt 6 and Chromium's normal sandbox. macOS builds require Xcode command line tools for local ad-hoc signing.
+**Linux or macOS**
 
 ```sh
 python3.12 scripts/build.py --bootstrap --fetch-engines
 ```
 
-On macOS, open `dist/Aether-desktop/Aether.app`. On Linux, run `./dist/Aether-desktop/Aether/Aether`. A Linux archive is built against the host's system libraries. If a prebuilt archive needs a newer glibc, build from source on your target distribution. Keep executable permissions and symbolic links intact when copying the folder.
+`--bootstrap` installs hash-pinned wheels into a temporary virtual environment and removes it after the build. `--fetch-engines` downloads fixed llama.cpp and stable-diffusion.cpp archives, verifies their SHA-256 digests and extracts selected binaries, libraries and notices. Windows and Linux include a separate Vulkan renderer. This step downloads no model weights and publishes nothing.
 
-### Build options
+Open the result under `dist/Aether-desktop`. Keep the entire directory, including symlinks and executable permissions, together. To repeat the build, select a fresh `--output` directory.
 
-- Build on the OS that will run the program. The Linux preview was built on Debian 13 and expects a recent distribution with glibc 2.39 or later. The bundled engine targets are Windows x64, Linux x86-64 and macOS arm64. Packages are local development builds. Sign and test each target before public distribution.
-- `--fetch-engines` obtains fixed official llama.cpp and stable-diffusion.cpp release archives and verifies their pinned SHA-256 checksums before installing selected runtime files. This is a separate build-time download. Chat weights, image checkpoints and credentials are separate.
-- `--archives PATH` uses an existing directory containing the original archives named in `ARCHIVES` and `GPU_ARCHIVES` in `scripts/build.py` and checks the same hashes. For a completely offline build, pre-download the platform's Python wheels on a connected machine with `python -m pip download --require-hashes --only-binary=:all: -r build-requirements.txt -d wheels`. Use the same OS and CPU architecture for the downloads. Copy the wheels and engine archives to the offline machine. Replace `--fetch-engines` in the quick build with `--wheels wheels --archives PATH`.
-- `--ui-only` builds without bundled engines. You may supply supported trusted runtimes on PATH, run a compatible local service or opt into a cloud API. The Windows Sandbox helper expects the engine-included build.
-- To keep a previous build, pass a fresh location such as `--output dist/Aether-test2`. The script refuses to replace an existing distribution.
+| Platform | Launch from the output directory |
+| --- | --- |
+| Windows | `.\Aether\Aether.exe`. The optional [Sandbox helper](isolation.md#windows-sandbox) is alongside the `Aether` folder. |
+| macOS | Open `Aether.app`. |
+| Linux | `./Aether/Aether` or [`./Aether-Isolated`](isolation.md#start-on-linux) |
 
-<!-- full:start -->
-The Full bootstrap installs the pinned OCR wheel automatically. On macOS 14, you can launch Full directly from source using just the core requirements below and enter food information manually. When collecting wheels for an offline Full build, also run `python -m pip download --require-hashes --only-binary=:all: -r requirements-ocr.txt -d wheels` using CPython 3.12 on the target system.
-<!-- full:end -->
+Replace `--fetch-engines` with `--ui-only` to use trusted runtimes on the executable search path, local services or approved cloud APIs. The optional Windows Sandbox helper and full installer checks require engine-included builds.
 
-### Run directly from source
+### Prepare an offline build
 
-For Windows, in PowerShell, run
+1. On a connected machine with the same OS, CPU and Python, run `python -m pip download --require-hashes --only-binary=:all: -r build-requirements.txt -d wheels`. For Full, also run `python -m pip download --require-hashes --only-binary=:all: -r requirements-ocr.txt -d wheels`.
+2. For a universal Mac build, add the exact arm64 wheels in `ARM_WHEELS` in `scripts/universal_macos.py` to `wheels`. Both editions need the psutil wheel. Only Full needs tesserocr. Bootstrap verifies the additional hashes and merges corresponding native files in its temporary environment.
+3. Collect the original archives for the target from `ARCHIVES` and `GPU_ARCHIVES` in `scripts/build.py` in an `engines` directory. Both Mac targets use the arm64 archives.
+4. Copy the project, wheels and archives to the offline build host. Ensure system prerequisites are present. In the quick build command replace `--fetch-engines` with `--wheels wheels --archives engines`. The same two directory options work with `scripts.desktop_build`.
+
+## Run directly from source
+
+**Windows PowerShell**
 
 ```powershell
 py -3.12 -m venv .venv
@@ -52,7 +63,7 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m aether
 ```
 
-For Linux or macOS, in a terminal, run
+**Linux or macOS**
 
 ```sh
 python3.12 -m venv .venv
@@ -60,84 +71,56 @@ python3.12 -m venv .venv
 .venv/bin/python -m aether
 ```
 
-<!-- full:start -->
-For a Full source launch with nutrition label scanning or a manual Full build, add `-r requirements-ocr.txt` to the pip command above. Without that optional dependency, manual entry and the local food catalog still work. The optional [iOS companion](../companions/ios/README.md) and [Android companion](../companions/android/README.md) have their own native builds in the Full source tree.
-<!-- full:end -->
+Source launches use separately installed engines. For a temporary profile with external permissions locked, run the environment’s Python with `-m aether --offline --check`. The startup check exits automatically.
 
-A source launch uses separately installed local engines. To keep a reusable build environment, follow these instructions with `build-requirements.txt` instead, then run `python scripts/build.py --fetch-engines` using the environment’s Python. Desktop bundle users do not need a Python installation.
+<!-- full:start -->
+For nutrition label recognition and the Full test suite add `-r requirements-ocr.txt` to the installation command. Full can run directly from source on macOS 14 without OCR. Manual food entry and the local catalog remain available. The optional [iOS](../companions/ios/README.md) and [Android](../companions/android/README.md) companion projects have separate builds.
+<!-- full:end -->
 
 ## Verification
 
-For the development checks, use a full Git clone. Source archives and desktop packages omit the test suites. With the environment's Python, run the following from the checkout root.
+Use a complete Git clone for development checks. Desktop packages and edition source ZIPs omit the test suites, fixtures and mobile test runners. Use the environment’s Python for the commands below.
 
 ```sh
+python -m unittest tests.test_distribution -v
 python -m unittest discover -s tests -v
-python -m tests.desktop_smoke
-python -m tests.research_smoke
-python -m tests.graph_smoke
-python -m aether --check
+python -m tests.suite
+python -m aether --offline --check
 ```
 
-Use the environment-specific Python path if the environment is inactive. The desktop check exercises the real UI and simulated generation. It uses no cloud API keys, downloads or external calls. Pass `--capture PATH` to save screenshots. With `--test-library PATH` the smoke test additionally loads the first GGUF model from a trusted fixture library and runs a chat prompt. To test a real local render too, add `--render` and use a dedicated test library with that GGUF and the official SD 1.5 EMA-only checkpoint. This check uses a fixed image hash. It tests the studio, image preview, settings reuse, file save and PNG integrity. Use `--isolated` for the private Linux network. For a headless Linux check set `QT_QPA_PLATFORM=offscreen` and `QT_QUICK_BACKEND=software`. Never disable Chromium's sandbox to make a test pass.
+- The distribution tests check the edition, version, interface assets, document links and export exclusions. The Qt suite runs each desktop test in a separate process with temporary application data. On headless Linux use `python -m tests.suite --offscreen --jobs 2` if sufficient RAM is available. Use `QT_QPA_PLATFORM=offscreen` and `QT_QUICK_BACKEND=software` for an individual headless desktop check.
+- For the JavaScript tests, run `node --test tests/*.mjs` with Node.js 22.7 or later. Node is a development dependency.
+- To capture desktop screenshots, run `python -m tests.desktop_smoke --capture PATH`. The optional `--test-library PATH` runs a real local chat against a trusted fixture library. Add `--render` with the expected SD 1.5 EMA-only checkpoint, a compatible renderer and a working GGUF. Use `--isolated` on supported Linux hosts. See [verification notes](verification.md) for coverage and [isolation checks](isolation.md#verify-on-linux) for the kernel test.
 
-Run the whole desktop suite with `python -m tests.suite`. It starts a fresh Qt process for each screen test using a temporary workspace. On Linux without a display, run `python -m tests.suite --offscreen --jobs 2`. The optional second job requires extra memory. Check failures in a single process with `python -m tests.research_smoke` or the corresponding test module. The mock-provider suite requires no account credentials or generative model downloads.
-<!-- full:start -->
-For the Full suite install the OCR requirements above. Its label test reads a synthetic image through the English OCR engine.
-<!-- full:end -->
+## Build native installers from a Git checkout
 
-For the additional pure JavaScript tests, use Node.js 22.7 or later and run `node --test tests/*.mjs`. Node is a development tool only. The [verification notes](verification.md) describe platform coverage and fixtures.
+Use a clean checkout with the intended release committed. Check the version in `aether/__init__.py` and `pyproject.toml`, review [changes](../CHANGELOG.md) and exclude profiles, private files, downloaded weights and credentials. `python scripts/export.py` writes the two edition ZIPs under `dist/source` from `HEAD`. The desktop command creates its own fresh export from that same commit. Uncommitted app changes are absent.
 
-Run the packaged executable with `--check` to verify that the desktop can display bundled assets and query the local hardware service. On supported Linux systems combine `--check --isolated`, and use `AETHER_TEST_NETNS=1 python -m unittest tests.test_isolation` to test real network isolation. The optional live checks do not change system firewall settings.
+Run the following on each target, replacing `Base` with `Full` for the other edition. On Windows substitute `py -3.12` for `python`.
 
-## Check an archive before use
+```sh
+python -m scripts.desktop_build --edition Base
+```
 
-Compare your download against `Aether-0.2.0-SHA256SUMS.txt`. Substitute your file's actual name. These examples use the Base distribution.
+This produces `dist/Aether-Base-0.3.0-<target>`. The build checks compressed Python modules, inspects the staged files and symlinks, checks edition-specific assets and launches the desktop with `--offline --check`. Compatible engines run with `--version`. Intel hosts verify the Apple silicon engine files without starting them. Older Mac systems skip image engine startup. Windows skips the Vulkan executable check when its system loader is unavailable. No generation weights are needed.
 
-| Platform | Command |
+On **Linux or macOS**, run `python -m scripts.installers --edition Base`. On **Windows**, supply the actual compiler path in PowerShell.
+
+```powershell
+py -3.12 -m scripts.installers --edition Base --iscc "C:\Path\To\Inno Setup 7\ISCC.exe"
+```
+
+The installer command reads `dist` and writes `dist/packages`. Use `--input` to specify a different desktop parent directory and `--output` for a fresh package directory outside the desktop tree. The command prints SHA-256 digests.
+
+| Package | Verification performed by the packaging workflow |
 | --- | --- |
-| Windows PowerShell | `Get-FileHash .\Aether-Base-0.2.0-source.zip -Algorithm SHA256` |
-| macOS | `shasum -a 256 Aether-Base-0.2.0-source.zip` |
-| Linux | `sha256sum Aether-Base-0.2.0-Linux-x86_64.tar.xz` |
+| Windows Setup | A disposable GitHub-hosted Windows runner installs both editions in separate jobs, compares files, starts the installed desktop and uninstalls it. The local packaging command only compiles Setup. Reserve `--verify-windows-install` for the hosted workflow. |
+| Mac DMG | The packager verifies the disk image, mounts it read-only, copies the app into a temporary directory, compares files and links, verifies architecture slices and the ad-hoc code signature, then tests startup. Publisher signing and notarization require separate release credentials. |
+| Linux DEB and tar.xz | The packager checks ELF dependencies, extracts each package into temporary storage, checks the Debian launcher, compares files and links and tests each extracted app. It leaves the host package database unchanged. The workflow also checks the desktop through X11. |
 
-If you have all listed files together, use `sha256sum -c Aether-0.2.0-SHA256SUMS.txt`. A matching checksum verifies integrity. Verify the publisher independently.
+## Stage a GitHub release
 
-## Prepare a source release
-
-<!-- full:start -->
-From the Full Git checkout, `python scripts/export.py` exports separate Base and Full ZIPs under `dist/source`. It reads the current committed tree. Commit your intended changes first. Review `git status --short` and ensure the repository contains no profiles, secrets, downloaded generative models or private notes. Build each edition from its own freshly extracted ZIP. The export selects distinct files and launch defaults before packaging.
-<!-- full:end -->
-
-If you received a Git bundle, you can preserve the existing main commit and author with these commands from the folder containing the bundle.
-
-```sh
-git clone ./Aether-0.2.0.bundle Aether
-cd Aether
-git remote remove origin
-git log -1 --format=fuller
-git fsck --full
-```
-
-When starting from a plain source ZIP, extract it, review the files and initialize a new repository. Check that your configured Git identity uses the intended public name and email or GitHub-provided private noreply address before committing.
-
-```sh
-git init -b main
-git add .
-git status --short
-git diff --cached --stat
-git commit -m "Add Aether desktop assistant"
-```
-
-### Publish on GitHub
-
-Only run these commands if you want a **public** repository and you have reviewed the source. With [GitHub CLI](https://cli.github.com/) signed into the desired account and permission to create repositories, run the following in the Git checkout.
-
-```sh
-gh auth status
-gh repo create Aether --public --source=. --remote=origin --push
-```
-
-If the public repository already exists and is empty, use its actual URL instead. Add it with `git remote add origin URL`, then use `git push -u origin main`. Check remote content first and never force a push over someone else's changes.
-
-### Distribute a desktop build
-
-Build and test on each target. Archive the entire distribution directory, preserving executable bits and symbolic links. Include the edition, OS, CPU architecture and version in the filename. Review [dependency notices](../THIRD_PARTY.md), make required sources available, select a license for your own code and sign builds for your target platforms. Attach verified archives and checksums as release assets. The build and export scripts perform no publishing.
+1. From **Actions → Desktop builds**, run the manual workflow on `main` for all platforms and both editions. The default matrix uses Windows x64, an Intel Mac for universal2 and Ubuntu x86-64. This job has read-only repository access. Its installer artifacts expire after one day.
+2. Review all six successful jobs and prepare an unpublished GitHub release draft for the matching tag, such as `v0.3.0`. Check that the release points to the exact reviewed commit. Review the [third-party notices and redistribution obligations](../THIRD_PARTY.md) and platform signing status before distributing.
+3. Run **Stage verified installers** on the same `main` commit. Supply the numeric draft ID and one to six comma-separated successful desktop workflow run IDs covering both editions and all three platforms exactly once. Both Mac packages must have the same architecture target. The staging job needs `actions: read` to retrieve artifacts and `contents: write` to add draft assets.
+4. Staging checks run provenance, GitHub artifact digests, filenames and sizes, then builds both source ZIPs and the checksum list. It refuses conflicting draft assets and verifies uploaded digests. Review all eight desktop packages, two named source ZIPs and `Aether-0.3.0-SHA256SUMS.txt` on the draft. Publishing remains a separate manual action.
