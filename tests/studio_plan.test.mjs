@@ -12,7 +12,15 @@ import {
   starterLists,
   workflowModel,
 } from "../aether/ui/studio-plan.js";
-import { checkLoras, compareFamilies, findLcm, imageSizes, preferredLora, qualityPresets } from "../aether/ui/studio-families.js";
+import {
+  checkLoras,
+  compareFamilies,
+  findLcm,
+  imageSizes,
+  preferredLora,
+  qualityPresets,
+  selectProfile,
+} from "../aether/ui/studio-families.js";
 
 const devices = [
   { id: "cpu", label: "CPU", gpu: false },
@@ -36,87 +44,172 @@ const draft = (overrides = {}) => ({
 const prepare = (raw, mode, remote) => (remote ? "remote " : "local ") + mode + " " + raw;
 const plan = (d, lists = starterLists()) => imagePlan(d, lists, available, prepare, starter);
 
+test("verified FLUX.1 starters keep standard settings separate and require a supported profile", () => {
+  const catalog = {
+    ...available,
+    checkpoints: [
+      { id: "normal", family: "sd15" },
+      { id: "dev", family: "flux1", fluxVariant: "dev" },
+      { id: "quick", family: "flux1", fluxVariant: "schnell" },
+      { id: "unverified", family: "flux1" },
+    ],
+  };
+  const d = draft({ provider: "comfy", model: "normal", iterations: 2, vary: "cfg", end: 12 });
+  Object.assign(samplerSettings(d), {
+    vae: "v",
+    sampler: "lcm",
+    scheduler: "karras",
+    clipSkip: 3,
+    vaeTiling: true,
+  });
+  const render = () => imagePlan(d, starterLists(), catalog, prepare, starter)[0].options;
+  const original = render();
+  d.model = "dev";
+  selectProfile(d, catalog);
+  const dev = render();
+  assert.equal(dev.steps, 20);
+  assert.equal(dev.cfg, 1);
+  assert.equal(dev.fluxVariant, "dev");
+  assert.equal(dev.fluxGuidance, 3.5);
+  assert.equal(dev.sampler, "euler");
+  assert.equal(dev.scheduler, "simple");
+  assert.equal(dev.negative, "");
+  assert.equal(dev.vaeTiling, true);
+  assert.equal(dev.clipSkip, undefined);
+  assert.equal(dev.vae, undefined);
+  d.fluxGuidance = 11;
+  assert.throws(render, /guidance/);
+  d.fluxGuidance = 4.5;
+  d.model = "quick";
+  assert.throws(render, /checkpoint/);
+  selectProfile(d, catalog);
+  const quick = render();
+  assert.equal(quick.steps, 4);
+  assert.equal(quick.fluxGuidance, undefined);
+  assert.equal(quick.fluxVariant, "schnell");
+  d.height = 504;
+  assert.throws(render, /16/);
+  d.height = 512;
+  d.workflow = "{}";
+  assert.throws(render, /starter/);
+  delete d.workflow;
+  d.model = "dev";
+  selectProfile(d, catalog);
+  assert.equal(render().fluxGuidance, 4.5);
+  d.model = "normal";
+  selectProfile(d, catalog);
+  assert.deepEqual(render(), original);
+  d.model = "unverified";
+  selectProfile(d, catalog);
+  assert.throws(render, /verified/);
+});
+
 test("checkpoint checks distinguish unknown, versionless and conflicting model families", () => {
-  const families = ["sd15","sd2","sdxl","sdxl-refiner","sd3","sd35","flux1","flux2","wan"];
+  const families = ["sd15", "sd2", "sdxl", "sdxl-refiner", "sd3", "sd35", "flux1", "flux2", "wan"];
   for (const base of families) {
     assert.equal(compareFamilies(base, "unknown"), "Unknown");
     assert.equal(compareFamilies(undefined, base), "Unknown");
-    assert.equal(compareFamilies(base,"conflict"), "Incompatible");
+    assert.equal(compareFamilies(base, "conflict"), "Incompatible");
     for (const other of families)
       assert.equal(compareFamilies(base, other), other === base ? "Compatible" : "Incompatible");
   }
   for (const base of ["flux", "flux1", "flux2"]) {
-    assert.equal(compareFamilies("flux",base), "Unknown");
-    assert.equal(compareFamilies(base,"flux"), "Unknown");
+    assert.equal(compareFamilies("flux", base), "Unknown");
+    assert.equal(compareFamilies(base, "flux"), "Unknown");
   }
-  assert.equal(compareFamilies("flux","sdxl"), "Incompatible");
-  assert.equal(compareFamilies("unlisted","unlisted"), "Unknown");
-  assert.equal(compareFamilies("conflict",undefined), "Incompatible");
+  assert.equal(compareFamilies("flux", "sdxl"), "Incompatible");
+  assert.equal(compareFamilies("unlisted", "unlisted"), "Unknown");
+  assert.equal(compareFamilies("conflict", undefined), "Incompatible");
 });
 
 test("adapter menus prefer a match, unknown base cannot hide conflicting adapters", () => {
   const files = {
-    checkpoints:[{id:"x",family:"sdxl"}],
-    loras:[{id:"a",family:"sd15"},{id:"b",family:"other"},{id:"c",family:"sdxl"}],
+    checkpoints: [{ id: "x", family: "sdxl" }],
+    loras: [
+      { id: "a", family: "sd15" },
+      { id: "b", family: "other" },
+      { id: "c", family: "sdxl" },
+    ],
   };
-  assert.equal(preferredLora(files,"x",[]).id,"c");
-  assert.equal(preferredLora(files,"x",[{id:"c"}]).id,"b");
-  const d = draft({model:"unknown"});
-  samplerSettings(d).loras = [{id:"a",weight:1},{id:"c",weight:1}];
-  assert.ok(checkLoras(files,d.model,d.diffusion.loras).every((item) => item.status === "Incompatible"));
-  assert.throws(()=>advancedOptions(d,files),/Incompatible/);
-  d.diffusion.loras = [{id:"a",weight:1}];
-  assert.equal(advancedOptions(d,files).confirmUnknown,undefined);
+  assert.equal(preferredLora(files, "x", []).id, "c");
+  assert.equal(preferredLora(files, "x", [{ id: "c" }]).id, "b");
+  const d = draft({ model: "unknown" });
+  samplerSettings(d).loras = [
+    { id: "a", weight: 1 },
+    { id: "c", weight: 1 },
+  ];
+  assert.ok(
+    checkLoras(files, d.model, d.diffusion.loras).every((item) => item.status === "Incompatible"),
+  );
+  assert.throws(() => advancedOptions(d, files), /Incompatible/);
+  d.diffusion.loras = [{ id: "a", weight: 1 }];
+  assert.equal(advancedOptions(d, files).confirmUnknown, undefined);
   d.model = "x";
-  assert.throws(()=>advancedOptions(d,files),/Incompatible/);
+  assert.throws(() => advancedOptions(d, files), /Incompatible/);
 });
 
 test("LCM fast setup requires both matching family and exact library provenance", () => {
-  const item = {id:"a",category:"loras",repo:"latent-consistency/lcm-lora-sdv1-5",local_name:"fast.safetensors"};
-  const files = {checkpoints:[{id:"x",family:"sd15"}],loras:[{id:"a",family:"sd15",source:"library"}]};
-  assert.equal(findLcm(files,"x",[item]).id,"a");
-  assert.equal(findLcm(files,"x",[{...item,repo:"other/project"}]),undefined);
-  files.loras = [{id:"b",family:"sd15",source:"comfy",label:"fast.safetensors"}];
-  assert.equal(findLcm(files,"x",[item]).id,"b");
-  files.loras[0].family="sdxl";
-  assert.equal(findLcm(files,"x",[item]),undefined);
-  assert.equal(qualityPresets("sd15","lcm")[1].steps,6);
-  assert.equal(qualityPresets("sd15","")[1].steps,24);
-  assert.equal(imageSizes("sdxl")[0][1],1024);
+  const item = {
+    id: "a",
+    category: "loras",
+    repo: "latent-consistency/lcm-lora-sdv1-5",
+    local_name: "fast.safetensors",
+  };
+  const files = {
+    checkpoints: [{ id: "x", family: "sd15" }],
+    loras: [{ id: "a", family: "sd15", source: "library" }],
+  };
+  assert.equal(findLcm(files, "x", [item]).id, "a");
+  assert.equal(findLcm(files, "x", [{ ...item, repo: "other/project" }]), undefined);
+  files.loras = [{ id: "b", family: "sd15", source: "comfy", label: "fast.safetensors" }];
+  assert.equal(findLcm(files, "x", [item]).id, "b");
+  files.loras[0].family = "sdxl";
+  assert.equal(findLcm(files, "x", [item]), undefined);
+  assert.equal(qualityPresets("sd15", "lcm")[1].steps, 6);
+  assert.equal(qualityPresets("sd15", "")[1].steps, 24);
+  assert.equal(imageSizes("sdxl")[0][1], 1024);
 });
 
 test("starting images use an opaque handle and explicit strength on local starters only", () => {
-  const d=draft({source:{token:"a".repeat(64),url:"blob:private"},strength:0.31,iterations:2});
-  for (const provider of ["diffusion","comfy"]) {
-    const requests=plan({...d,provider});
-    assert.equal(requests.length,2);
-    for (const {options} of requests) {
-      assert.equal(options.initImage,d.source.token);
-      assert.equal(options.strength,0.31);
+  const d = draft({
+    source: { token: "a".repeat(64), url: "blob:private" },
+    strength: 0.31,
+    iterations: 2,
+  });
+  for (const provider of ["diffusion", "comfy"]) {
+    const requests = plan({ ...d, provider });
+    assert.equal(requests.length, 2);
+    for (const { options } of requests) {
+      assert.equal(options.initImage, d.source.token);
+      assert.equal(options.strength, 0.31);
       assert.ok(!JSON.stringify(options).includes("blob:private"));
     }
   }
-  for (const other of [{provider:"openai"},{provider:"gemini"},{provider:"comfy",workflow:"{}"}]) {
-    const [{options}] = plan({...d,...other});
-    assert.equal(options.initImage,undefined);
-    assert.equal(options.strength,undefined);
+  for (const other of [
+    { provider: "openai" },
+    { provider: "gemini" },
+    { provider: "comfy", workflow: "{}" },
+  ]) {
+    const [{ options }] = plan({ ...d, ...other });
+    assert.equal(options.initImage, undefined);
+    assert.equal(options.strength, undefined);
   }
-  for (const strength of [NaN,0,1.01]) assert.throws(()=>plan({...d,strength}));
-  assert.throws(()=>plan({...d,source:{token:"path.png"}}));
-  assert.deepEqual(fitSource(1280,720,512,512,1024),[512,288]);
-  assert.deepEqual(fitSource(720,1280,512,512,1024),[288,512]);
-  assert.equal(fitSource(1536,30,512,512,1024),undefined);
+  for (const strength of [NaN, 0, 1.01]) assert.throws(() => plan({ ...d, strength }));
+  assert.throws(() => plan({ ...d, source: { token: "path.png" } }));
+  assert.deepEqual(fitSource(1280, 720, 512, 512, 1024), [512, 288]);
+  assert.deepEqual(fitSource(720, 1280, 512, 512, 1024), [288, 512]);
+  assert.equal(fitSource(1536, 30, 512, 512, 1024), undefined);
 });
 
 test("ComfyUI review cannot present a misleading model name for a literal workflow", () => {
-  const node=(ckpt_name)=>({class_type:"CheckpointLoaderSimple",inputs:{ckpt_name}});
-  const one={"1":node("one.safetensors")};
-  assert.equal(workflowModel(one,""),"one.safetensors");
-  assert.equal(workflowModel(one,"one.safetensors"),"one.safetensors");
-  assert.throws(()=>workflowModel(one,"other.safetensors"));
-  assert.throws(()=>workflowModel({...one,"2":node("other.safetensors")},""));
-  assert.throws(()=>workflowModel({"1":node("{{model}}")},""));
-  assert.equal(workflowModel({"1":node("{{model}}")},"chosen.safetensors"),"chosen.safetensors");
+  const node = (ckpt_name) => ({ class_type: "CheckpointLoaderSimple", inputs: { ckpt_name } });
+  const one = { 1: node("one.safetensors") };
+  assert.equal(workflowModel(one, ""), "one.safetensors");
+  assert.equal(workflowModel(one, "one.safetensors"), "one.safetensors");
+  assert.throws(() => workflowModel(one, "other.safetensors"));
+  assert.throws(() => workflowModel({ ...one, 2: node("other.safetensors") }, ""));
+  assert.throws(() => workflowModel({ 1: node("{{model}}") }, ""));
+  assert.equal(workflowModel({ 1: node("{{model}}") }, "chosen.safetensors"), "chosen.safetensors");
 });
 
 test("wildcard libraries round-trip and single-list text files use their basename", () => {

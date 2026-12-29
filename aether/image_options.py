@@ -19,7 +19,11 @@ IMAGE_FIELDS = {
     "confirmUnknown",
     "initImage",
     "strength",
+    "fluxVariant",
+    "fluxGuidance",
 }
+SD_CHECKPOINTS = ("sd15", "sd2", "sdxl", "unknown")
+FLUX_STEPS = {"schnell": 4, "dev": 20}
 SAMPLERS = ("euler", "euler_ancestral", "heun", "dpmpp_2m", "dpmpp_2m_sde", "lms", "lcm")
 SCHEDULERS = ("normal", "karras", "exponential", "sgm_uniform", "simple", "beta")
 _ID = re.compile("[a-f0-9]{64}")
@@ -37,6 +41,8 @@ class ImageOptions:
     confirm_unknown: bool = False
     init_image: str = ""
     strength: float = 0.65
+    flux_variant: str = ""
+    flux_guidance: float = 3.5
 
     def initial_png(self, resolve_image) -> bytes:
         """Accept only a bounded session PNG, never a path or image bytes from the page."""
@@ -95,6 +101,26 @@ def parse(options: dict, *, comfy=False) -> ImageOptions:
         not initial or type(strength) not in (int, float) or not 0.01 <= strength <= 1
     ):
         raise GenerationError("Select a starting image and choose strength between 0.01 and 1.")
+    variant = options.get("fluxVariant", "")
+    guidance = options.get("fluxGuidance", 3.5)
+    if "fluxGuidance" in options and (
+        variant != "dev" or type(guidance) not in (int, float) or not 0 <= guidance <= 10
+    ):
+        raise GenerationError("FLUX guidance is available for Dev only, from 0 to 10.")
+    if "fluxVariant" in options:
+        if not comfy or not isinstance(variant, str) or variant not in FLUX_STEPS:
+            raise GenerationError("Select a verified FLUX.1 checkpoint in ComfyUI.")
+        if (
+            vae
+            or clip
+            or sampler not in ("", "euler")
+            or scheduler not in ("", "simple")
+            or options.get("negative", "") != ""
+            or options.get("cfg", 1) != 1
+        ):
+            raise GenerationError(
+                "Use the FLUX.1 preset with Euler, Simple, CFG 1 and the built-in VAE."
+            )
     return ImageOptions(
         loras=tuple(selected.items()),
         vae=vae,
@@ -106,4 +132,6 @@ def parse(options: dict, *, comfy=False) -> ImageOptions:
         confirm_unknown=confirmed,
         init_image=initial,
         strength=strength,
+        flux_variant=variant,
+        flux_guidance=guidance,
     )

@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from aether.genio import GenerationError
-from aether.image_family import MAX_HEADER, assess, from_metadata, inspect_file
+from aether.image_family import MAX_HEADER, assess, checkpoint_family, from_metadata, inspect_file
 from aether.models import _artifacts
 
 
@@ -63,6 +63,34 @@ class FamilyTests(unittest.TestCase):
             ),
             "flux2",
         )
+
+    def test_checkpoint_picker_recognizes_standalone_components(self):
+        transformer = {
+            "img_in.weight": {"shape": [3072, 64]},
+            "double_blocks.0.img_attn.qkv.weight": {"shape": [9216, 3072]},
+        }
+        decoder = {
+            "decoder.conv_in.weight": {"shape": [512, 16, 3, 3]},
+            "decoder.conv_out.weight": {"shape": [3, 128, 3, 3]},
+        }
+        text = {
+            "text_encoders.clip_l.transformer.text_model.embeddings.token_embedding.weight": {
+                "shape": [49408, 768]
+            }
+        }
+        for partial in (
+            transformer,
+            decoder,
+            transformer | decoder,
+            transformer | text,
+            {"unet.attn2.to_k.lora_down.weight": {"shape": [8, 768]}},
+        ):
+            self.inspect(partial)
+            self.assertEqual(checkpoint_family(self.path), "split")
+        self.inspect(transformer | decoder | text)
+        self.assertEqual(checkpoint_family(self.path), "flux1")
+        self.inspect({"unfamiliar": {"shape": [3, 44]}})
+        self.assertEqual(checkpoint_family(self.path), "unknown")
 
     def test_metadata_and_conflicts(self):
         for value, expected in (

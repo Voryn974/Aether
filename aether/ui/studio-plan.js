@@ -1,6 +1,6 @@
 // Build immutable requests before asking for consent. This module has no access to files,
 // providers or the desktop bridge. Wildcards select literal text, never a path or a script.
-import { checkLoras } from "./studio-families.js";
+import { checkLoras, checkpointFamily, isFlux, verifiedFlux } from "./studio-families.js";
 
 export const MAX_TAKES = 6;
 export const LIST_BYTES = 64 * 1024;
@@ -205,13 +205,28 @@ export function advancedOptions(draft, available) {
     if (!Number.isFinite(weight) || Math.abs(weight) < 0.000001 || Math.abs(weight) > 2)
       throw Error("Set each LoRA weight between −2 and 2. Remove a LoRA to disable it.");
   }
-  if (vae && !available.vae.some((v) => v.id === vae))
+  const variant = draft.fluxVariant;
+  if (!variant && vae && !available.vae.some((v) => v.id === vae))
     throw Error("The selected VAE is unavailable. Refresh the list or choose the checkpoint VAE.");
   if (loras.length) opts.loras = loras.map((item) => ({ ...item }));
-  if (vae) opts.vae = vae;
-  if (sampler) opts.sampler = sampler;
-  if (scheduler) opts.scheduler = scheduler;
-  if (clipSkip) opts.clipSkip = clipSkip;
+  if (variant) {
+    if (draft.provider !== "comfy" || variant !== verifiedFlux(available, draft.model))
+      throw Error("Reconnect ComfyUI and select a verified all-in-one FLUX.1 checkpoint.");
+    if (draft.cfg !== 1 || (draft.iterations > 1 && draft.vary === "cfg"))
+      throw Error("FLUX.1 uses fixed CFG. Vary the steps or seed instead.");
+    Object.assign(opts, { fluxVariant: variant, sampler: "euler", scheduler: "simple" });
+    if (variant === "dev") {
+      const guidance = draft.fluxGuidance ?? 3.5;
+      if (!Number.isFinite(guidance) || guidance < 0 || guidance > 10)
+        throw Error("Choose FLUX guidance from 0 to 10.");
+      opts.fluxGuidance = guidance;
+    }
+  } else {
+    if (vae) opts.vae = vae;
+    if (sampler) opts.sampler = sampler;
+    if (scheduler) opts.scheduler = scheduler;
+    if (clipSkip) opts.clipSkip = clipSkip;
+  }
   if (vaeTiling) opts.vaeTiling = true;
   if (tile && draft.provider === "diffusion") opts.tile = tile;
   return opts;
@@ -235,7 +250,7 @@ export function workflowModel(workflow, selection) {
   return selection;
 }
 
-export function fitSource(width, height, currentWidth, currentHeight, max) {
+export function fitSource(width, height, currentWidth, currentHeight, max, step = 8) {
   const aspect = width / height;
   if (
     ![width, height].every((v) => Number.isInteger(v) && v > 0) ||
@@ -246,15 +261,16 @@ export function fitSource(width, height, currentWidth, currentHeight, max) {
   const current = Math.max(currentWidth, currentHeight);
   const estimate = Number.isFinite(current) ? current : 512;
   const size = Math.min(max, Math.max(estimate, 256 * Math.max(aspect, 1 / aspect)));
-  const round = (n) => 8 * Math.round(n / 8);
+  const round = (n) => step * Math.round(n / step);
   return aspect >= 1 ? [round(size), round(size / aspect)] : [round(size * aspect), round(size)];
 }
 
 function variations(draft, count) {
   const { width, height, seed, steps, cfg, vary, end } = draft;
   const side = draft.provider === "diffusion" ? 1024 : 1536;
-  if (![width, height].every((n) => Number.isInteger(n) && n >= 256 && n <= side && n % 8 === 0))
-    throw Error("Choose dimensions between 256 and " + side + " in multiples of 8.");
+  const increment = draft.fluxVariant ? 16 : 8;
+  if (![width, height].every((n) => Number.isInteger(n) && n >= 256 && n <= side && n % increment === 0))
+    throw Error("Choose dimensions between 256 and " + side + " in multiples of " + increment + ".");
   if (!Number.isInteger(seed) || seed < -1 || seed > 4294967295)
     throw Error("Use seed −1 for random or a number from 0 to 4294967295.");
   if (!Number.isInteger(steps) || steps < 1 || steps > 100) throw Error("Use between 1 and 100 steps.");
@@ -291,6 +307,13 @@ export function imagePlan(draft, lists, available, prepare, starter) {
   const comfy = provider === "comfy";
   const local = comfy || provider === "diffusion";
   const custom = comfy && !!draft.workflow;
+  if (local && checkpointFamily(available, draft.model) === "split")
+    throw Error("Select a complete checkpoint with text encoders and a VAE.");
+  if (local && isFlux(checkpointFamily(available, draft.model))) {
+    if (custom) throw Error("Use the built-in FLUX.1 starter instead of a custom workflow.");
+    if (!comfy || !draft.fluxVariant)
+      throw Error("Choose a verified all-in-one FLUX.1 checkpoint in ComfyUI.");
+  }
   const count = local && !custom ? iterations : 1;
   if (!Number.isInteger(count) || count < 1 || count > MAX_TAKES)
     throw Error("Choose between 1 and " + MAX_TAKES + " iterations.");
@@ -310,7 +333,7 @@ export function imagePlan(draft, lists, available, prepare, starter) {
       );
     const options = {};
     if (local) {
-      const avoid = expand(negative, lists, settings.seed);
+      const avoid = draft.fluxVariant ? "" : expand(negative, lists, settings.seed);
       if (avoid.length > 4096) throw Error("Shorten the expanded negative prompt to 4,096 characters.");
       Object.assign(options, settings, advanced, { negative: avoid });
       if (comfy) options.workflow = workflow;

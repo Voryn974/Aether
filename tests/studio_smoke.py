@@ -12,6 +12,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QFileDialog
 
 from aether import diffusion, generation, models, render_devices
+from aether.genio import GenerationError
 from tests.desktop_case import desktop_case
 from tests.desktop_smoke import PNG
 from tests.instructions_smoke import choose
@@ -214,6 +215,22 @@ def test_other_engines(ui, scanned, sent):
     ui.wait("document.querySelector('.scan select').value==='landscapes.safetensors'")
     assert scanned.call_count == 1
     assert not ui.js("document.querySelector('.advancedDevice')")
+    choose(ui, ".scan select", "dev.safetensors")
+    assert ui.js("document.querySelector('[name=fluxGuidance]').value ==='3.5'")
+    assert ui.js("document.querySelector('[name=steps]').value ==='20'")
+    assert not ui.js(
+        "document.querySelector('[name=vae], [name=sampler], [name=clipSkip], [name=cfg]')"
+    )
+    ui.write("[name=fluxGuidance]", "4.2")
+    choose(ui, ".scan select", "schnell.safetensors")
+    assert ui.js("document.querySelector('[name=steps]').value ==='4'")
+    assert not ui.js("document.querySelector('[name=fluxGuidance]')")
+    choose(ui, ".scan select", "dev.safetensors")
+    assert ui.js("document.querySelector('[name=fluxGuidance]').value ==='4.2'")
+    choose(ui, ".scan select", "other.safetensors")
+    assert ui.js("document.querySelector('[name=generate]').disabled")
+    choose(ui, ".scan select", "landscapes.safetensors")
+    assert ui.js("document.querySelector('[name=steps]').value ==='24'")
     choose(ui, "[name=iterations]", "1")
     ui.by_text("Add LoRA")
     assert ui.js("document.querySelector('.studio-family').textContent.includes('Unknown')")
@@ -249,6 +266,16 @@ def test_other_engines(ui, scanned, sent):
     assert len(req["options"]["initImage"]) == 64 and req["options"]["strength"] == 0.43
     assert ui.app.image_inputs.resolve_image(req["options"]["initImage"]).startswith(b"\x89PNG")
     assert "device" not in req["options"] and "compute" not in req["options"]
+    ui.by_text("Remove")
+    ui.wait("!document.querySelector('.studio-start')")
+    try:
+        ui.app.image_inputs.resolve_image(req["options"]["initImage"])
+    except GenerationError:
+        pass
+    else:
+        raise AssertionError("Removing the source must invalidate the original image handle")
+    ui.by_text("Use as input")
+    ui.wait("document.querySelector('.studio-start img')?.naturalWidth===1")
     ui.by_text("Workflow JSON")
     ui.wait("document.querySelector('#dialog textarea')")
     ui.js("""{
@@ -329,7 +356,20 @@ def main():
                         "id": "landscapes.safetensors",
                         "label": "landscapes.safetensors",
                         "family": "sd15",
-                    }
+                    },
+                    {
+                        "id": "dev.safetensors",
+                        "label": "dev.safetensors",
+                        "family": "flux1",
+                        "fluxVariant": "dev",
+                    },
+                    {
+                        "id": "schnell.safetensors",
+                        "label": "schnell.safetensors",
+                        "family": "flux1",
+                        "fluxVariant": "schnell",
+                    },
+                    {"id": "other.safetensors", "label": "other.safetensors", "family": "flux2"},
                 ],
                 "loras": [
                     {
@@ -370,6 +410,10 @@ def main():
         assert len(renders) == 5 and not ui.js("document.querySelector('#dialog').open")
         test_other_engines(ui, scanned, sent)
         ui.click("#privacy")
+        ui.by_text("Lock for session")
+        ui.click("#dialogactions .primary")
+        ui.wait("!document.querySelector('.studioform')")
+        assert ui.app.locked
         ui.by_text("Clear session")
         ui.click("#dialogactions .danger")
         ui.wait("!document.querySelector('.studioform')")

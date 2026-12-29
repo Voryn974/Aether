@@ -1,5 +1,6 @@
 import { box, btn, chip, heading, hint, make, para, row, stack, tool } from "./kit.js";
 
+import { familyLabel } from "./studio-families.js";
 import { launchCommand, loraSuggestions } from "./adapter-options.js";
 
 export function loraCatalog({ family, choose, blocked, lookup }) {
@@ -88,4 +89,26 @@ export function comfyGuide(hardware, copy) {
     ),
   );
   return make("details", "meta comfy-guide", make("summary", "", "Set up ComfyUI"), guide);
+}
+
+export function publicResults(found, { back, lookup, blocked }) {
+  const list = stack(
+    row(btn("LoRA catalog", "back", back, "subtle"), hint(found.results.length + " repositories")),
+    heading("Results for “" + found.query + "”"),
+    hint("Publisher tags are suggestions. Check the model card, license and files before downloading."),
+  );
+  if (!found.results.length)
+    list.append(
+      para(
+        "No matching public image adapters in the top results. Try a different term or paste an exact owner/repository.",
+      ),
+    );
+  for (const result of found.results) {
+    const open = btn("View files", "right", () => lookup(result.repo), "subtle");
+    open.disabled = blocked;
+    list.append(
+      box("card row wrap", box("grow filename", result.repo), chip(familyLabel(result.family)), open),
+    );
+  }
+  return list;
 }

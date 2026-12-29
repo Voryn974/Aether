@@ -152,7 +152,7 @@ def _distinct(pairs):
     return result
 
 
-def inspect_file(path: Path) -> str:
+def _read_header(path: Path) -> dict:
     """Inspect a real local file without mapping weights into memory."""
     try:
         before = path.lstat()
@@ -161,22 +161,62 @@ def inspect_file(path: Path) -> str:
             or getattr(before, "st_file_attributes", 0) & UNAVAILABLE_ATTRIBUTES
             or before.st_size <= 8
         ):
-            return "unknown"
+            return {}
         flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
         with os.fdopen(os.open(path, flags | getattr(os, "O_NONBLOCK", 0)), "rb") as file:
             current = os.fstat(file.fileno())
             if not stat.S_ISREG(current.st_mode) or not os.path.samestat(before, current):
-                return "unknown"
+                return {}
             length = int.from_bytes(file.read(8), "little")
             if length < 2 or length > min(MAX_HEADER, current.st_size - 8):
-                return "unknown"
+                return {}
             data = file.read(length)
             if not data.startswith(b"{") or len(data) != length:
-                return "unknown"
+                return {}
         header = json.loads(data.decode("utf-8"), object_pairs_hook=_distinct)
-        return _infer(header) if isinstance(header, dict) else "unknown"
+        return header if isinstance(header, dict) else {}
     except (OSError, ValueError, RecursionError, OverflowError):
-        return "unknown"
+        return {}
+
+
+def inspect_file(path: Path) -> str:
+    return _infer(_read_header(path))
+
+
+def checkpoint_family(path: Path) -> str:
+    """Reject identifiable partial weight sets in a full checkpoint picker.
+
+    Avoid inferring completeness from size or filename. Only known layouts are
+    marked split. The engine still has to validate and load the actual model.
+    """
+    header = _read_header(path)
+    family = _infer(header)
+    names = {key.lower() for key in header if key != "__metadata__"}
+    decoder = any(key.endswith("decoder.conv_in.weight") for key in names)
+    text = any(
+        key.startswith(("cond_stage_model.", "conditioner.embedders.", "text_encoders."))
+        or key.endswith("text_model.embeddings.token_embedding.weight")
+        for key in names
+    )
+    diffusion = any(
+        key.endswith(("input_blocks.0.0.weight", "img_in.weight", "x_embedder.proj.weight"))
+        or key.startswith(("double_blocks.", "single_blocks.", "joint_blocks.", "down_blocks."))
+        or key.startswith("model.diffusion_model.")
+        for key in names
+    )
+    if decoder and text and diffusion:
+        return family
+    if any(
+        key.endswith((".lora_down.weight", ".lora_a.weight", ".lora.down.weight")) for key in names
+    ):
+        return "split"
+    if decoder and any(key.endswith("decoder.conv_out.weight") for key in names) and not diffusion:
+        return "split"
+    if diffusion and family in _LABELS.keys() | {"flux"}:
+        return "split"
+    if text and not diffusion and not decoder and len(names) > 16:
+        return "split"
+    return family
 
 
 def assess(checkpoint_family: str, lora_families: list[str], confirmed: bool = False) -> None:

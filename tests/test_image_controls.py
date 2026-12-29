@@ -413,6 +413,7 @@ class ComfyStarter(unittest.TestCase):
             return {"name": body.filename, "type": "input", "subfolder": self.subfolder}
         if path.startswith("/api/object_info/"):
             kind = path.rsplit("/", 1)[-1]
+            module = "nodes"
             if kind == "VAEDecodeTiled":
                 fields = {
                     k: []
@@ -433,10 +434,17 @@ class ComfyStarter(unittest.TestCase):
                 fields = {"image": []}
             elif kind == "VAEEncode":
                 fields = {"pixels": [], "vae": []}
+            elif kind == "EmptySD3LatentImage":
+                module = "comfy_extras.nodes_sd3"
+                fields = {"width": [], "height": [], "batch_size": []}
+            elif kind == "FluxGuidance":
+                module = "comfy_extras.nodes_flux"
+                fields = {"conditioning": [], "guidance": []}
             else:
                 key, names = self.names[kind]
                 fields = {key: ["COMBO", {"options": names}]}
-            module = "unapproved" if kind in self.replaced else "nodes"
+            if kind in self.replaced:
+                module = "unapproved"
             return {kind: {"python_module": module, "input": {"required": fields}}}
         if path == "/api/prompt":
             self.graph = body["prompt"]
@@ -459,6 +467,103 @@ class ComfyStarter(unittest.TestCase):
             },
             **dependencies,
         )
+
+    def flux_index(self, variant):
+        self.metadata["base.safetensors"] = {"modelspec.architecture": f"Flux.1-{variant}"}
+        return Mock(
+            return_value={
+                "checkpoints": [
+                    {"label": "base.safetensors", "family": "flux1", "fluxVariant": variant}
+                ]
+            }
+        )
+
+    def test_flux_presets_and_selected_adapters_keep_checkpoint_identity(self):
+        for variant, steps in (("schnell", 4), ("dev", 20)):
+            index = self.flux_index(variant)
+            self.metadata["art.safetensors"] = {"modelspec.architecture": "Flux.1-dev"}
+            items = generation.comfy_components(index)
+            self.assertEqual(items["checkpoints"][0]["fluxVariant"], variant)
+            lora = items["loras"][0]
+            selected = generation.comfy_components(index, ("base.safetensors", [lora["id"]]))
+            self.assertEqual(selected["checkpoints"][0]["fluxVariant"], variant)
+            opts = {"fluxVariant": variant, "loras": [{"id": lora["id"], "weight": 0.75}]}
+            self.request(opts, image_index=index)
+            self.assertEqual(index.call_args.kwargs["verify_flux"], variant)
+            self.assertEqual(self.graph["4"]["class_type"], "EmptySD3LatentImage")
+            sampler = self.graph["5"]["inputs"]
+            self.assertEqual(sampler["model"], ["8", 0])
+            self.assertEqual(sampler["steps"], steps)
+            self.assertEqual(sampler["cfg"], 1)
+            self.assertEqual(sampler["sampler_name"], "euler")
+            self.assertEqual(sampler["scheduler"], "simple")
+            if variant == "dev":
+                self.assertEqual(self.graph["15"]["class_type"], "FluxGuidance")
+                self.assertEqual(
+                    self.graph["15"]["inputs"], {"conditioning": ["2", 0], "guidance": 3.5}
+                )
+                self.assertEqual(sampler["positive"], ["15", 0])
+            else:
+                self.assertNotIn("15", self.graph)
+                self.assertEqual(sampler["positive"], ["2", 0])
+
+    def test_flux_image_variation_uses_checkpoint_vae_and_user_guidance(self):
+        opts = {"fluxVariant": "dev", "fluxGuidance": 4.25, "initImage": "a" * 64, "strength": 0.3}
+        self.request(
+            opts, image_index=self.flux_index("dev"), resolve_image=lambda token: sample_png()
+        )
+        self.assertEqual(self.graph["15"]["inputs"]["guidance"], 4.25)
+        self.assertEqual(self.graph["4"]["class_type"], "VAEEncode")
+        self.assertEqual(self.graph["4"]["inputs"]["vae"], ["1", 2])
+        self.assertEqual(self.graph["5"]["inputs"]["denoise"], 0.3)
+
+    def test_unverified_stale_or_replaced_flux_inputs_do_not_queue(self):
+        index = self.flux_index("dev")
+        opts = {"fluxVariant": "dev"}
+        with self.assertRaisesRegex(GenerationError, "verified"):
+            self.request(opts)
+        with self.assertRaisesRegex(GenerationError, "Unsupported checkpoint"):
+            self.request({}, image_index=index)
+        with self.assertRaisesRegex(GenerationError, "matching verified"):
+            self.request({"fluxVariant": "schnell"}, image_index=index)
+        for missing in ("EmptySD3LatentImage", "FluxGuidance"):
+            self.replaced = {missing}
+            with self.assertRaisesRegex(GenerationError, "built-in"):
+                self.request(opts, image_index=index)
+        self.replaced.clear()
+        self.metadata["base.safetensors"] = {"modelspec.architecture": "Flux.1-schnell"}
+        with self.assertRaisesRegex(GenerationError, "different FLUX"):
+            self.request(opts, image_index=index)
+        self.metadata.clear()
+        with self.assertRaisesRegex(GenerationError, "Cannot confirm"):
+            self.request(opts, image_index=index)
+        self.assertIsNone(self.graph)
+
+    def test_flux_values_and_workflow_restricted_before_server_access(self):
+        with self.assertRaises(GenerationError):
+            image_options.parse({"fluxVariant": "dev"})
+        for unsupported in (
+            {"fluxGuidance": True},
+            {"fluxGuidance": math.nan},
+            {"fluxGuidance": 11},
+            {"fluxVariant": "schnell", "fluxGuidance": 2},
+            {"fluxVariant": "flux2"},
+            {"negative": "text"},
+            {"cfg": 7},
+            {"sampler": "lcm"},
+            {"scheduler": "karras"},
+            {"vae": "b" * 64},
+            {"clipSkip": 2},
+            {"width": 520},
+        ):
+            with self.subTest(options=unsupported), self.assertRaises(GenerationError):
+                self.request({"fluxVariant": "dev", **unsupported})
+        for forbidden in ("FluxGuidance", "EmptySD3LatentImage"):
+            workflow = comfy.templates()["image"]["workflow"]
+            workflow["4"]["class_type"] = forbidden
+            with self.assertRaisesRegex(GenerationError, "Unsupported"):
+                self.request({"workflow": workflow})
+        self.send.assert_not_called()
 
     def test_loader_chain_and_controls(self):
         items = generation.comfy_components()

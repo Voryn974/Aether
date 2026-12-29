@@ -382,7 +382,11 @@ export function initTraining(ctx) {
     const trained = item.label.startsWith(prefix + "_");
     if (current()) closeModal();
     outcome = null;
-    await ctx.refreshStudio(trained ? { id:item.id, label:item.label, checkpoint:plan.checkpoint, model:match?.id } : undefined);
+    await ctx.refreshStudio(
+      trained
+        ? { id: item.id, label: item.label, checkpoint: plan.checkpoint, model: match?.id }
+        : undefined,
+    );
   }
 
   function display() {

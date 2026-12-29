@@ -19,7 +19,13 @@ def run():
     )
     with (
         patch.object(
-            models, "_open", side_effect=[Response(json.dumps(card).encode()), Response(LORA)]
+            models,
+            "_open",
+            side_effect=[
+                Response(json.dumps(card).encode()),
+                Response(LORA),
+                Response(json.dumps([{"id": repo, "tags": ["lora"]}]).encode()),
+            ],
         ) as opened,
         desktop_case() as ui,
     ):
@@ -46,6 +52,17 @@ def run():
         ui.wait('document.querySelector("#library").innerText.includes("Use in studio")')
         assert opened.call_count == 2
         assert ui.app.hub.inventory()[0]["category"] == "loras"
+        ui.by_text("All LoRAs")
+        ui.write("#library .lookup input", "watercolor")
+        ui.click("#library .lookup button")
+        ui.wait('document.querySelector("#dialog").open')
+        assert "watercolor" in ui.js('document.querySelector("#dialogbody").textContent')
+        assert opened.call_count == 2
+        ui.click("#dialogactions .primary")
+        ui.wait('document.querySelector("#library").innerText.includes("Results for")')
+        assert repo in ui.js('document.querySelector("#library").textContent')
+        assert opened.call_count == 3
+        ui.by_text("LoRA catalog")
         ui.by_text("Hardware")
         ui.click("#library .comfy-guide summary")
         ui.wait('document.querySelector("#library .comfy-guide").innerText.includes("127.0.0.1")')

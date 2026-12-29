@@ -1,4 +1,4 @@
-import { comfyGuide, loraCatalog } from "./adapters.js";
+import { comfyGuide, loraCatalog, publicResults } from "./adapters.js";
 import { loraFiles } from "./adapter-options.js";
 import { initStudio } from "./studio.js";
 import { promptLimit } from "./members.js";
@@ -1006,6 +1006,7 @@ function clearMemory() {
   studio.clearSession();
   discoveries = {};
   repoQuery = "";
+  loraResults = null;
   transfer = null;
   repoData = null;
   resetPrompt();
@@ -1223,6 +1224,7 @@ async function start() {
 // Model library. Browsing the built-in catalog does not perform a network lookup.
 let libTab = "browse",
   loraFamily = "All",
+  loraResults = null,
   kind = "all",
   transfer = null,
   repoData = null,
@@ -1273,6 +1275,10 @@ async function libraryOp(action, data, destination = "browse") {
   try {
     const answer = await job(action, data, ctrl, (res) => ctrl.update?.(res));
     if (session !== epoch) return;
+    if (action === "lora-search") {
+      loraResults = { query: data.query, results: answer.results };
+      libTab = "loras";
+    }
     if (action === "lookup") {
       repoData = { repo: data.repo, files: answer.files, destination };
       libTab = destination;
@@ -1289,7 +1295,7 @@ async function libraryOp(action, data, destination = "browse") {
       toast("Model passed the local inference test.");
       if (screen === "library") go("chat");
     }
-    if (action !== "lookup") await hardware();
+    if (action !== "lookup" && action !== "lora-search") await hardware();
   } catch (e) {
     if (session === epoch && !ctrl.stop) toast(e.message);
   } finally {
@@ -1298,6 +1304,35 @@ async function libraryOp(action, data, destination = "browse") {
       if (screen === "library") drawLibrary();
     }
   }
+}
+async function searchLoras(term) {
+  const query = term.trim();
+  if (query.includes("/")) return lookup(query, "loras");
+  if (query.length < 2 || query.length > 80)
+    return toast("Enter a keyword or a Hugging Face owner/repository.");
+  if (state.locked || transfer) return;
+  if (
+    !(await confirmAction(
+      "Search Hugging Face?",
+      stack(
+        para("Hugging Face will receive this search term. Keep private details out of the search."),
+        make("pre", "", query),
+        hint(
+          "The results contain public repository names and model family hints. No images or weights will be downloaded.",
+        ),
+        state.downloads
+          ? null
+          : hint("This enables model downloads for the session. Each file still needs your approval."),
+      ),
+      state.downloads ? "Search" : "Enable & search",
+    ))
+  )
+    return;
+  if (!state.downloads) await policy({ downloads: true });
+  repoQuery = query;
+  repoData = null;
+  loraResults = null;
+  return libraryOp("lora-search", { query, confirm: true }, "loras");
 }
 async function lookup(repo, destination = "browse") {
   repo = repo.trim();
@@ -1508,14 +1543,18 @@ function machine() {
 function browse(adapters = false) {
   const destination = adapters ? "loras" : "browse";
   const list = stack();
-  const search = input("Hugging Face owner/repository", repoQuery);
-  search.setAttribute("aria-label", "Hugging Face repository");
+  const search = input(
+    adapters ? "Search LoRAs or enter owner/repository" : "Hugging Face owner/repository",
+    repoQuery,
+  );
+  search.setAttribute("aria-label", adapters ? "Search Hugging Face LoRAs" : "Hugging Face repository");
   search.oninput = () => (repoQuery = search.value);
   const findRepo = (repo) => lookup(repo, destination);
+  const submit = () => (adapters ? searchLoras(search.value) : findRepo(search.value));
   search.onkeydown = (e) => {
-    if (e.key === "Enter" && !transfer) findRepo(search.value);
+    if (e.key === "Enter" && !e.isComposing && !transfer) submit();
   };
-  const find = btn("Look up", "search", () => findRepo(search.value));
+  const find = btn(adapters ? "Search" : "Look up", "search", submit);
   find.disabled = state.locked || !!transfer;
   list.append(box("row lookup", search, find));
   if (repoData?.destination === destination) {
@@ -1523,11 +1562,11 @@ function browse(adapters = false) {
     list.append(
       row(
         btn(
-          adapters ? "All LoRAs" : "Catalog",
+          adapters ? (loraResults ? "Results" : "All LoRAs") : "Catalog",
           "back",
           () => {
             repoData = null;
-            repoQuery = "";
+            repoQuery = adapters && loraResults ? loraResults.query : "";
             drawLibrary();
           },
           "subtle",
@@ -1554,6 +1593,20 @@ function browse(adapters = false) {
           "cube",
         ),
       );
+    return list;
+  }
+  if (adapters && loraResults) {
+    list.append(
+      publicResults(loraResults, {
+        lookup: findRepo,
+        blocked: state.locked || !!transfer,
+        back: () => {
+          loraResults = null;
+          repoQuery = "";
+          drawLibrary();
+        },
+      }),
+    );
     return list;
   }
   if (adapters) {
@@ -1628,6 +1681,7 @@ function drawLibrary() {
       if (key !== libTab && ["browse", "loras"].includes(key) && repoData?.destination !== key) {
         repoData = null;
         repoQuery = "";
+        loraResults = null;
       }
       libTab = key;
       drawLibrary();
@@ -1688,6 +1742,7 @@ const studio = initStudio({
   },
   browseLoras() {
     libTab = "loras";
+    loraResults = null;
     repoQuery = "";
     repoData = null;
     go("library");

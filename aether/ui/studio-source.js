@@ -73,13 +73,15 @@ export function sourcePanel(draft, busy, choose, remove, redraw) {
     slider.setAttribute("aria-valuetext", slider.value + "%");
   };
   slider.oninput();
-  const fit = () => fitSource(
-    source.width,
-    source.height,
-    draft.width,
-    draft.height,
-    draft.provider === "diffusion" ? 1024 : 1536,
-  );
+  const fit = () =>
+    fitSource(
+      source.width,
+      source.height,
+      draft.width,
+      draft.height,
+      draft.provider === "diffusion" ? 1024 : 1536,
+      draft.fluxVariant ? 16 : 8,
+    );
   const ratio = fit()
     ? btn(
         "Match aspect ratio",

@@ -300,6 +300,20 @@ class Workspace:
     def _transfer(self, action, p):
         if not self.downloads:
             raise ValueError("Model downloads are off. Enable them in Privacy.")
+        if action == "lora-search":
+            from .adapter_search import search
+
+            query = field(p, "query", 80)
+            if set(p) != {"query", "confirm"} or p["confirm"] is not True:
+                raise ValueError("Confirm the public LoRA search.")
+
+            def find(report, cancelled):
+                report(0, "Finding image LoRAs on Hugging Face…")
+                return {"results": search(query, cancelled)}
+
+            uid = self.jobs.submit("lookup", "downloads", find)
+            self._audit("Hugging Face", "Public LoRA search")
+            return {"id": uid}
         if action == "lookup":
             repo = field(p, "repo")
 
@@ -535,7 +549,9 @@ class Workspace:
                     "models": [
                         i["id"]
                         for i in self.hub.inventory()
-                        if i["kind"] == "image" and i["category"] == "checkpoints"
+                        if i["kind"] == "image"
+                        and i["category"] == "checkpoints"
+                        and not i.get("comfy_only")
                     ]
                 }
             if provider == "llama":
@@ -602,7 +618,7 @@ class Workspace:
                 return self._generate(p)
             if action == "download" and self.jobs.active("committee"):
                 raise ValueError("Wait for the local committee to finish first.")
-            if action in ("lookup", "download"):
+            if action in ("lookup", "download", "lora-search"):
                 return self._transfer(action, p)
             if action in ("start", "stop", "remove"):
                 return self._runtime(action, p)

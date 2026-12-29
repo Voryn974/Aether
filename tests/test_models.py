@@ -258,6 +258,66 @@ class LibraryTests(unittest.TestCase):
                     self.assertNotIn("id", entry)
         network.assert_not_called()
 
+    def test_curated_flux_repositories_offer_only_verified_all_in_one_files(self):
+        for preset in m._FLUX:
+            expected = {
+                "rfilename": preset.filename,
+                "size": preset.size,
+                "lfs": {"size": preset.size, "sha256": preset.sha256},
+            }
+            changed = {**expected, "lfs": {"size": preset.size, "sha256": "8" * 64}}
+            bare = sibling(preset.filename.replace("-fp8", ""), SAFE)
+            payload = snapshot(
+                bare, changed, expected, id=preset.repo, pipeline_tag="text-to-image"
+            )
+            rows = list(m._artifacts(preset.repo, payload))
+            self.assertEqual(len(rows), 1)
+            offered = rows[0].describe(hardware(sd_cli=True, sd_cpu=True))
+            self.assertEqual(offered["fluxVariant"], preset.variant)
+            self.assertTrue(offered["comfy_only"])
+            self.assertIn("ComfyUI", offered["fit"]["reason"])
+
+    def test_verified_flux_checks_download_and_rehashes_after_file_change(self):
+        header = json.dumps(
+            {
+                "__metadata__": {"modelspec.architecture": "Flux.1-schnell"},
+                "model.diffusion_model.img_in.weight": {"shape": [3072, 64]},
+                "text_encoders.clip_l.weight": {},
+                "text_encoders.t5xxl.weight": {},
+                "vae.decoder.conv_in.weight": {},
+            }
+        ).encode()
+        data = len(header).to_bytes(8, "little") + header + bytes(20)
+        preset = m._FLUX[0]._replace(size=len(data), sha256=hashlib.sha256(data).hexdigest())
+        self.enterContext(patch.dict(m._FLUX_REPOS, {preset.repo.lower(): preset}))
+        payload = snapshot(
+            sibling(preset.filename, data), id=preset.repo, pipeline_tag="text-to-image"
+        )
+        with patch.object(m, "_open", return_value=Response(json.dumps(payload).encode())):
+            offer = self.hub.lookup(preset.repo)[0]
+        with patch.object(m, "_open", return_value=Response(data)):
+            saved = self.hub.download(offer["id"], Mock(), lambda: False)
+        self.assertTrue(saved["comfy_only"])
+        self.assertEqual(saved["fluxVariant"], "schnell")
+        self.assertEqual(self.hub.image_index()["checkpoints"], [])
+        with self.assertRaisesRegex(ValueError, "ComfyUI"):
+            with self.hub.image_model(offer["id"], lambda: False):
+                self.fail("The native renderer must not load a FLUX checkpoint.")
+        names = {"checkpoints": {saved["local_name"]}}
+        with patch.object(self.hub, "_verify", wraps=self.hub._verify) as verify:
+            with self.assertRaisesRegex(ValueError, "matching FLUX"):
+                self.hub.image_index(names, verify_flux="dev")
+            for _ in range(2):
+                self.hub.image_index(names, verify_flux="schnell")
+            self.assertEqual(verify.call_count, 1)
+            path = Path(saved["path"])
+            timestamp = path.stat().st_mtime_ns + 2_000_000_000
+            path.write_bytes(data[:-1] + b"x")
+            os.utime(path, ns=(timestamp, timestamp))
+            with self.assertRaisesRegex(ValueError, "verification failed"):
+                self.hub.image_index(names, verify_flux="schnell")
+            self.assertEqual(verify.call_count, 2)
+
     def test_audio_encoder_and_wan_video_components(self):
         t5 = snapshot(
             sibling("model.safetensors", SAFE), id="google-t5/t5-base", pipeline_tag="translation"

@@ -33,9 +33,9 @@ export const loraSuggestions = [
   },
   {
     family: "FLUX.1",
-    name: "Realism",
-    repo: "XLabs-AI/flux-RealismLora",
-    note: "For an existing compatible FLUX.1 dev setup. Requires engine support for the adapter format.",
+    name: "Watercolor strokes",
+    repo: "gokaygokay/Flux-Watercolor-Strokes-LoRA",
+    note: "A watercolor style for FLUX.1 dev. Review the publisher’s suggested trigger words.",
   },
   {
     family: "FLUX.1",

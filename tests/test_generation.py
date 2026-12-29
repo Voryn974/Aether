@@ -487,6 +487,8 @@ class Graphs(unittest.TestCase):
         def fake_send(call, path, body=None, **kw):
             nonlocal filename
             seen.append(path)
+            if path.startswith("/api/view_metadata/"):
+                return {}
             if path.startswith("/api/object_info/"):
                 kind = path.rsplit("/", 1)[1]
                 key = comfy._FILES[kind]

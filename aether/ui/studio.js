@@ -45,7 +45,7 @@ import {
   workflowModel,
 } from "./studio-plan.js";
 import { advancedDevice, describeCompute } from "./studio-device.js";
-import { checkLoras, checkpointFamily } from "./studio-families.js";
+import { checkLoras, checkpointFamily, isFlux, selectProfile, verifiedFlux } from "./studio-families.js";
 import { connectPanel, simplePresets, viewSwitch } from "./studio-presets.js";
 import { pickedSource, sourceLabel, sourcePanel, sourceReview } from "./studio-source.js";
 import { pickSource, prepareSource } from "./studio-raster.js";
@@ -201,10 +201,12 @@ export function initStudio(ctx) {
   let session = 0;
   let opening = 0;
   let sourceEpoch = 0;
+  let changingSource = false;
   let connectionError = "";
 
   function clearSource() {
     sourceEpoch++;
+    changingSource = false;
     if (!drafts.image?.source) return;
     URL.revokeObjectURL(drafts.image.source.url);
     delete drafts.image.source;
@@ -213,14 +215,21 @@ export function initStudio(ctx) {
   }
 
   async function chooseSource(draft, from) {
+    if (changingSource) return;
     if (mediaJob) return toast("Wait for the render to finish before changing the starting image.");
     const ticket = ++sourceEpoch;
-    const result = from
-      ? await prepareSource(
-          api,
-          new File([from.data], "image." + extensions[from.mime], { type: from.mime }),
-        )
-      : await pickSource(api);
+    changingSource = true;
+    let result;
+    try {
+      result = from
+        ? await prepareSource(
+            api,
+            new File([from.data], "image." + extensions[from.mime], { type: from.mime }),
+          )
+        : await pickSource(api);
+    } finally {
+      if (ticket === sourceEpoch) changingSource = false;
+    }
     if (result.cancelled) return;
     if (ticket !== sourceEpoch || drafts.image !== draft) {
       await api("image-source-clear", { token: result.token });
@@ -233,9 +242,15 @@ export function initStudio(ctx) {
 
   async function discardSource(draft) {
     const source = draft.source;
-    if (!source || mediaJob) return;
-    await api("image-source-clear", { token: source.token });
-    if (drafts.image?.source === source) clearSource();
+    if (!source || mediaJob || changingSource) return;
+    const ticket = ++sourceEpoch;
+    changingSource = true;
+    try {
+      await api("image-source-clear", { token: source.token });
+      if (drafts.image?.source === source) clearSource();
+    } finally {
+      if (ticket === sourceEpoch) changingSource = false;
+    }
   }
 
   function clearSession() {
@@ -329,7 +344,8 @@ export function initStudio(ctx) {
       return ctx.go("studio", item.kind);
     }
     const draft = (drafts.image ??= defaultDraft(suggestedProvider()));
-    const preferComfy = draft.provider === "comfy" || !library().hardware.sd_cli;
+    const preferComfy =
+      draft.provider === "comfy" || !library().hardware.sd_cli || item.comfy_only || isFlux(item.family);
     selectProvider(draft, preferComfy ? "comfy" : "diffusion");
     delete draft.pending;
     if (preferComfy) {
@@ -351,7 +367,7 @@ export function initStudio(ctx) {
         if (started !== session || active() !== "studio") return;
         let message = "LoRA imported. Choose a matching checkpoint and select it in Studio.";
         if (item && drafts.image?.provider === "comfy") {
-          drafts.image.pending = { category:"loras", name:item.label, checkpoint:item.checkpoint };
+          drafts.image.pending = { category: "loras", name: item.label, checkpoint: item.checkpoint };
           message = "LoRA imported. Connect this library and scan ComfyUI to select it.";
         } else if (item?.model && library().hardware.sd_cli) {
           const image = { ...(drafts.image ?? defaultDraft("diffusion")) };
@@ -361,8 +377,7 @@ export function initStudio(ctx) {
           if (addLora(image, item.id)) {
             drafts.image = image;
             message = "LoRA imported. Review the selected checkpoint and adapter.";
-          }
-          else message = loraFull;
+          } else message = loraFull;
         }
         await open("image");
         if (started === session && active() === "studio") toast(message);
@@ -466,11 +481,17 @@ export function initStudio(ctx) {
   }
 
   async function restore(item, variation) {
+    if (changingSource) return toast("Wait for the starting image to finish loading.");
     if (mediaJob) return toast("Wait for the current render before reusing settings.");
     if (item.provider === "diffusion" && !library().inventory.some((i) => i.id === item.model))
       return toast("That checkpoint is no longer installed.");
     if (item.provider === "comfy" && !components.comfy?.checkpoints?.some((x) => x.id === item.model))
       return toast("Scan ComfyUI for that checkpoint first.");
+    if (
+      item.provider === "comfy" &&
+      (item.settings.fluxVariant || "") !== verifiedFlux(components.comfy, item.model)
+    )
+      return toast("The checkpoint profile changed. Reconnect ComfyUI and review its settings.");
     const source = drafts.image?.source;
     if (source?.token !== item.settings.initImage) {
       const accepted = await confirmAction(
@@ -505,6 +526,8 @@ export function initStudio(ctx) {
       model: item.model,
       source: drafts.image?.source,
       strength: item.settings.strength ?? 0.65,
+      fluxVariant: item.settings.fluxVariant,
+      fluxGuidance: item.settings.fluxGuidance,
       advanced: true,
       workflow: item.provider === "comfy" ? "" : drafts.image?.workflow,
       previousModels: drafts.image?.previousModels,
@@ -559,12 +582,12 @@ export function initStudio(ctx) {
       );
     const draft = drafts.image;
     if (
-      tag === "image" &&
+      item.mode === "image" &&
       draft &&
       (draft.provider === "diffusion" || (draft.provider === "comfy" && !draft.workflow))
     )
       actions.append(btn("Use as input", "image", () => chooseSource(draft, item), "subtle"));
-    if (tag === "image")
+    if (item.mode === "image")
       actions.append(
         btn("Use as background", "palette", () => ctx.appearance.fromImage(item.data), "subtle"),
       );
@@ -691,6 +714,8 @@ export function initStudio(ctx) {
       if (engine === "comfy") {
         const workflow = draft.workflow ? JSON.parse(draft.workflow) : templates.image.workflow;
         target.model = workflowModel(workflow, target.model);
+        if (draft.workflow && isFlux(checkpointFamily(components.comfy, target.model)))
+          throw Error("Use the built-in FLUX.1 starter for this checkpoint.");
       }
       const installed = components[engine] || emptyComponents;
       const runs = imagePlan(
@@ -744,6 +769,8 @@ export function initStudio(ctx) {
 
   async function createMedia(draft) {
     if (mediaJob) return;
+    if (changingSource && mode === "image")
+      return toast("Wait for the starting image to finish loading.");
     const epoch = session,
       requestedMode = mode;
     const p = provider(draft.provider);
@@ -868,10 +895,19 @@ export function initStudio(ctx) {
     );
     const models = direct
       ? library()
-          .inventory.filter((i) => i.kind === "image" && i.category === "checkpoints")
+          .inventory.filter(
+            (i) =>
+              i.kind === "image" &&
+              i.category === "checkpoints" &&
+              !i.comfy_only &&
+              !isFlux(i.family) &&
+              i.family !== "split",
+          )
           .map((i) => [i.id, i.file])
       : comfy && image
-        ? (available.checkpoints || []).map((entry) => entry.id)
+        ? (available.checkpoints || [])
+            .filter((entry) => entry.family !== "split")
+            .map((entry) => entry.id)
         : p.modes[mode].length
           ? p.modes[mode]
           : ctx.knownModels(p.id);
@@ -886,7 +922,10 @@ export function initStudio(ctx) {
       if (image && p.local) draw();
     });
     draft.model = model.value;
+    if (image) selectProfile(draft, available);
     const base = checkpointFamily(available, draft.model);
+    const flux = image && isFlux(base);
+    const unsupportedFlux = flux && (!draft.fluxVariant || custom);
     const cloudLocked = !p.local && (!state.cloud || !state.keys.includes(p.id));
     const fields = box("studio-source", field("Provider", engine));
     const form = box("stack studioform");
@@ -955,6 +994,16 @@ export function initStudio(ctx) {
     } else if (!comfy) fields.append(field(direct ? "Checkpoint" : "Model", model));
     if (stale && (comfy || models.length))
       form.append(hint("The selected checkpoint is unavailable. Refresh or choose another checkpoint."));
+    if (unsupportedFlux) {
+      form.append(
+        notice(
+          custom
+            ? "Choose Restore starter below to use a supported all-in-one FLUX.1 checkpoint."
+            : "Choose a verified all-in-one FLUX.1 Schnell or Dev checkpoint from Model library and connect ComfyUI.",
+          "cube",
+        ),
+      );
+    }
     const compute = direct ? advancedDevice(draft, components.diffusion, library().hardware) : null;
     if (direct)
       form.append(
@@ -975,6 +1024,7 @@ export function initStudio(ctx) {
     submit.name = "generate";
     const disabled =
       !!mediaJob ||
+      unsupportedFlux ||
       cloudLocked ||
       !!stale ||
       (direct && (!library().hardware.sd_cli || !models.length)) ||
@@ -1032,12 +1082,12 @@ export function initStudio(ctx) {
       conflictHint.setAttribute("role", "status");
       if (!custom) {
         const source = sourcePanel(
-            draft,
-            !!mediaJob,
-            () => chooseSource(draft),
-            () => discardSource(draft),
-            draw,
-          );
+          draft,
+          !!mediaJob,
+          () => chooseSource(draft),
+          () => discardSource(draft),
+          draw,
+        );
         if (!draft.source) source.append(submit);
         form.append(source);
         if (draft.source) form.append(submit);
@@ -1055,7 +1105,9 @@ export function initStudio(ctx) {
               submit.disabled = disabled || !!conflict;
               submit.title = conflict ? conflict.summary : "";
               conflictHint.hidden = !conflict;
-              conflictHint.textContent = conflict ? conflict.summary + ". Review LoRAs & VAE below." : "";
+              conflictHint.textContent = conflict
+                ? conflict.summary + ". Review LoRAs & VAE below."
+                : "";
             },
             train: () => train(draft),
             refresh: () => refresh(draft),
@@ -1080,10 +1132,10 @@ export function initStudio(ctx) {
         ),
       );
     }
-    if (comfy && (!image || custom || draft.advanced)) {
+    if (comfy && (!image || custom || (draft.advanced && !flux))) {
       form.append(
         row(
-          btn("Workflow JSON", "code", () => workflowEditor(draft), "subtle"),
+          flux ? null : btn("Workflow JSON", "code", () => workflowEditor(draft), "subtle"),
           custom
             ? btn(
                 "Restore starter",

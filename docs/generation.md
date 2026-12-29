@@ -80,12 +80,30 @@ For still images, scan ComfyUI for installed checkpoints, LoRAs and VAEs. The st
 | Starter | Files under ComfyUI/models | Result |
 | --- | --- | --- |
 | Image | A full SD 1.5 or SDXL checkpoint in `checkpoints` | One PNG, 512 × 512 by default |
+| FLUX.1 image | A verified, all-in-one [Schnell or Dev FP8 checkpoint](#flux1-in-comfyui) in `checkpoints` | One PNG per iteration |
 | Sound | [Stable Audio Open 1.0](https://huggingface.co/Comfy-Org/stable-audio-open-1.0) in `checkpoints` and [T5 Base](https://huggingface.co/google-t5/t5-base) in `text_encoders` | Six-second FLAC |
 | Video | [Wan 2.1](https://huggingface.co/Comfy-Org/Wan-2.1) T2V 1.3B FP16 in `diffusion_models`, UMT5 XXL FP8 in `text_encoders` and Wan 2.1 VAE in `vae` | Silent 448 × 256 animated WebP with 17 frames at 8 fps |
 
 For the [Stable Audio starter](https://docs.comfy.org/tutorials/audio/stable-audio/stable-audio-1), try a short environmental effect such as “Rain tapping on a canvas tent with a faint breeze.” When installing manually, match the workflow’s `ckpt_name` and `clip_name` to the physical files. Google’s T5 weights may be named `model.safetensors`. For video, check `unet_name`, `clip_name` and `vae_name`. A weight file's disk size alone cannot predict peak memory during a workflow. Start small.
 
 **ComfyUI keeps its own queue, history and output directory.** Clearing Aether does not clear them. Stopping a request stops Aether’s wait. ComfyUI may keep rendering. Cancel the specific job in ComfyUI if needed. Aether never interrupts the entire shared queue.
+
+### FLUX.1 in ComfyUI
+
+Use **Model library → Image** to get one of the following all-in-one FP8 checkpoints. Each includes the transformer, CLIP-L and T5-XXL text encoders, and a 16-channel VAE. Both downloads are about 16.1 GiB. Use a capable GPU with current drivers. Peak memory also depends on resolution, the runtime, offloading and any adapters. Start at 512 × 512 and check the available memory before trying 1024 × 1024.
+
+| Model | File | Starting settings | License |
+| --- | --- | --- | --- |
+| [FLUX.1 Schnell](https://huggingface.co/Comfy-Org/Flux-1-Schnell) | `flux1-schnell-fp8.safetensors` | 4 steps | Apache 2.0 |
+| [FLUX.1 Dev](https://huggingface.co/Comfy-Org/Flux-1-Dev) | `flux1-dev-fp8.safetensors` | 20 steps and FLUX guidance 3.5 | [Non-commercial license](https://huggingface.co/black-forest-labs/FLUX.1-dev/blob/main/LICENSE.md) |
+
+1. Start a trusted, current ComfyUI server using [the library's model paths](models.md#connect-the-library-to-comfyui). Keep the downloaded filenames intact. Avoid duplicate filenames in other model directories.
+2. In **Create studio → Image**, connect ComfyUI and choose the downloaded checkpoint. Keep the image starter active. Aether chooses the appropriate preset automatically. You can attach a starting image, use compatible LoRAs and compare iterations.
+3. Choose dimensions in multiples of 16, enter a prompt and review the run. Both presets use Euler sampling, the Simple scheduler and CFG 1. Dev offers a separate FLUX guidance control from 0 to 10. The presets use the bundled VAE and omit negative prompts, CLIP skip and custom graphs.
+
+The standard on-device renderer does not offer these presets. The similarly named files without the FP8 suffix contain only the transformer. Their architecture labels match the full files, so Aether identifies the reviewed downloads by repository, filename, byte count and published SHA-256. It rechecks the local hash on first use each session and after a detected file change. The first run can take extra time. If a publisher changes the file, the preset requires a catalog update.
+
+The starter uses ComfyUI’s built-in `EmptySD3LatentImage` for text-to-image or `VAEEncode` for variations. Dev also uses `FluxGuidance`. Aether checks the local loader names and architecture metadata before submission. Keep a clean server with its standard modules enabled. Third-party graphs and independently named FLUX files cannot activate these presets.
 
 ### Importing a workflow
 

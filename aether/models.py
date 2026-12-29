@@ -33,9 +33,10 @@ from typing import NamedTuple
 
 import psutil
 
-from .genio import COMMITTEE_LIMIT, tls_context
+from .genio import COMMITTEE_LIMIT, GenerationError, tls_context
 from .image_components import Component
-from .image_options import ImageOptions
+from .image_family import checkpoint_family
+from .image_options import SD_CHECKPOINTS, ImageOptions
 from .model_files import COMFY_FOLDERS, MANAGED_NAME, UNAVAILABLE_ATTRIBUTES, safetensors_category
 
 _MIB = 1024**2
@@ -53,6 +54,43 @@ class _Suggestion(NamedTuple):
     suggested_file: str
     size: int
     category: str
+
+
+class _FluxCheckpoint(NamedTuple):
+    variant: str
+    size: int
+    sha256: str
+    license: str
+    note: str
+
+    @property
+    def repo(self):
+        return f"Comfy-Org/Flux-1-{self.variant.title()}"
+
+    @property
+    def filename(self):
+        return f"flux1-{self.variant}-fp8.safetensors"
+
+
+# The non-FP8 files share the same ModelSpec but contain only a transformer.
+# Pin the reviewed all-in-one LFS objects with embedded CLIP-L, T5-XXL and VAE.
+_FLUX = (
+    _FluxCheckpoint(
+        "schnell",
+        17_236_328_572,
+        "ead426278b49030e9da5df862994f25ce94ab2ee4df38b556ddddb3db093bf72",
+        "apache-2.0",
+        "Four-step image preset.",
+    ),
+    _FluxCheckpoint(
+        "dev",
+        17_246_524_772,
+        "8e91b68084b53a7fc44ed2a3756d821e355ac1a7b6fe29be760c1db532f3d88a",
+        "flux-1-dev-non-commercial-license",
+        "Twenty-step preset. Review the non-commercial license.",
+    ),
+)
+_FLUX_REPOS = {model.repo.lower(): model for model in _FLUX}
 
 
 # Offline estimates based on one example variant. Always fetch fresh sizes,
@@ -117,6 +155,19 @@ _CATALOG = (
         "sd_xl_base_1.0.safetensors",
         6_938_078_334,
         "checkpoints",
+    ),
+    *(
+        _Suggestion(
+            model.repo,
+            f"FLUX.1 {model.variant.title()} · FP8",
+            "image",
+            "ComfyUI only. GPU recommended. " + model.note,
+            model.license,
+            model.filename,
+            model.size,
+            "checkpoints",
+        )
+        for model in _FLUX
     ),
     _Suggestion(
         "latent-consistency/lcm-lora-sdv1-5",
@@ -446,6 +497,9 @@ def _fit(item, hw: dict, installed=False) -> dict:
         return verdict("unlikely", "Insufficient disk space including a 256 MiB reserve.")
     if item.category not in ("gguf", "checkpoints"):
         return verdict("unknown", "Component only. Memory depends on the complete workflow.")
+    flux = item.repo.lower() in _FLUX_REPOS
+    if flux and not hw.get("gpus"):
+        return verdict("unknown", "ComfyUI only. A capable GPU is recommended for FLUX.1.")
     available = hw.get("available")
     if not hw.get("ram") or available is None:
         return verdict("unknown", "Available memory could not be measured.")
@@ -453,7 +507,12 @@ def _fit(item, hw: dict, installed=False) -> dict:
         need = chat_memory(item.size)
         budget, capacity, label = available, hw["ram"], "RAM"
         detail = "CPU estimate at a 2,048-token context"
-    elif item.kind == "image" and hw.get("sd_cli") and (hw.get("sd_cpu") or not hw["gpus"]):
+    elif (
+        not flux
+        and item.kind == "image"
+        and hw.get("sd_cli")
+        and (hw.get("sd_cpu") or not hw["gpus"])
+    ):
         need = item.size + max(3 * _GIB, item.size // 2)
         budget, capacity, label = available, hw["ram"], "RAM"
         detail = "CPU estimate at 512 × 512. Rendering can be slow"
@@ -598,9 +657,32 @@ class _Artifact:
             stem = "t5-base"
         return f"{stem}-{self.id[:16]}.{self.format}"
 
+    @property
+    def flux_variant(self):
+        preset = _FLUX_REPOS.get(self.repo.lower())
+        if (
+            preset
+            and self.kind == "image"
+            and self.file == preset.filename
+            and self.size == preset.size
+            and self.sha256 == preset.sha256
+        ):
+            return preset.variant
+        return ""
+
     def describe(self, hw, path=None):
+        details = {}
+        if self.kind == "image" and self.category == "checkpoints":
+            family = (
+                checkpoint_family(path) if path else ("flux1" if self.flux_variant else "unknown")
+            )
+            details["family"] = family
+            details["comfy_only"] = bool(self.flux_variant) or family not in SD_CHECKPOINTS
+            if self.flux_variant and family == "flux1":
+                details["fluxVariant"] = self.flux_variant
         return {
             **asdict(self),
+            **details,
             "kind": "image" if self.kind == "lora" else self.kind,
             "id": self.id,
             "format": self.format,
@@ -674,6 +756,8 @@ def _artifacts(repo, data):
         raise ValueError("Only public, ungated repositories are supported.")
     card = data.get("cardData") or {}
     terms = card.get("license") if isinstance(card, dict) else None
+    if repo.lower() in _FLUX_REPOS and terms == "other":
+        terms = card.get("license_name", terms)
     if isinstance(terms, list):
         terms = ", ".join(filter(lambda s: isinstance(s, str), terms))
     if not isinstance(terms, str) or not terms.isprintable() or len(terms) > 100:
@@ -735,6 +819,8 @@ def _artifacts(repo, data):
                 terms,
             )
         except (KeyError, TypeError, ValueError):
+            continue
+        if item.repo.lower() in _FLUX_REPOS and not item.flux_variant:
             continue
         if item.category != "unclassified":
             yield item
@@ -870,6 +956,7 @@ class _ImageFile(NamedTuple):
     uid: str = ""
     digest: str = ""
     kind: str = "image"
+    flux_variant: str = ""
 
     def component(self) -> Component:
         return Component.inspect(self.category, self.path, self.uid, self.digest)
@@ -896,6 +983,7 @@ class ModelHub:
         self._lock = threading.RLock()
         self._writer = threading.Lock()
         self._offers = {}
+        self._flux_checked = {}
         self._process = self._model_id = self._key = None
         self._tested = False
         self._gpu_time, self._gpus = float("-inf"), []
@@ -1015,7 +1103,9 @@ class ModelHub:
             try:
                 item, path = self._installed(manifest.stem)
                 if item.category == "checkpoints" and item.kind == "image":
-                    yield _ImageFile(item.category, path, item.id, item.sha256)
+                    yield _ImageFile(
+                        item.category, path, item.id, item.sha256, flux_variant=item.flux_variant
+                    )
                 elif item.category in ("loras", "vae") and item.kind in ("image", "other", "lora"):
                     yield _ImageFile(item.category, path, item.id, item.sha256)
                 elif item.category in ("checkpoints", "loras", "vae") and item.kind in (
@@ -1032,10 +1122,14 @@ class ModelHub:
                     continue
                 yield _ImageFile(category, path)
 
-    def image_index(self, names: dict[str, set[str]] | None = None) -> dict:
+    def image_index(
+        self,
+        names: dict[str, set[str]] | None = None,
+        *,
+        verify_flux: str = "",
+        cancelled: Callable[[], bool] = lambda: False,
+    ) -> dict:
         """Look up local families without building paths from client or service input."""
-        from .image_family import inspect_file
-
         result = {"loras": [], "vae": [], "checkpoints": []}
         for file in self._image_files():
             category, path = file.category, file.path
@@ -1049,7 +1143,12 @@ class ModelHub:
                         continue
                     entry = {"label": path.name, "kind": file.kind}
                 elif category == "checkpoints":
-                    entry = {"id": file.uid, "label": path.name, "family": inspect_file(path)}
+                    family = checkpoint_family(path)
+                    if names is None and (file.flux_variant or family not in SD_CHECKPOINTS):
+                        continue
+                    entry = {"id": file.uid, "label": path.name, "family": family}
+                    if file.flux_variant and family == "flux1":
+                        entry["fluxVariant"] = file.flux_variant
                 else:
                     entry = file.component().describe()
             except (ValueError, OSError):
@@ -1060,7 +1159,42 @@ class ModelHub:
             entries.append(entry)
         for entries in result.values():
             entries.sort(key=lambda entry: entry["label"].casefold())
+        if verify_flux:
+            rows = result["checkpoints"]
+            if len(rows) != 1 or rows[0].get("fluxVariant") != verify_flux:
+                raise GenerationError(
+                    "Choose the matching FLUX.1 FP8 checkpoint from Model library."
+                )
+            self._verify_flux(rows[0]["id"], cancelled)
         return result
+
+    def _verify_flux(self, uid, cancelled):
+        """Hash once per session and again after any change in file identity."""
+        with self._writing():
+            try:
+                item, path = self._installed(uid)
+
+                def identity():
+                    info = path.lstat()
+                    return (
+                        uid,
+                        info.st_dev,
+                        info.st_ino,
+                        info.st_size,
+                        info.st_mtime_ns,
+                        info.st_ctime_ns,
+                    )
+
+                stamp = identity()
+                if self._flux_checked.get(item.flux_variant) != stamp:
+                    self._verify(item, path, cancelled)
+                    if stamp != identity():
+                        raise ValueError("Checkpoint changed during verification.")
+                    self._flux_checked[item.flux_variant] = stamp
+            except (OSError, ValueError):
+                raise GenerationError(
+                    "FLUX.1 verification failed. Check the installed file or download it again."
+                ) from None
 
     def image_components(self) -> dict:
         """Only the opaque ID and display information cross the UI boundary."""
@@ -1261,8 +1395,12 @@ class ModelHub:
                 item.kind != "image"
                 or item.category != "checkpoints"
                 or item.format != "safetensors"
+                or item.flux_variant
+                or checkpoint_family(path) not in SD_CHECKPOINTS
             ):
-                raise ValueError("Select a full image SafeTensors checkpoint.")
+                raise ValueError(
+                    "Select a full SD image checkpoint. FLUX.1 presets require ComfyUI."
+                )
             executable = _tool("sd-cli")
             if executable is None:
                 raise RuntimeError("Install sd-cli or use a desktop build with the image runtime.")

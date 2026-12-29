@@ -37,11 +37,17 @@ export function viewSwitch(draft, family, redraw) {
   );
   tabs.classList.add("studio-switch");
   tabs.setAttribute("aria-label", "Image controls");
+  const profile =
+    draft.fluxVariant === "dev"
+      ? "FLUX.1 Dev"
+      : draft.fluxVariant
+        ? "FLUX.1 Schnell"
+        : familyLabel(family);
   return box(
     "row wrap",
     tabs,
     spacer(),
-    chip(custom ? "Custom workflow" : draft.model ? familyLabel(family) : "Choose model"),
+    chip(custom ? "Custom workflow" : draft.model ? profile : "Choose model"),
   );
 }
 
@@ -51,6 +57,10 @@ function settingsText(draft, prefs) {
     "CFG " + draft.cfg,
     draft.seed === -1 ? "Random seed" : "Seed " + draft.seed,
   ];
+  if (draft.fluxVariant) {
+    if (draft.fluxVariant === "dev") parts.push("Guidance " + draft.fluxGuidance);
+    return parts.join(" · ");
+  }
   if (prefs.sampler) parts.push(prefs.sampler.replaceAll("_", " ").toUpperCase());
   if (prefs.scheduler) parts.push(prefs.scheduler);
   if (prefs.clipSkip) parts.push("CLIP skip " + prefs.clipSkip);
@@ -64,7 +74,7 @@ export function simplePresets(draft, available, inventory, redraw) {
   const prefs = samplerSettings(draft);
   const base = checkpointFamily(available, draft.model);
   const lcm = findLcm(available, draft.model, inventory);
-  const presets = qualityPresets(base, prefs.sampler);
+  const presets = qualityPresets(base, prefs.sampler, draft.fluxVariant);
   const buttons = box("row studio-quality");
   const active = presets.find((item) => item.steps === draft.steps && item.cfg === draft.cfg);
   for (const preset of presets) {

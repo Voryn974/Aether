@@ -133,7 +133,11 @@ def templates(inventory: list[dict] | None = None) -> dict:
 
 def _builtin(call: Call, kind: str) -> dict:
     info = call.send("/api/object_info/" + kind, timeout=6)[kind]
-    if info.get("python_module") != "nodes":
+    module = {
+        "EmptySD3LatentImage": "comfy_extras.nodes_sd3",
+        "FluxGuidance": "comfy_extras.nodes_flux",
+    }.get(kind, "nodes")
+    if info.get("python_module") != module or info.get("api_node"):
         raise GenerationError(
             "Could not confirm a built-in node. Use a clean, current ComfyUI installation."
         )
@@ -163,7 +167,7 @@ def _component_names(call, category):
     return {hashlib.sha256(f"comfy/{category}/{name}".encode()).hexdigest(): name for name in names}
 
 
-def _reported_family(call, category, name, local):
+def _reported_family(call, category, name, local, *, flux_variant=""):
     """Only inspect metadata for a name returned by the built-in model loader."""
     from .image_family import from_metadata
 
@@ -173,7 +177,15 @@ def _reported_family(call, category, name, local):
     except GenerationError:
         # ComfyUI reports 404 for valid weights that have no metadata.
         call.check()
+        if flux_variant:
+            raise GenerationError(
+                "Cannot confirm this FLUX.1 checkpoint in ComfyUI. Scan again."
+            ) from None
         return local
+    if flux_variant and data.get("modelspec.architecture") != f"Flux.1-{flux_variant}":
+        raise GenerationError(
+            "ComfyUI returned a different FLUX.1 variant. Check the model folders."
+        )
     reported = from_metadata(data)
     if reported == "unknown":
         return local
@@ -225,7 +237,7 @@ def components(call: Call, image_index=None, selection=None) -> dict:
         rows = []
         for uid, name in group.items():
             known = local.get((category, name), {})
-            if known.get("kind") in ("audio", "video"):
+            if known.get("kind") in ("audio", "video") or known.get("family") == "split":
                 if selection is not None:
                     raise GenerationError("Choose image weights for the selected workflow.")
                 continue
@@ -238,6 +250,8 @@ def components(call: Call, image_index=None, selection=None) -> dict:
             entry = {"id": uid, "label": name, "family": family}
             if category != "checkpoints":
                 entry["source"] = "comfy"
+            elif family == "flux1" and known.get("fluxVariant"):
+                entry["fluxVariant"] = known["fluxVariant"]
             rows.append(entry)
         result[category] = rows
     return result
@@ -253,14 +267,16 @@ def _number(value, low, high):
 
 def _options(model, prompt, options):
     seed = options.get("seed", -1)
+    variant = options.get("fluxVariant")
+    flux = isinstance(variant, str) and variant in image_options.FLUX_STEPS
     values = {
         "prompt": prompt,
         "model": model,
         "negative": options.get("negative", ""),
         "width": options.get("width", 512),
         "height": options.get("height", 512),
-        "steps": options.get("steps", 24),
-        "cfg": options.get("cfg", 7),
+        "steps": options.get("steps", image_options.FLUX_STEPS[variant] if flux else 24),
+        "cfg": options.get("cfg", 1 if flux else 7),
         "seed": seed,
     }
     if not _integer(seed, -1, 4294967295):
@@ -269,6 +285,8 @@ def _options(model, prompt, options):
         values["seed"] = secrets.randbits(32)
     if not all(_integer(values[k], 256, 1536, 8) for k in ("width", "height")):
         raise GenerationError("Use dimensions between 256 and 1536 in multiples of 8.")
+    if flux and (values["width"] % 16 or values["height"] % 16):
+        raise GenerationError("Choose FLUX.1 dimensions in multiples of 16.")
     if not _integer(values["steps"], 1, 100) or not _number(values["cfg"], 0, 30):
         raise GenerationError("Choose 1–100 steps and a guidance scale from 0 to 30.")
     if not isinstance(values["negative"], str) or len(values["negative"]) > 4096:
@@ -563,17 +581,61 @@ def _configure_starter(call, graph, controls, image_index):
         graph["6"] = _node("VAEDecodeTiled", **decode, **values)
 
 
-def _check_image_files(graph, image_index):
-    """Shared loader folders can contain audio checkpoints and video decoders."""
+def _check_image_files(call, graph, controls, image_index):
+    """A shared loader can contain audio, video and transformer-only weights."""
     wanted = {"checkpoints": set(), "vae": set()}
     for node in graph.values():
         if node["class_type"] == "CheckpointLoaderSimple":
             wanted["checkpoints"].add(node["inputs"]["ckpt_name"])
         elif node["class_type"] == "VAELoader":
             wanted["vae"].add(node["inputs"]["vae_name"])
-    for group in image_index(wanted).values():
-        if any(entry.get("kind") in ("audio", "video") for entry in group):
+    variant = controls.flux_variant if controls else ""
+    if variant:
+        if image_index is None:
+            raise GenerationError("Select a verified FLUX.1 download from Model library.")
+        call.progress(0.1, "Checking the FLUX.1 checkpoint…")
+        index = image_index(wanted, verify_flux=variant, cancelled=call.cancelled)
+    else:
+        index = image_index(wanted) if image_index is not None else {}
+    for group in index.values():
+        if any(
+            entry.get("kind") in ("audio", "video") or entry.get("family") == "split"
+            for entry in group
+        ):
             raise GenerationError("Choose an image checkpoint and compatible image decoder.")
+    known = {row["label"]: row for row in index.get("checkpoints", [])}
+    for name in wanted["checkpoints"]:
+        local = known.get(name, {})
+        family = local.get("family", "unknown")
+        if variant and (local.get("fluxVariant") != variant or family != "flux1"):
+            raise GenerationError(
+                "Select the matching verified FLUX.1 FP8 download and scan ComfyUI again."
+            )
+        family = _reported_family(call, "checkpoints", name, family, flux_variant=variant)
+        if family not in image_options.SD_CHECKPOINTS and not (variant and family == "flux1"):
+            raise GenerationError(
+                "Unsupported checkpoint for this workflow. Choose SD 1.5, SDXL or a verified FLUX.1 preset."
+            )
+
+
+def _flux_starter(call, graph, controls):
+    """Only add these built-in nodes after verifying the original image starter and weights."""
+    sampler = graph["5"]["inputs"]
+    sampler.update(sampler_name="euler", scheduler="simple", cfg=1)
+    if not controls.init_image:
+        # FLUX requires a 16-channel latent. VAEEncode supplies it for image-to-image.
+        fields = _builtin(call, "EmptySD3LatentImage")
+        if set(fields) != {"width", "height", "batch_size"}:
+            raise GenerationError("This ComfyUI version needs different FLUX latent inputs.")
+        graph["4"]["class_type"] = "EmptySD3LatentImage"
+    if controls.flux_variant == "dev":
+        fields = _builtin(call, "FluxGuidance")
+        if set(fields) != {"conditioning", "guidance"}:
+            raise GenerationError("This ComfyUI version needs different FLUX guidance inputs.")
+        graph["15"] = _node(
+            "FluxGuidance", conditioning=sampler["positive"], guidance=controls.flux_guidance
+        )
+        sampler["positive"] = ["15", 0]
 
 
 def _initial_image(call, graph, controls, resolve_image):
@@ -651,8 +713,10 @@ def generate(
     if image_options.IMAGE_FIELDS.intersection(options):
         controls = image_options.parse(options, comfy=True)
         _configure_starter(call, graph, controls, image_index)
-    if mode == "image" and image_index is not None:
-        _check_image_files(graph, image_index)
+    if mode == "image":
+        _check_image_files(call, graph, controls, image_index)
+        if controls and controls.flux_variant:
+            _flux_starter(call, graph, controls)
     if controls and controls.init_image:
         _initial_image(call, graph, controls, resolve_image)
     call.progress(0.15, "Sending workflow to ComfyUI…")

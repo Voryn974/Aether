@@ -6,6 +6,8 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Added
 
+- Search public image LoRAs by keyword or browse an exact repository. Aether shows the search term before sending it to Hugging Face.
+- Added ComfyUI presets for the verified all-in-one FLUX.1 Schnell and Dev FP8 checkpoints. The library omits their transformer-only variants.
 - Added local image-to-image rendering through ComfyUI and the bundled image engine. Aether strips camera metadata and previews the starting image before submission.
 - Added up to three weighted LoRAs, an optional VAE, sampler and scheduler choices, CLIP skip, VAE tiling and a dedicated LoRA browser for public Hugging Face downloads.
 - Added model family checks before rendering. Known checkpoint and adapter conflicts are blocked. Unknown combinations need a fresh acknowledgment.
@@ -25,7 +27,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 ### Fixed
 
 - Windows Setup checks the Microsoft Visual C++ v14 x64 runtime and offers official instructions if components are missing. Hardware now identifies affected local engines. Use version 14.44 or later.
-
+- Fixed an installer compilation error caused by the Windows prerequisite message.
 - A custom image workflow could disagree with the checkpoint named in the review. Aether now rejects conflicting checkpoint selections.
 - A changed graphics device at an existing backend slot now needs a new selection. CPU-only jobs skip the GPU probe.
 - Improved adapter detection for mixed repositories and individually tagged LoRA downloads. Local imports are staged before they appear in the library.

@@ -14,11 +14,44 @@ const familyLabels = new Map([
 ]);
 
 export function familyLabel(family) {
+  if (family === "split") return "Incomplete checkpoint";
   return family === "conflict" ? "Conflicting data" : familyLabels.get(family) || "Unknown";
 }
 
 export function checkpointFamily(available, id) {
   return available?.checkpoints?.find((item) => item.id === id)?.family;
+}
+
+export const isFlux = (family) => ["flux", "flux1", "flux2"].includes(family);
+
+export function verifiedFlux(available, id) {
+  const entry = available?.checkpoints?.find((item) => item.id === id);
+  return entry?.family === "flux1" && ["dev", "schnell"].includes(entry.fluxVariant)
+    ? entry.fluxVariant
+    : "";
+}
+
+// Save separate controls for the standard, FLUX.1 Dev and Schnell starters.
+// Switching away and back must preserve the user's original guidance and prompt.
+export function selectProfile(draft, available) {
+  const variant = draft.provider === "comfy" ? verifiedFlux(available, draft.model) : "";
+  const previous = draft.fluxVariant || "";
+  if (previous === variant) return;
+  const { steps, cfg, negative, vary, end, fluxGuidance } = draft;
+  const profiles = (draft.profiles ??= {});
+  profiles[previous || "standard"] = { steps, cfg, negative, vary, end, fluxGuidance };
+  Object.assign(
+    draft,
+    profiles[variant || "standard"] ?? {
+      steps: variant === "schnell" ? 4 : variant === "dev" ? 20 : 24,
+      cfg: variant ? 1 : 7,
+      negative: "",
+      vary: "seed",
+      end: 12,
+      fluxGuidance: 3.5,
+    },
+  );
+  draft.fluxVariant = variant;
 }
 
 export function compareFamilies(base, adapter) {
@@ -48,10 +81,14 @@ export function checkLoras(available, model, loras = []) {
           " adapter",
       };
     const prefix = "LoRA " + (index + 1) + " · ";
-    if (status === "Compatible") return {status, summary: prefix + status + " · " + familyLabel(adapter)};
+    if (status === "Compatible")
+      return { status, summary: prefix + status + " · " + familyLabel(adapter) };
     if (status === "Unknown" && !familyLabels.has(adapter))
-      return {status, summary: prefix + "Unknown family · " + familyLabel(base) + " checkpoint"};
-    return {status, summary: prefix + status + " · " + familyLabel(adapter) + " with " + familyLabel(base)};
+      return { status, summary: prefix + "Unknown family · " + familyLabel(base) + " checkpoint" };
+    return {
+      status,
+      summary: prefix + status + " · " + familyLabel(adapter) + " with " + familyLabel(base),
+    };
   });
 }
 
@@ -72,7 +109,7 @@ export function preferredLora(available, model, selected) {
 }
 
 export function imageSizes(base) {
-  return base === "sdxl" || base === "sdxl-refiner"
+  return base === "sdxl" || base === "sdxl-refiner" || base === "flux1"
     ? [
         ["1∶1", 1024, 1024],
         ["4∶5", 768, 960],
@@ -88,25 +125,37 @@ export function imageSizes(base) {
 }
 
 // Presets only change steps and guidance. Switching views never applies one.
-export function qualityPresets(base, sampler) {
+export function qualityPresets(base, sampler, variant) {
   const settings =
-    sampler === "lcm"
+    variant === "schnell"
       ? [
+          [1, 1],
+          [2, 1],
           [4, 1],
-          [6, 1],
-          [8, 1],
         ]
-      : base === "sdxl" || base === "sdxl-refiner"
+      : variant === "dev"
         ? [
-            [16, 5],
-            [28, 5.5],
-            [40, 6],
+            [12, 1],
+            [20, 1],
+            [28, 1],
           ]
-        : [
-            [12, 6],
-            [24, 7],
-            [36, 7.5],
-          ];
+        : sampler === "lcm"
+          ? [
+              [4, 1],
+              [6, 1],
+              [8, 1],
+            ]
+          : base === "sdxl" || base === "sdxl-refiner"
+            ? [
+                [16, 5],
+                [28, 5.5],
+                [40, 6],
+              ]
+            : [
+                [12, 6],
+                [24, 7],
+                [36, 7.5],
+              ];
   return ["Fast", "Balanced", "Detailed"].map((name, i) => ({
     name,
     steps: settings[i][0],
