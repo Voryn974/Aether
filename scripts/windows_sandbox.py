@@ -18,8 +18,11 @@ if not __package__ and not getattr(sys, "frozen", False):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from aether.model_files import (
+    LOCAL_SOURCE,
     MANAGED_NAME,
     UNAVAILABLE_ATTRIBUTES,
+    local_checkpoint,
+    local_checkpoint_name,
     safetensors_category,
     weights_name,
 )
@@ -146,7 +149,11 @@ def _manifest(path: Path) -> dict:
         or type(item["size"]) is not int
         or item["size"] < 9
         or not re.fullmatch("[a-f0-9]{64}", item["sha256"])
-        or not re.fullmatch("[a-f0-9]{40}", item["revision"])
+        or (
+            not local_checkpoint(item["repo"], item["revision"], item["file"], item["kind"])
+            if item["repo"] == LOCAL_SOURCE
+            else not re.fullmatch("[a-f0-9]{40}", item["revision"])
+        )
         or not item["file"].lower().endswith((".gguf", ".safetensors"))
     ):
         raise ValueError("Invalid Aether library metadata.")
@@ -168,8 +175,11 @@ def _weights(folder: Path, index: list, kind: str, suffix: str) -> tuple[int, in
             and safetensors_category(item["repo"], item["file"], kind) != "checkpoints"
         ):
             continue
-        stem = item["file"].split("/")[-1].rsplit(".", 1)[0][:100]
-        name = f"{stem}-{identifier[:16]}.{suffix}"
+        if item["repo"] == LOCAL_SOURCE:
+            name = local_checkpoint_name(item["file"], identifier)
+        else:
+            stem = item["file"].split("/")[-1].rsplit(".", 1)[0][:100]
+            name = f"{stem}-{identifier[:16]}.{suffix}"
         if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.+-]*", name) or name in expected:
             raise ValueError("Invalid or duplicate weight filename.")
         expected[name] = item["size"]

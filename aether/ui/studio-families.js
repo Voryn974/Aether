@@ -11,6 +11,7 @@ const familyLabels = new Map([
   ["flux1", "FLUX.1"],
   ["flux2", "FLUX.2"],
   ["wan", "Wan"],
+  ["zimage", "Z-Image"],
 ]);
 
 export function familyLabel(family) {
@@ -30,6 +31,11 @@ function fluxProfile(entry) {
     : "";
 }
 
+export function verifiedZImage(available, id) {
+  const entry = available?.checkpoints?.find((item) => item.id === id);
+  return !!(entry?.zImage && entry.family === "zimage" && entry.files?.length === 3);
+}
+
 export function verifiedFlux(available, id) {
   return fluxProfile(available?.checkpoints?.find((item) => item.id === id));
 }
@@ -39,6 +45,11 @@ export function checkpointProblem(entry, provider = "comfy", custom = false) {
   const family = entry?.family ?? "unknown";
   if (["sd15", "sd2", "sdxl", "unknown"].includes(family)) return "";
   if (family === "split") return "Select a complete checkpoint with text encoders and a VAE.";
+  if (family === "zimage") {
+    if (provider !== "comfy" || !entry.zImage || entry.files?.length !== 3)
+      return "Install all three Z-Image Turbo files in Model library → File sets and connect ComfyUI.";
+    return custom ? "Restore the Z-Image Turbo starter to use this model." : "";
+  }
   if (isFlux(family)) {
     if (provider !== "comfy" || !fluxProfile(entry))
       return "Choose a verified all-in-one FLUX.1 Schnell or Dev checkpoint from Model library and connect ComfyUI.";
@@ -49,7 +60,7 @@ export function checkpointProblem(entry, provider = "comfy", custom = false) {
   );
 }
 
-function alignFluxSize(draft) {
+function alignLatentSize(draft) {
   const { width, height } = draft;
   if ([width, height].every((n) => n >= 256 && n <= 1536 && n % 16 === 0)) return;
   // Preserve the aspect ratio of the SD 1.x widescreen preset, including a swapped orientation.
@@ -63,27 +74,76 @@ function alignFluxSize(draft) {
   draft.height = align(height);
 }
 
-// Save separate controls for the standard, FLUX.1 Dev and Schnell starters.
+// Curated Turbo checkpoints carry a content identity from the model library.
+// A filename, a similarly named LoRA or an SDXL family hint alone is insufficient.
+export function verifiedTurbo(available, id) {
+  const entry = available?.checkpoints?.find((item) => item.id === id);
+  if (entry?.turboVariant === "sd" && entry.family === "sd2") return "sd";
+  if (entry?.turboVariant === "sdxl" && entry.family === "sdxl") return "sdxl";
+  return "";
+}
+
+export function turboLabel(variant) {
+  return variant === "sdxl" ? "SDXL Turbo" : "SD Turbo";
+}
+
+export function turboSampler(variant) {
+  return { sampler: variant === "sdxl" ? "euler_ancestral" : "euler", scheduler: "simple", clipSkip: 0 };
+}
+
+export const turboDefaults = Object.freeze({
+  width: 512,
+  height: 512,
+  steps: 2,
+  cfg: 1,
+  negative: "",
+  vary: "seed",
+  end: 4,
+});
+
+export const zImageDefaults = Object.freeze({
+  width: 1024,
+  height: 1024,
+  steps: 9,
+  cfg: 1,
+  negative: "",
+  vary: "seed",
+  end: 12,
+});
+
+// Save separate controls for the standard, Turbo and FLUX.1 starters.
 // Switching away and back must preserve the user's original guidance and prompt.
 export function selectProfile(draft, available) {
   const variant = draft.provider === "comfy" ? verifiedFlux(available, draft.model) : "";
-  const previous = draft.fluxVariant || "";
-  if (previous === variant) return;
+  const turbo = ["diffusion", "comfy"].includes(draft.provider)
+    ? verifiedTurbo(available, draft.model)
+    : "";
+  const zImage = draft.provider === "comfy" && verifiedZImage(available, draft.model);
+  const previous = draft.fluxVariant || draft.turboVariant || (draft.zImage ? "zimage" : "standard");
+  const next = variant || turbo || (zImage ? "zimage" : "standard");
+  if (previous === next) return;
   const { width, height, steps, cfg, negative, vary, end, fluxGuidance } = draft;
   const profiles = (draft.profiles ??= {});
-  profiles[previous || "standard"] = { width, height, steps, cfg, negative, vary, end, fluxGuidance };
+  profiles[previous] = { width, height, steps, cfg, negative, vary, end, fluxGuidance };
   Object.assign(
     draft,
-    profiles[variant || "standard"] ?? {
-      steps: variant === "schnell" ? 4 : variant === "dev" ? 20 : 24,
-      cfg: variant ? 1 : 7,
-      negative: "",
-      vary: "seed",
-      end: 12,
-      fluxGuidance: 3.5,
-    },
+    profiles[next] ??
+      (zImage
+        ? zImageDefaults
+        : turbo
+          ? turboDefaults
+          : {
+              steps: variant === "schnell" ? 4 : variant === "dev" ? 20 : 24,
+              cfg: variant ? 1 : 7,
+              negative: "",
+              vary: "seed",
+              end: 12,
+              fluxGuidance: 3.5,
+            }),
   );
-  if (variant) alignFluxSize(draft);
+  draft.turboVariant = turbo;
+  draft.zImage = zImage;
+  if (variant || zImage) alignLatentSize(draft);
   draft.fluxVariant = variant;
 }
 
@@ -178,7 +238,7 @@ export function preferredLora(available, model, selected) {
 }
 
 export function imageSizes(base) {
-  return base === "sdxl" || base === "sdxl-refiner" || base === "flux1"
+  return base === "sdxl" || base === "sdxl-refiner" || base === "flux1" || base === "zimage"
     ? [
         ["1∶1", 1024, 1024],
         ["4∶5", 768, 960],

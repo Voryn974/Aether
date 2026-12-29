@@ -24,6 +24,8 @@ COMFY_FOLDERS = (
 # A downloaded filename contains an ID suffix. Never silently treat an orphaned
 # or damaged library entry as a manually added, unverified component.
 MANAGED_NAME = re.compile(r"-[0-9a-f]{16}\.safetensors\Z", re.I)
+# Reserved source in the private index. A Hub repository always has an owner/name.
+LOCAL_SOURCE = "local"
 _COMPONENT = re.compile(r"(?:^|[-._+])(loras?|vae)(?=[-._+]|$)", re.I)
 
 
@@ -37,8 +39,27 @@ def weights_name(name) -> bool:
     )
 
 
+def local_checkpoint(repo: str, revision: str, filename: str, kind: str) -> bool:
+    """Local records contain only a basename and never claim a Hub revision."""
+    return (
+        repo == LOCAL_SOURCE
+        and revision == ""
+        and kind == "image"
+        and weights_name(filename)
+        and not re.search(r"-\d+-of-\d+\.", filename, re.I)
+    )
+
+
+def local_checkpoint_name(filename: str, identifier: str) -> str:
+    # Preserve the original basename in the UI, keep engine filenames portable.
+    stem = re.sub(r"[ ()]", "_", filename.rsplit(".", 1)[0][:100])
+    return f"{stem}-{identifier[:16]}.safetensors"
+
+
 def safetensors_category(repo: str, filename: str, kind: str) -> str:
     """Classify Hub artifacts conservatively. Format and integrity checks are separate."""
+    if repo == LOCAL_SOURCE and kind == "image":
+        return "checkpoints"
     if kind == "lora":
         return "loras" if "/" not in filename else "unclassified"
     parts = filename.lower().split("/")

@@ -261,9 +261,9 @@ export function promptField(draft, label, target) {
 }
 
 function dimensions(draft, custom, base) {
-  const sizes = imageSizes(base);
+  const sizes = imageSizes(draft.turboVariant ? "sd2" : base);
   const max = draft.provider === "diffusion" ? 1024 : 1536;
-  const step = draft.fluxVariant ? 16 : 8;
+  const step = draft.fluxVariant || draft.zImage ? 16 : 8;
   const width = number("Width", draft, "width", 256, max, step);
   const height = number("Height", draft, "height", 256, max, step);
   const inputs = box("studio-size", width, height);
@@ -309,11 +309,16 @@ function dimensions(draft, custom, base) {
     variation.hidden = draft.iterations < 2;
     if (variation.hidden) return;
     const vary = menu(
-      [["seed", "Seed +1"], ...(draft.fluxVariant ? [] : [["cfg", "Guidance"]]), ["steps", "Steps"]],
+      [
+        ["seed", "Seed +1"],
+        ...(draft.fluxVariant || draft.zImage ? [] : [["cfg", "Guidance"]]),
+        ["steps", "Steps"],
+      ],
       draft.vary,
       (value) => {
         draft.vary = value;
-        draft.end = value === "steps" ? (draft.fluxVariant === "schnell" ? 1 : 40) : 12;
+        draft.end =
+          value === "steps" ? (draft.fluxVariant === "schnell" ? 1 : draft.turboVariant ? 4 : 40) : 12;
         options();
       },
     );
@@ -343,6 +348,7 @@ function dimensions(draft, custom, base) {
 export function imageSettings(draft, base) {
   const custom = draft.provider === "comfy" && !!draft.workflow;
   const flux = draft.fluxVariant;
+  const fixed = flux || draft.zImage;
   const negative = input("What to avoid…", draft.negative);
   negative.maxLength = 4096;
   negative.oninput = () => (draft.negative = negative.value);
@@ -352,18 +358,22 @@ export function imageSettings(draft, base) {
     seed.querySelector("input").value = draft.seed;
   });
   const summary = hint();
-  const guidance = flux
+  const guidance = fixed
     ? flux === "dev"
       ? number("FLUX guidance", draft, "fluxGuidance", 0, 10, 0.1)
       : null
     : number("Guidance", draft, "cfg", 0, 30, 0.01);
   const settings = stack(
-    flux ? null : promptField(draft, "Negative prompt", negative),
+    fixed ? null : promptField(draft, "Negative prompt", negative),
     box("row studio-seed", seed, roll),
     box("pair", number("Steps", draft, "steps", 1, 100), guidance),
-    flux
-      ? hint("FLUX.1 uses Euler, the Simple scheduler and fixed CFG 1. No negative prompt or CLIP skip.")
-      : null,
+    draft.zImage
+      ? hint("Z-Image Turbo uses RES multistep, Simple and CFG 1. No negative prompt or CLIP skip.")
+      : flux
+        ? hint(
+            "FLUX.1 uses Euler, the Simple scheduler and fixed CFG 1. No negative prompt or CLIP skip.",
+          )
+        : null,
   );
   const sync = () =>
     (summary.textContent =
@@ -372,7 +382,7 @@ export function imageSettings(draft, base) {
       (Number.isFinite(draft.cfg) ? draft.cfg : "–"));
   settings.addEventListener("input", sync);
   sync();
-  if (!custom && !flux) {
+  if (!custom && !fixed) {
     const prefs = samplerSettings(draft);
     const sampler = menu(samplers, prefs.sampler, (v) => (prefs.sampler = v));
     sampler.name = "sampler";
@@ -511,7 +521,7 @@ export function componentsPanel(draft, available, actions) {
     summary.classList.toggle("warn", !!conflict || unknown);
     summary.textContent =
       (loras.length ? String(loras.length) + " · " + status : "No LoRA") +
-      (prefs.vae && !draft.fluxVariant ? " · VAE" : "");
+      (prefs.vae && !draft.fluxVariant && !draft.zImage ? " · VAE" : "");
     add.disabled = loras.length >= 3 || available.loras.every((v) => loras.some((l) => l.id === v.id));
     slots.replaceChildren();
     for (const [index, item] of loras.entries()) {
@@ -575,7 +585,7 @@ export function componentsPanel(draft, available, actions) {
   const buttons = box(
     "row wrap studio-component-actions",
     add,
-    draft.fluxVariant ? null : btn("Train LoRA", "sliders", actions.train, "subtle"),
+    draft.fluxVariant || draft.zImage ? null : btn("Train LoRA", "sliders", actions.train, "subtle"),
   );
   const section = stack(
     row(
@@ -586,9 +596,11 @@ export function componentsPanel(draft, available, actions) {
     matching,
     slots,
     buttons,
-    draft.fluxVariant
-      ? hint("FLUX.1 uses the VAE included with this checkpoint.")
-      : field("VAE decoder", vae),
+    draft.zImage
+      ? hint("Z-Image Turbo uses its matched decoder and model-only LoRAs.")
+      : draft.fluxVariant
+        ? hint("FLUX.1 uses the VAE included with this checkpoint.")
+        : field("VAE decoder", vae),
     make("label", "studio-tiling", tiling, "Tile VAE decoding to reduce memory use"),
   );
   if (direct) {
@@ -625,7 +637,7 @@ export function labelsFor(options, available) {
   if (options.vae)
     items.push("VAE · " + (available.vae.find((v) => v.id === options.vae)?.label || "Unavailable"));
   const controls = [
-    samplers.find(([key]) => key === options.sampler)?.[1],
+    options.zImage ? "RES multistep" : samplers.find(([key]) => key === options.sampler)?.[1],
     schedulers.find(([key]) => key === options.scheduler)?.[1],
     options.clipSkip ? "CLIP skip " + options.clipSkip : null,
     options.vaeTiling ? "Tiled VAE" : null,

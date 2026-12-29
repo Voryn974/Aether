@@ -15,7 +15,16 @@ import {
   toast,
 } from "./kit.js";
 import { addLora } from "./studio-controls.js";
-import { checkpointFamily, familyLabel, findLcm, qualityPresets } from "./studio-families.js";
+import {
+  checkpointFamily,
+  familyLabel,
+  findLcm,
+  qualityPresets,
+  turboDefaults,
+  turboLabel,
+  turboSampler,
+  zImageDefaults,
+} from "./studio-families.js";
 import { samplerSettings } from "./studio-plan.js";
 
 export function viewSwitch(draft, family, redraw) {
@@ -37,12 +46,15 @@ export function viewSwitch(draft, family, redraw) {
   );
   tabs.classList.add("studio-switch");
   tabs.setAttribute("aria-label", "Image controls");
-  const profile =
-    draft.fluxVariant === "dev"
+  const profile = draft.zImage
+    ? "Z-Image Turbo"
+    : draft.fluxVariant === "dev"
       ? "FLUX.1 Dev"
       : draft.fluxVariant
         ? "FLUX.1 Schnell"
-        : familyLabel(family);
+        : draft.turboVariant
+          ? turboLabel(draft.turboVariant)
+          : familyLabel(family);
   return box(
     "row wrap",
     tabs,
@@ -68,6 +80,97 @@ function settingsText(draft, prefs) {
   if (prefs.tile) parts.push("Seamless " + prefs.tile.toUpperCase());
   if (prefs.vaeTiling) parts.push("Tiled VAE");
   return parts.join(" · ");
+}
+
+export function zImagePreset(draft, redraw) {
+  const action = btn(
+    "Reset Turbo",
+    "refresh",
+    () => {
+      Object.assign(draft, zImageDefaults);
+      redraw();
+    },
+    "subtle",
+  );
+  action.title = "Restore 1024 × 1024, 9 steps and seed variation";
+  return box(
+    "stack studio-presets studio-turbo",
+    row(heading("Z-Image Turbo"), spacer(), action),
+    hint(draft.steps + " steps · RES multistep · Simple · CFG 1"),
+    hint("Start at 1024 × 1024. Use Advanced to adjust steps and seed."),
+  );
+}
+
+export function turboPresets(draft, redraw, form) {
+  const prefs = samplerSettings(draft);
+  const defaults = turboSampler(draft.turboVariant);
+  const name = turboLabel(draft.turboVariant);
+  const sampler = defaults.sampler === "euler" ? "Euler" : "Euler ancestral";
+  const reset = btn(
+    "Reset Turbo",
+    "refresh",
+    async () => {
+      if (
+        draft.negative &&
+        !(await confirmAction(
+          "Reset Turbo settings?",
+          stack(
+            para(
+              "This clears the negative prompt and restores 512 × 512, 2 steps, CFG 1 and the recommended sampler. Your main prompt, reference image and components stay in place.",
+            ),
+          ),
+          "Reset Turbo",
+        ))
+      )
+        return;
+      if (!reset.isConnected) return;
+      Object.assign(draft, turboDefaults);
+      Object.assign(prefs, defaults);
+      redraw();
+    },
+    "subtle",
+  );
+  reset.title =
+    "Restore the 512 × 512 preset, 2 steps, CFG 1, seed variation and an empty negative prompt";
+  const steps = box("row studio-quality");
+  const help = hint();
+  for (const count of [1, 2, 3, 4]) {
+    const choose = btn(
+      count === 1 ? "1 step" : count + " steps",
+      null,
+      () => {
+        draft.steps = count;
+        redraw();
+      },
+      "size-option",
+    );
+    steps.append(choose);
+  }
+  function sync() {
+    const tuned =
+      draft.cfg === 1 &&
+      !draft.negative &&
+      Object.entries(defaults).every(([key, value]) => prefs[key] === value);
+    Array.from(steps.children).forEach((choose, index) => {
+      const count = index + 1;
+      choose.setAttribute("aria-pressed", String(draft.steps === count));
+      choose.disabled = !!draft.source && count * draft.strength < 1;
+      choose.title = choose.disabled ? "Increase denoise strength to use this step count." : "";
+    });
+    if (draft.source && draft.steps * draft.strength < 1)
+      help.textContent = "Increase steps or denoise strength to keep at least one denoising step.";
+    else
+      help.textContent =
+        tuned && draft.steps <= 4
+          ? sampler + " · Simple · CFG 1. Start at 512 × 512. Guidance is off at CFG 1."
+          : "Custom settings. Reset Turbo restores 512 × 512, 2 steps, " +
+            sampler +
+            ", Simple, CFG 1 and an empty negative prompt.";
+  }
+  form.addEventListener("input", sync);
+  form.addEventListener("change", sync);
+  sync();
+  return box("stack studio-presets studio-turbo", row(heading(name), spacer(), reset), steps, help);
 }
 
 export function simplePresets(draft, available, inventory, redraw) {

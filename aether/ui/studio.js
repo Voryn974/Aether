@@ -51,9 +51,18 @@ import {
   isFlux,
   namedLoras,
   selectProfile,
+  turboLabel,
   verifiedFlux,
+  verifiedTurbo,
+  verifiedZImage,
 } from "./studio-families.js";
-import { connectPanel, simplePresets, viewSwitch } from "./studio-presets.js";
+import {
+  connectPanel,
+  simplePresets,
+  turboPresets,
+  viewSwitch,
+  zImagePreset,
+} from "./studio-presets.js";
 import { pickedSource, sourceLabel, sourcePanel, sourceReview } from "./studio-source.js";
 import { pickSource, prepareSource } from "./studio-raster.js";
 
@@ -385,6 +394,20 @@ export function initStudio(ctx) {
     if (!item || draft.provider !== "comfy" || draft.workflow) return;
     const found = components.comfy?.[item.category]?.find((entry) => entry.label === item.name);
     if (!found) return;
+    if (item.extras) {
+      const addOns = item.extras.map((file) =>
+        components.comfy[file.category]?.find((component) => component.label === file.name),
+      );
+      const missing = item.extras.find((_, i) => !addOns[i]);
+      item.missing = missing?.name;
+      if (missing) return;
+      draft.model = found.id;
+      selectProfile(draft, components.comfy);
+      configureSet(
+        draft,
+        item.extras.map((file, i) => ({ category: file.category, id: addOns[i].id })),
+      );
+    }
     if (item.checkpoint) {
       const match = components.comfy.checkpoints.find((entry) => entry.label === item.checkpoint);
       if (!match) return;
@@ -393,6 +416,52 @@ export function initStudio(ctx) {
     delete draft.pending;
     if (!applyComponent(draft, item.category, found.id)) toast(loraFull);
     else toast("Selected " + found.label + " in ComfyUI.");
+  }
+
+  function configureSet(draft, extras) {
+    const prefs = samplerSettings(draft);
+    prefs.loras = [];
+    prefs.vae = "";
+    for (const part of extras) applyComponent(draft, part.category, part.id);
+  }
+
+  async function useSet([main, ...others], comfyOnly) {
+    if (!main || mediaJob || changingSource)
+      return toast("Finish the current Studio action before loading a set.");
+    const key = ["audio", "video"].includes(main.kind) ? main.kind : "image";
+    const previous = drafts[key];
+    const selectedEngine =
+      comfyOnly || !library().hardware.sd_cli || previous?.provider === "comfy" ? "comfy" : "diffusion";
+    if (previous?.workflow && selectedEngine === "comfy") {
+      if (
+        !(await confirmAction(
+          "Use the starter workflow?",
+          para("This replaces your custom workflow for this media type. Your prompt stays in Studio."),
+          "Use starter",
+        ))
+      )
+        return;
+      if (previous !== drafts[key]) return;
+      previous.workflow = "";
+    }
+    if (key !== "image") return use(main);
+    const draft = (drafts.image ??= defaultDraft(selectedEngine));
+    selectProvider(draft, selectedEngine);
+    delete draft.pending;
+    // Z-Image resolves its required decoder and encoder as one verified unit.
+    const extras = main.zImage ? [] : others;
+    if (selectedEngine === "comfy") {
+      draft.pending = {
+        category: "checkpoints",
+        name: main.local_name,
+        extras: extras.map((file) => ({ category: file.category, name: file.local_name })),
+      };
+      matchDownload(draft);
+    } else {
+      draft.model = main.id;
+      configureSet(draft, extras);
+    }
+    return ctx.go("studio", "image");
   }
 
   function use(item) {
@@ -556,6 +625,10 @@ export function initStudio(ctx) {
       (item.settings.fluxVariant || "") !== verifiedFlux(components.comfy, item.model)
     )
       return toast("The checkpoint profile changed. Reconnect ComfyUI and review its settings.");
+    if (!!item.settings.zImage !== verifiedZImage(components[item.provider], item.model))
+      return toast("The Z-Image files changed. Reconnect and review the model.");
+    if ((item.turboVariant || "") !== verifiedTurbo(components[item.provider], item.model))
+      return toast("The Turbo checkpoint changed. Reconnect and review the model.");
     const source = drafts.image?.source;
     if (source?.token !== item.settings.initImage) {
       const accepted = await confirmAction(
@@ -591,6 +664,8 @@ export function initStudio(ctx) {
       source: drafts.image?.source,
       strength: item.settings.strength ?? 0.65,
       fluxVariant: item.settings.fluxVariant,
+      turboVariant: item.turboVariant,
+      zImage: !!item.settings.zImage,
       fluxGuidance: item.settings.fluxGuidance,
       advanced: true,
       workflow: item.provider === "comfy" ? "" : drafts.image?.workflow,
@@ -757,6 +832,7 @@ export function initStudio(ctx) {
       comfyDesktop: !!target.comfyDesktop,
       take,
       model: target.model,
+      turboVariant: note?.turboVariant,
       settings: note && !note.custom && provider(target.provider).local ? request.options : null,
       note,
       prompt: request.prompt,
@@ -814,6 +890,15 @@ export function initStudio(ctx) {
             " Actual memory use with custom settings or split devices is unknown."
           : "",
       };
+      if (options.zImage) {
+        const entry = installed.checkpoints.find((x) => x.id === target.model);
+        note.labels.push("Z-Image Turbo · RES multistep · Shift 3");
+        note.labels.push(...entry.files.map((file) => "Required · " + file));
+      }
+      if (draft.turboVariant && !note.custom && provider(engine).local) {
+        note.turboVariant = draft.turboVariant;
+        note.labels.push(turboLabel(draft.turboVariant) + " checkpoint");
+      }
       if (options.initImage) note.labels.push(sourceLabel(draft.source, options.strength));
       if (engine === "comfy") note.labels.unshift("Device managed by " + serviceLabel());
       return { runs, note };
@@ -1000,7 +1085,10 @@ export function initStudio(ctx) {
             .filter((entry) => entry.family !== "split")
             .map((entry) => ({ ...entry, unsupported: !!checkpointProblem(entry) }))
             .sort((a, b) => Number(a.unsupported) - Number(b.unsupported))
-            .map(({ id, label, unsupported }) => [id, unsupported ? label + " · Unsupported" : label])
+            .map(({ id, label, unsupported, zImage }) => [
+              id,
+              unsupported ? label + " · Unsupported" : zImage ? "Z-Image Turbo · " + label : label,
+            ])
         : p.modes[mode].length
           ? p.modes[mode]
           : ctx.knownModels(p.id);
@@ -1062,7 +1150,7 @@ export function initStudio(ctx) {
             "row studio-pending",
             hint(
               (custom ? "Restore the starter to select " : "Connect this library and scan to select ") +
-                pending.name,
+                (pending.missing || pending.name),
             ),
             tool("Dismiss pending model", "close", () => {
               delete draft.pending;
@@ -1184,7 +1272,10 @@ export function initStudio(ctx) {
         form.append(source);
         if (draft.source) form.append(submit);
         form.append(conflictHint);
-        if (!draft.advanced) form.append(simplePresets(draft, available, library().inventory, draw));
+        if (draft.zImage) form.append(zImagePreset(draft, draw));
+        else if (draft.turboVariant) form.append(turboPresets(draft, draw, form));
+        else if (!draft.advanced)
+          form.append(simplePresets(draft, available, library().inventory, draw));
       } else if (draft.source)
         form.append(hint("Starting image is inactive while using a custom workflow."));
       form.append(...imageSettings(draft, base));
@@ -1224,10 +1315,12 @@ export function initStudio(ctx) {
         ),
       );
     }
-    if (comfy && (!image || custom || (draft.advanced && !flux))) {
+    if (comfy && (!image || custom || (draft.advanced && !flux && !draft.zImage))) {
       form.append(
         row(
-          flux ? null : btn("Workflow JSON", "code", () => workflowEditor(draft), "subtle"),
+          flux || draft.zImage
+            ? null
+            : btn("Workflow JSON", "code", () => workflowEditor(draft), "subtle"),
           custom
             ? btn(
                 "Restore starter",
@@ -1255,5 +1348,5 @@ export function initStudio(ctx) {
     root.replaceChildren(box("page stack", header(), box("studiogrid", form, box("stack outputs"))));
     drawOutputs();
   }
-  return { open, draw, clearSession, clearSource, speech, use };
+  return { open, draw, clearSession, clearSource, speech, use, useSet };
 }

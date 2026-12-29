@@ -33,11 +33,20 @@ from typing import NamedTuple
 
 import psutil
 
+from . import zimage_library
 from .genio import COMMITTEE_LIMIT, GenerationError, tls_context
-from .image_components import Component
+from .image_components import Component, check_local_folder, publish_new
 from .image_family import checkpoint_family, inspect_file
 from .image_options import SD_CHECKPOINTS, ImageOptions
-from .model_files import COMFY_FOLDERS, MANAGED_NAME, UNAVAILABLE_ATTRIBUTES, safetensors_category
+from .model_files import (
+    COMFY_FOLDERS,
+    LOCAL_SOURCE,
+    MANAGED_NAME,
+    UNAVAILABLE_ATTRIBUTES,
+    local_checkpoint,
+    local_checkpoint_name,
+    safetensors_category,
+)
 
 _MIB = 1024**2
 _GIB = 1024**3
@@ -91,6 +100,60 @@ _FLUX = (
     ),
 )
 _FLUX_REPOS = {model.repo.lower(): model for model in _FLUX}
+
+
+class _TurboCheckpoint(NamedTuple):
+    variant: str
+    filename: str
+    size: int
+    sha256: str
+    catalog_name: str = ""
+
+    @property
+    def repo(self):
+        return f"stabilityai/{self.variant}-turbo"
+
+
+# SD-Turbo is based on SD 2.x. The name alone cannot identify a distillation
+# method or distinguish the complete checkpoint from a split Diffusers model.
+_TURBO_FAMILIES = {"sd": "sd2", "sdxl": "sdxl"}
+_TURBO = (
+    _TurboCheckpoint(
+        "sd",
+        "sd_turbo.safetensors",
+        5_214_561_328,
+        "3f067a1b943cf162f2b8f8588f6cf5824bd5b4c7d1d88d87164b9ca123616549",
+        "SD Turbo",
+    ),
+    _TurboCheckpoint(
+        "sdxl",
+        "sd_xl_turbo_1.0_fp16.safetensors",
+        6_938_081_905,
+        "e869ac7d6942cb327d68d5ed83a40447aadf20e0c3358d98b2cc9e270db0da26",
+        "SDXL Turbo · FP16",
+    ),
+    _TurboCheckpoint(
+        "sdxl",
+        "sd_xl_turbo_1.0.safetensors",
+        13_875_761_366,
+        "2e58e3704b4c0831bf848e0507c9b5ff2cd8d007b8d0719dba3874156f631050",
+    ),
+)
+_TURBO_REPOS = {model.repo for model in _TURBO}
+
+
+def _checkpoint_details(path, flux, turbo):
+    """A replaced preset cannot silently fall back to an unrelated SD workflow."""
+    expected = "flux1" if flux else _TURBO_FAMILIES.get(turbo)
+    family = checkpoint_family(path) if path is not None else expected or "unknown"
+    if expected and family not in (expected, "split"):
+        return {"family": "conflict"}
+    details = {"family": family}
+    if flux and family == "flux1":
+        details["fluxVariant"] = flux
+    if turbo and family == expected:
+        details["turboVariant"] = turbo
+    return details
 
 
 # Offline estimates based on one example variant. Always fetch fresh sizes,
@@ -155,6 +218,30 @@ _CATALOG = (
         "sd_xl_base_1.0.safetensors",
         6_938_078_334,
         "checkpoints",
+    ),
+    *(
+        _Suggestion(
+            model.repo,
+            model.catalog_name,
+            "image",
+            "Fast 512 px images in 1–4 steps. Use guidance 1 and leave the negative prompt empty.",
+            "Stability AI Community License",
+            model.filename,
+            model.size,
+            "checkpoints",
+        )
+        for model in _TURBO
+        if model.catalog_name
+    ),
+    _Suggestion(
+        zimage_library.REPO,
+        "Z-Image Turbo · BF16",
+        "image",
+        "ComfyUI only. Install the diffusion model, Qwen 3 4B encoder and VAE together.",
+        "apache-2.0",
+        zimage_library.PARTS["diffusion_models"].file,
+        zimage_library.TOTAL_SIZE,
+        "diffusion_models",
     ),
     *(
         _Suggestion(
@@ -495,6 +582,12 @@ def _fit(item, hw: dict, installed=False) -> dict:
 
     if not installed and hw["disk"] < item.size + _HEADROOM:
         return verdict("unlikely", "Insufficient disk space including a 256 MiB reserve.")
+    if item.repo.lower() == zimage_library.REPO.lower():
+        return verdict(
+            "unknown",
+            f"ComfyUI · {zimage_library.TOTAL_SIZE / _GIB:.1f} GiB across three files. "
+            "GPU recommended. Memory use depends on resolution, precision and offloading.",
+        )
     if item.category not in ("gguf", "checkpoints"):
         return verdict("unknown", "Component only. Memory depends on the complete workflow.")
     flux = item.repo.lower() in _FLUX_REPOS
@@ -618,10 +711,16 @@ class _Artifact:
     license: str
 
     def __post_init__(self):
+        if self.repo == LOCAL_SOURCE:
+            valid_source = local_checkpoint(self.repo, self.revision, self.file, self.kind)
+        else:
+            valid_source = (
+                _repo_ok(self.repo)
+                and _file_ok(self.file)
+                and re.fullmatch("[0-9a-f]{40}", self.revision)
+            )
         if (
-            not _repo_ok(self.repo)
-            or not _file_ok(self.file)
-            or not re.fullmatch("[0-9a-f]{40}", self.revision)
+            not valid_source
             or not _SHA.fullmatch(self.sha256)
             or type(self.size) is not int
             or not 8 < self.size < 2**63
@@ -652,40 +751,55 @@ class _Artifact:
 
     @property
     def local_name(self):
+        if self.repo == LOCAL_SOURCE:
+            return local_checkpoint_name(self.file, self.id)
         stem = self.file.split("/")[-1].rsplit(".", 1)[0][:100]
         if self.repo.lower() == "google-t5/t5-base" and self.file == "model.safetensors":
             stem = "t5-base"
         return f"{stem}-{self.id[:16]}.{self.format}"
 
+    def _preset(self, presets):
+        if self.kind == "image":
+            for model in presets:
+                if (
+                    self.repo.lower() == model.repo.lower()
+                    and self.file == model.filename
+                    and self.size == model.size
+                    and self.sha256 == model.sha256
+                ):
+                    return model.variant
+        return ""
+
     @property
     def flux_variant(self):
-        preset = _FLUX_REPOS.get(self.repo.lower())
-        if (
-            preset
-            and self.kind == "image"
-            and self.file == preset.filename
-            and self.size == preset.size
-            and self.sha256 == preset.sha256
-        ):
-            return preset.variant
-        return ""
+        return self._preset(_FLUX_REPOS.values())
+
+    @property
+    def turbo_variant(self):
+        return self._preset(_TURBO)
+
+    @property
+    def z_image(self):
+        if self.repo.lower() != zimage_library.REPO.lower() or self.kind not in ("image", "other"):
+            return False
+        part = zimage_library.PARTS.get(self.category)
+        return part is not None and (self.file, self.size, self.sha256) == part
 
     def describe(self, hw, path=None):
         details = {}
+        if self.repo == LOCAL_SOURCE:
+            details["source"] = LOCAL_SOURCE
+        if self.z_image:
+            details.update(zImage=True, comfy_only=True)
         if self.kind == "image" and self.category == "checkpoints":
-            family = (
-                checkpoint_family(path) if path else ("flux1" if self.flux_variant else "unknown")
-            )
-            details["family"] = family
-            details["comfy_only"] = bool(self.flux_variant) or family not in SD_CHECKPOINTS
-            if self.flux_variant and family == "flux1":
-                details["fluxVariant"] = self.flux_variant
+            details.update(_checkpoint_details(path, self.flux_variant, self.turbo_variant))
+            details["comfy_only"] = details["family"] not in SD_CHECKPOINTS
         elif path is not None and self.category == "loras":
             details["family"] = inspect_file(path)
         return {
             **asdict(self),
             **details,
-            "kind": "image" if self.kind == "lora" else self.kind,
+            "kind": "image" if self.kind == "lora" or self.z_image else self.kind,
             "id": self.id,
             "format": self.format,
             "category": self.category,
@@ -760,6 +874,8 @@ def _artifacts(repo, data):
     terms = card.get("license") if isinstance(card, dict) else None
     if repo.lower() in _FLUX_REPOS and terms == "other":
         terms = card.get("license_name", terms)
+    if repo.lower() in _TURBO_REPOS and terms in (None, "other"):
+        terms = "Review LICENSE.md on Hugging Face"
     if isinstance(terms, list):
         terms = ", ".join(filter(lambda s: isinstance(s, str), terms))
     if not isinstance(terms, str) or not terms.isprintable() or len(terms) > 100:
@@ -823,6 +939,10 @@ def _artifacts(repo, data):
         except (KeyError, TypeError, ValueError):
             continue
         if item.repo.lower() in _FLUX_REPOS and not item.flux_variant:
+            continue
+        if item.repo.lower() in _TURBO_REPOS and not item.turbo_variant:
+            continue
+        if item.repo.lower() == zimage_library.REPO.lower() and not item.z_image:
             continue
         if item.category != "unclassified":
             yield item
@@ -959,6 +1079,7 @@ class _ImageFile(NamedTuple):
     digest: str = ""
     kind: str = "image"
     flux_variant: str = ""
+    turbo_variant: str = ""
 
     def component(self) -> Component:
         return Component.inspect(self.category, self.path, self.uid, self.digest)
@@ -985,7 +1106,7 @@ class ModelHub:
         self._lock = threading.RLock()
         self._writer = threading.Lock()
         self._offers = {}
-        self._flux_checked = {}
+        self._presets_checked = {}
         self._process = self._model_id = self._key = None
         self._tested = False
         self._gpu_time, self._gpus = float("-inf"), []
@@ -1049,6 +1170,7 @@ class ModelHub:
             "sd_cli": bool(renderer),
             "sd_cpu": cpu_renderer,
             "root": str(self.root),
+            "checkpoint_folder": str(self.root / "checkpoints"),
             "comfy_config": str(self.comfy_config),
         }
 
@@ -1077,7 +1199,7 @@ class ModelHub:
         if item.id != model_id:
             raise ValueError("Local model identity mismatch.")
         path = self._path(item)
-        if item.format == "safetensors" and not _regular(path):
+        if item.format == "safetensors" and not item.z_image and not _regular(path):
             # Older libraries routed some adapters and VAEs to checkpoints.
             # Keep those files usable without silently moving the user's data.
             previous = "loras" if "lora" in item.file.lower().split("/")[-1] else "checkpoints"
@@ -1104,9 +1226,16 @@ class ModelHub:
         for manifest in self._folder(".index").glob("*.json"):
             try:
                 item, path = self._installed(manifest.stem)
-                if item.category == "checkpoints" and item.kind == "image":
+                if item.z_image:
+                    yield _ImageFile(item.category, path, item.id, item.sha256, "zimage")
+                elif item.category == "checkpoints" and item.kind == "image":
                     yield _ImageFile(
-                        item.category, path, item.id, item.sha256, flux_variant=item.flux_variant
+                        item.category,
+                        path,
+                        item.id,
+                        item.sha256,
+                        flux_variant=item.flux_variant,
+                        turbo_variant=item.turbo_variant,
                     )
                 elif item.category in ("loras", "vae") and item.kind in ("image", "other", "lora"):
                     yield _ImageFile(item.category, path, item.id, item.sha256)
@@ -1129,9 +1258,22 @@ class ModelHub:
         names: dict[str, set[str]] | None = None,
         *,
         verify_flux: str = "",
+        verify_turbo: str = "",
+        query_zimage: bool = False,
+        verify_zimage: bool = False,
         cancelled: Callable[[], bool] = lambda: False,
     ) -> dict:
         """Look up local families without building paths from client or service input."""
+        if query_zimage or verify_zimage:
+            _cancel(cancelled)
+            files = self._zimage_set()
+            if verify_zimage:
+                if not files:
+                    raise GenerationError("Install the complete Z-Image Turbo set and scan again.")
+                self._verify_preset(
+                    [file.uid for file in files.values()], cancelled, "Z-Image Turbo"
+                )
+            return {category: file.path.name for category, file in files.items()}
         result = {"loras": [], "vae": [], "checkpoints": []}
         for file in self._image_files():
             category, path = file.category, file.path
@@ -1140,46 +1282,58 @@ class ModelHub:
             ):
                 continue
             try:
-                if file.kind in ("audio", "video"):
+                if file.kind in ("audio", "video", "zimage"):
                     if names is None:
                         continue
                     entry = {"label": path.name, "kind": file.kind}
                 elif category == "checkpoints":
-                    family = checkpoint_family(path)
-                    if names is None and (file.flux_variant or family not in SD_CHECKPOINTS):
+                    details = _checkpoint_details(path, file.flux_variant, file.turbo_variant)
+                    if names is None and details["family"] not in SD_CHECKPOINTS:
                         continue
-                    entry = {"id": file.uid, "label": path.name, "family": family}
-                    if file.flux_variant and family == "flux1":
-                        entry["fluxVariant"] = file.flux_variant
+                    entry = {"id": file.uid, "label": path.name, **details}
                 else:
                     entry = file.component().describe()
             except (ValueError, OSError):
                 continue
-            entries = result[category]
+            entries = result.setdefault(category, [])
             if len(entries) >= 1024:
                 raise ValueError("Reduce each image component folder to 1,024 files or fewer.")
             entries.append(entry)
         for entries in result.values():
             entries.sort(key=lambda entry: entry["label"].casefold())
-        if verify_flux:
+        if verify_flux or verify_turbo:
             rows = result["checkpoints"]
-            if len(rows) != 1 or rows[0].get("fluxVariant") != verify_flux:
-                raise GenerationError(
-                    "Choose the matching FLUX.1 FP8 checkpoint from Model library."
-                )
-            self._verify_flux(rows[0]["id"], cancelled)
+            key, label = ("fluxVariant", "FLUX.1 FP8") if verify_flux else ("turboVariant", "Turbo")
+            if len(rows) != 1 or rows[0].get(key) != (verify_flux or verify_turbo):
+                raise GenerationError(f"Choose the matching {label} checkpoint from Model library.")
+            self._verify_preset([rows[0]["id"]], cancelled, label)
         return result
 
-    def _verify_flux(self, uid, cancelled):
-        """Hash once per session and again after any change in file identity."""
+    def _zimage_set(self) -> dict[str, _ImageFile]:
+        # Most libraries lack these weights. Avoid scanning their manifests
+        # until all three folders have a candidate with the managed prefix.
+        for category, part in zimage_library.PARTS.items():
+            candidates = self._folder(category).glob(Path(part.file).stem + "-*.safetensors")
+            if next(candidates, None) is None:
+                return {}
+        found = {}
+        for file in self._image_files():
+            if file.kind == "zimage":
+                # Two revisions can contain the same reviewed LFS object.
+                if file.category not in found or file.uid < found[file.category].uid:
+                    found[file.category] = file
+        return found if found.keys() == zimage_library.PARTS.keys() else {}
+
+    def _verify_preset(self, ids, cancelled, label):
+        """Check each file once per session and recheck the set after hashing."""
         with self._writing():
             try:
-                item, path = self._installed(uid)
+                files = [self._installed(uid) for uid in ids]
 
-                def identity():
+                def identity(item, path):
                     info = path.lstat()
                     return (
-                        uid,
+                        item.id,
                         info.st_dev,
                         info.st_ino,
                         info.st_size,
@@ -1187,15 +1341,17 @@ class ModelHub:
                         info.st_ctime_ns,
                     )
 
-                stamp = identity()
-                if self._flux_checked.get(item.flux_variant) != stamp:
-                    self._verify(item, path, cancelled)
-                    if stamp != identity():
-                        raise ValueError("Checkpoint changed during verification.")
-                    self._flux_checked[item.flux_variant] = stamp
+                checked = {item.sha256: identity(item, path) for item, path in files}
+                for item, path in files:
+                    _cancel(cancelled)
+                    if self._presets_checked.get(item.sha256) != checked[item.sha256]:
+                        self._verify(item, path, cancelled)
+                if any(checked[item.sha256] != identity(item, path) for item, path in files):
+                    raise ValueError("A model file changed during verification.")
+                self._presets_checked.update(checked)
             except (OSError, ValueError):
                 raise GenerationError(
-                    "FLUX.1 verification failed. Check the installed file or download it again."
+                    f"{label} verification failed. Check the installed weights or download them again."
                 ) from None
 
     def image_components(self) -> dict:
@@ -1232,8 +1388,64 @@ class ModelHub:
                 )
         return result
 
+    def import_checkpoint(self, chosen: Path, progress, cancelled) -> dict:
+        """Install a copy of a user-selected SD checkpoint, without Hub access."""
+        with self._writing():
+            try:
+                _cancel(cancelled)
+                source = Component.inspect("checkpoints", chosen)
+                if not local_checkpoint(LOCAL_SOURCE, "", chosen.name, "image"):
+                    raise ValueError("Choose a single checkpoint. Sharded files are unsupported.")
+                check_local_folder(self.root)
+                with tempfile.TemporaryDirectory(prefix=".checkpoint-", dir=self.root) as folder:
+                    staged = Path(folder) / "weights.part"
+                    digest = source.copy(staged, cancelled, progress)
+                    _cancel(cancelled)
+                    item = _Artifact(
+                        LOCAL_SOURCE,
+                        "",
+                        chosen.name,
+                        source.size,
+                        digest,
+                        "image",
+                        "Review the original model license",
+                    )
+                    for entry in self._folder(".index").glob("*.json"):
+                        _cancel(cancelled)
+                        try:
+                            existing, _ = self._installed(entry.stem)
+                        except (OSError, ValueError):
+                            continue
+                        if existing.category == "checkpoints" and existing.sha256 == digest:
+                            raise ValueError("This checkpoint is already in Installed.")
+                    record = Path(folder) / "index.part"
+                    _write_private(record, json.dumps(asdict(item)))
+                    target = self._path(item)
+                    manifest = self._manifest(item.id)
+                    _cancel(cancelled)
+                    original = staged.lstat()
+                    publish_new(staged, target)
+                    try:
+                        publish_new(record, manifest)
+                    except Exception:
+                        # Only roll back the file we just published.
+                        if os.path.samestat(original, target.lstat()):
+                            target.unlink()
+                        raise
+                return {"id": item.id}
+            except FileExistsError:
+                raise ValueError(
+                    "A matching library entry already exists. No file was replaced."
+                ) from None
+            except OSError:
+                raise ValueError(
+                    "Cannot copy this checkpoint. Check access and free disk space."
+                ) from None
+
     def import_image_component(self, chosen: Path, category: str) -> dict:
         """Copy a local component chosen in a native file picker. Never replace a file."""
+        if category not in ("loras", "vae"):
+            raise ValueError("Choose a LoRA or VAE to import.")
         with self._writing():
             try:
                 component = Component.inspect(category, chosen)
@@ -1384,6 +1596,10 @@ class ModelHub:
                     progress(current)
                     percent = current
         if digest.hexdigest() != item.sha256:
+            if item.repo == LOCAL_SOURCE:
+                raise ValueError(
+                    "The checkpoint changed after import. Remove it and import it again."
+                )
             raise ValueError("The model changed since download. Remove it and download again.")
         if progress:
             progress(100)

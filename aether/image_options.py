@@ -21,9 +21,12 @@ IMAGE_FIELDS = {
     "strength",
     "fluxVariant",
     "fluxGuidance",
+    "zImage",
 }
 SD_CHECKPOINTS = ("sd15", "sd2", "sdxl", "unknown")
 FLUX_STEPS = {"schnell": 4, "dev": 20}
+ZIMAGE_STEPS = 9
+ZIMAGE_SAMPLER = "res_multistep"
 SAMPLERS = ("euler", "euler_ancestral", "heun", "dpmpp_2m", "dpmpp_2m_sde", "lms", "lcm")
 SCHEDULERS = ("normal", "karras", "exponential", "sgm_uniform", "simple", "beta")
 _ID = re.compile("[a-f0-9]{64}")
@@ -43,6 +46,7 @@ class ImageOptions:
     strength: float = 0.65
     flux_variant: str = ""
     flux_guidance: float = 3.5
+    z_image: bool = False
 
     def initial_png(self, resolve_image) -> bytes:
         """Accept only a bounded session PNG, never a path or image bytes from the page."""
@@ -61,8 +65,12 @@ class ImageOptions:
 
 def parse(options: dict, *, comfy=False) -> ImageOptions:
     """Validate before opening any component files or contacting a local server."""
+    z_image = options.get("zImage", False)
+    if "zImage" in options and (not comfy or z_image is not True):
+        raise GenerationError("Select the Z-Image Turbo starter in ComfyUI.")
     sampler = options.get("sampler", "")
-    if not isinstance(sampler, str) or (sampler and sampler not in SAMPLERS):
+    allowed = (ZIMAGE_SAMPLER,) if z_image else SAMPLERS
+    if not isinstance(sampler, str) or (sampler and sampler not in allowed):
         raise GenerationError("Choose a supported sampler.")
     scheduler = options.get("scheduler", "")
     if not isinstance(scheduler, str) or (scheduler and scheduler not in SCHEDULERS):
@@ -103,6 +111,19 @@ def parse(options: dict, *, comfy=False) -> ImageOptions:
         raise GenerationError("Select a starting image and choose strength between 0.01 and 1.")
     variant = options.get("fluxVariant", "")
     guidance = options.get("fluxGuidance", 3.5)
+    if z_image and (
+        "fluxVariant" in options
+        or "fluxGuidance" in options
+        or vae
+        or clip
+        or scheduler not in ("", "simple")
+        or options.get("negative", "") != ""
+        or options.get("cfg", 1) != 1
+    ):
+        raise GenerationError(
+            "Z-Image Turbo requires the Simple scheduler, CFG 1 and its own decoder. "
+            "Remove negative text, CLIP skip and other model presets."
+        )
     if "fluxGuidance" in options and (
         variant != "dev" or type(guidance) not in (int, float) or not 0 <= guidance <= 10
     ):
@@ -134,4 +155,5 @@ def parse(options: dict, *, comfy=False) -> ImageOptions:
         strength=strength,
         flux_variant=variant,
         flux_guidance=guidance,
+        z_image=z_image,
     )

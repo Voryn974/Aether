@@ -1,6 +1,14 @@
 // Build immutable requests before asking for consent. This module has no access to files,
 // providers or the desktop bridge. Wildcards select literal text, never a path or a script.
-import { checkLoras, checkpointProblem, isFlux, verifiedFlux } from "./studio-families.js";
+import {
+  checkLoras,
+  checkpointProblem,
+  isFlux,
+  turboSampler,
+  verifiedFlux,
+  verifiedTurbo,
+  verifiedZImage,
+} from "./studio-families.js";
 
 export const MAX_TAKES = 6;
 export const LIST_BYTES = 64 * 1024;
@@ -164,7 +172,7 @@ export function computeOptions(draft, available) {
 }
 
 export function samplerSettings(draft) {
-  return (draft[draft.provider] ??= {
+  const prefs = (draft[draft.provider] ??= {
     loras: [],
     vae: "",
     sampler: "",
@@ -173,6 +181,18 @@ export function samplerSettings(draft) {
     vaeTiling: false,
     tile: "",
   });
+  // Each provider owns its component IDs. Switch only the sampling defaults
+  // and remember advanced edits when the user returns to that profile.
+  const previous = prefs.turboVariant || "standard";
+  const next = draft.turboVariant || "standard";
+  if (previous !== next) {
+    const { sampler, scheduler, clipSkip } = prefs;
+    const profiles = (prefs.samplingProfiles ??= {});
+    profiles[previous] = { sampler, scheduler, clipSkip };
+    Object.assign(prefs, profiles[next] ?? turboSampler(next));
+    prefs.turboVariant = draft.turboVariant;
+  }
+  return prefs;
 }
 
 export function advancedOptions(draft, available) {
@@ -206,10 +226,16 @@ export function advancedOptions(draft, available) {
       throw Error("Set each LoRA weight between −2 and 2. Remove a LoRA to disable it.");
   }
   const variant = draft.fluxVariant;
-  if (!variant && vae && !available.vae.some((v) => v.id === vae))
+  if (!variant && !draft.zImage && vae && !available.vae.some((v) => v.id === vae))
     throw Error("The selected VAE is unavailable. Refresh the list or choose the checkpoint VAE.");
   if (loras.length) opts.loras = loras.map((item) => ({ ...item }));
-  if (variant) {
+  if (draft.zImage) {
+    if (draft.provider !== "comfy" || !verifiedZImage(available, draft.model))
+      throw Error("Refresh the Z-Image Turbo files in ComfyUI.");
+    if (draft.cfg !== 1 || (draft.iterations > 1 && draft.vary === "cfg"))
+      throw Error("Z-Image Turbo uses fixed CFG 1. Vary steps or seed instead.");
+    Object.assign(opts, { zImage: true, sampler: "res_multistep", scheduler: "simple" });
+  } else if (variant) {
     if (draft.provider !== "comfy" || variant !== verifiedFlux(available, draft.model))
       throw Error("Reconnect ComfyUI and select a verified all-in-one FLUX.1 checkpoint.");
     if (draft.cfg !== 1 || (draft.iterations > 1 && draft.vary === "cfg"))
@@ -268,7 +294,7 @@ export function fitSource(width, height, currentWidth, currentHeight, max, step 
 function variations(draft, count) {
   const { width, height, seed, steps, cfg, vary, end } = draft;
   const side = draft.provider === "diffusion" ? 1024 : 1536;
-  const increment = draft.fluxVariant ? 16 : 8;
+  const increment = draft.fluxVariant || draft.zImage ? 16 : 8;
   if (![width, height].every((n) => Number.isInteger(n) && n >= 256 && n <= side && n % increment === 0))
     throw Error("Choose dimensions between 256 and " + side + " in multiples of " + increment + ".");
   if (!Number.isInteger(seed) || seed < -1 || seed > 4294967295)
@@ -357,6 +383,9 @@ export function imagePlan(draft, lists, available, prepare, starter) {
     const checkpoint = available.checkpoints?.find((entry) => entry.id === draft.model);
     const problem = checkpointProblem(checkpoint, provider, custom);
     if (problem) throw Error(problem);
+    if (checkpoint?.zImage && !draft.zImage) throw Error("Choose the Z-Image Turbo starter first.");
+    if (draft.turboVariant && draft.turboVariant !== verifiedTurbo(available, draft.model))
+      throw Error("The Turbo checkpoint changed. Refresh and review your settings.");
     if (isFlux(checkpoint?.family) && !draft.fluxVariant)
       throw Error("Reconnect ComfyUI and select a verified all-in-one FLUX.1 checkpoint.");
   }
@@ -369,6 +398,14 @@ export function imagePlan(draft, lists, available, prepare, starter) {
   const runs = local ? variations(inputs?.settings ?? draft, count) : [{ seed: randomSeed() }];
   const limit = provider === "diffusion" ? 4096 : 32768;
   return runs.map((settings) => {
+    if (
+      advanced.initImage &&
+      (draft.turboVariant || draft.zImage) &&
+      settings.steps * advanced.strength < 1
+    )
+      throw Error(
+        "Turbo needs at least one denoising step. Raise strength or steps for every iteration.",
+      );
     const raw = expand(prompt.trim(), lists, settings.seed);
     const prepared = prepare(raw, "image", !local);
     if (!raw) throw Error("Enter an image prompt first.");
@@ -382,7 +419,8 @@ export function imagePlan(draft, lists, available, prepare, starter) {
     if (local) {
       // A literal negative is already in the graph. Never expand it, or send
       // the unused contents of the negative prompt field in its place.
-      const useNegative = !draft.fluxVariant && (!inputs || inputs.negative === "{{negative}}");
+      const useNegative =
+        !draft.fluxVariant && !draft.zImage && (!inputs || inputs.negative === "{{negative}}");
       const avoid = useNegative ? expand(negative, lists, settings.seed) : "";
       if (avoid.length > 4096) throw Error("Shorten the expanded negative prompt to 4,096 characters.");
       Object.assign(options, settings, advanced, { negative: avoid });

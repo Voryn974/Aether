@@ -1,0 +1,45 @@
+.model-setup {
+  max-width: 820px;
+  width: 100%;
+  align-self: center;
+}
+.model-setup > .row {
+  margin: 6px 0 0;
+}
+#library .model-setup .card,
+#dialog .setup-review {
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.model-setup .setup-list {
+  gap: 9px;
+}
+.setup-file code {
+  font-size: 13px;
+  color: var(--text);
+}
+.setup-file .grow {
+  min-width: 0;
+}
+.setup-file .setup-choice {
+  flex-wrap: wrap;
+  cursor: pointer;
+}
+.setup-file input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  margin: 0;
+}
+.setup-file:has(input:checked) {
+  border-color: var(--selected-line);
+}
+#library .tabs {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+#library .setup-review code,
+#dialog .setup-review code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

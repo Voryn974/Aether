@@ -458,6 +458,26 @@ class Workspace:
         self._audit("Markets", "Public market data requested")
         return {"id": uid}
 
+    def import_checkpoint(self, chosen: Path):
+        """Only the desktop file picker supplies this path. Never accept a JS path."""
+        with self.lock:
+            if self.closed:
+                raise ValueError("Session ended.")
+            if any(self.jobs.active(channel) for channel in ("runtime", "committee", "media")):
+                raise ValueError("Wait for the current model operation to finish.")
+
+            def install(report, cancelled):
+                def progress(current, total):
+                    report(current / total, f"Copying checkpoint · {current / 1048576:.1f} MiB")
+
+                report(0, "Checking local checkpoint…")
+                return self.hub.import_checkpoint(chosen, progress, cancelled)
+
+            # Share the single library transfer slot, with no outbound permission.
+            uid = self.jobs.submit("download", "", install)
+            self._audit("Library", "Local checkpoint import requested")
+            return {"id": uid}
+
     def dispatch(self, action, p):
         if not isinstance(p, dict):
             raise ValueError("Expected an object.")

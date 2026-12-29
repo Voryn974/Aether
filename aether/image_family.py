@@ -25,6 +25,7 @@ _LABELS = {
     "sd35": "SD 3.5",
     "flux1": "FLUX.1",
     "flux2": "FLUX.2",
+    "zimage": "Z-Image",
     "wan": "Wan",
 }
 _CONTEXT = {768: "sd15", 1024: "sd2", 2048: "sdxl", 1280: "sdxl-refiner"}
@@ -60,6 +61,10 @@ def _identifier(value) -> str | None:
     if not isinstance(value, str) or not 1 <= len(value) <= 256:
         return None
     name = value.strip().lower()
+    if re.fullmatch(
+        r"(?:(?:tongyi-mai|comfy-org)/)?z[-_ ]?image(?:[-_ ]turbo)?(?:[-_/ ]lora)?", name
+    ):
+        return "zimage"
     for prefix in ("black-forest-labs/", "stabilityai/", "runwayml/", "stable-diffusion-v1-5/"):
         name = name.removeprefix(prefix)
     name = re.sub(r"[-_ .]+", "-", name.partition("/")[0])
@@ -141,6 +146,45 @@ def _infer(header: dict) -> str:
     if _FLUX2_IN.intersection(flux_widths):
         families.add("flux2")
     return _decide(families)
+
+
+def standalone_sd(header: dict) -> bool:
+    """Require the standard latent, VAE and CLIP layout on local checkpoint import.
+
+    Tensor dimensions and byte ranges have already been validated. These checks
+    identify supported architectures without executing model-supplied code.
+    """
+    family = _infer(header)
+    encoders = {"sd15": {768}, "sd2": {1024}, "sdxl": {768, 1280}}
+    if family not in encoders:
+        return False
+    expected = {
+        "model.diffusion_model.input_blocks.0.0.weight": [320, 4, 3, 3],
+        "model.diffusion_model.out.2.weight": [4, 320, 3, 3],
+        "first_stage_model.encoder.conv_in.weight": [128, 3, 3, 3],
+        "first_stage_model.decoder.conv_in.weight": [512, 4, 3, 3],
+        "first_stage_model.decoder.conv_out.weight": [3, 128, 3, 3],
+    }
+    floats = {
+        name: tensor["shape"]
+        for name, tensor in header.items()
+        if name != "__metadata__" and tensor["dtype"] in ("F16", "BF16", "F32")
+    }
+    if any(floats.get(name) != shape for name, shape in expected.items()):
+        return False
+    prefix = "conditioner.embedders." if family == "sdxl" else "cond_stage_model."
+    text_widths = {
+        shape[1]
+        for name, shape in floats.items()
+        if name.startswith(prefix) and name.endswith(".token_embedding.weight") and len(shape) == 2
+    }
+    return text_widths == encoders[family] and any(
+        name.startswith("model.diffusion_model.")
+        and name.endswith((".attn2.to_k.weight", ".attn2.to_v.weight"))
+        and len(shape) == 2
+        and _CONTEXT.get(shape[1]) == family
+        for name, shape in floats.items()
+    )
 
 
 def _distinct(pairs):

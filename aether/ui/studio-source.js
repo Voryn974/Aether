@@ -80,7 +80,7 @@ export function sourcePanel(draft, busy, choose, remove, redraw) {
       draft.width,
       draft.height,
       draft.provider === "diffusion" ? 1024 : 1536,
-      draft.fluxVariant ? 16 : 8,
+      draft.fluxVariant || draft.zImage ? 16 : 8,
     );
   const ratio = fit()
     ? btn(

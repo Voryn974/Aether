@@ -638,3 +638,107 @@ test("active renderer overrides require valid devices, ranges and enumerated mod
   d.compute.tileOverlap = 0;
   assert.deepEqual(plan(d)[0].options.compute, { tileOverlap: 0 });
 });
+
+test("Turbo uses verified content, isolates both samplers and preserves advanced edits", () => {
+  const installed = {
+    ...available,
+    checkpoints: [
+      { id: "regular", label: "sd_xl_turbo.safetensors", family: "sdxl" },
+      { id: "sd", family: "sd2", turboVariant: "sd" },
+      { id: "xl", family: "sdxl", turboVariant: "sdxl" },
+      { id: "other", family: "sd15", turboVariant: "sdxl" },
+    ],
+  };
+  for (const provider of ["comfy", "diffusion"]) {
+    const d = draft({ model: "regular", provider, width: 896, height: 504 });
+    const select = (id) => {
+      d.model = id;
+      selectProfile(d, installed);
+      return imagePlan(d, starterLists(), installed, prepare, starter)[0].options;
+    };
+    Object.assign(samplerSettings(d), { scheduler: "karras", sampler: "heun", clipSkip: 2 });
+    const initial = select("regular");
+    assert.equal(initial.cfg, 7);
+    for (const [id, sampler] of [
+      ["sd", "euler"],
+      ["xl", "euler_ancestral"],
+    ]) {
+      const options = select(id);
+      assert.deepEqual([options.width, options.height, options.cfg, options.steps], [512, 512, 1, 2]);
+      assert.equal(options.sampler, sampler);
+      assert.equal(options.scheduler, "simple");
+      assert.equal(options.negative, "");
+      assert.equal(options.clipSkip, undefined);
+      assert.equal(options.turboVariant, undefined);
+      d.steps = 4;
+      samplerSettings(d).sampler = "lms";
+      const custom = select(id);
+      assert.equal(custom.steps, 4);
+      assert.equal(custom.sampler, "lms");
+      assert.deepEqual(select("other"), initial);
+      assert.deepEqual(select(id), custom);
+      assert.deepEqual(select("regular"), initial);
+    }
+  }
+});
+
+test("image-to-image Turbo checks every iteration and settings stay off cloud requests", () => {
+  const installed = { ...available, checkpoints: [{ id: "x", family: "sd2", turboVariant: "sd" }] };
+  const d = draft({ model: "x", strength: 0.49, source: { token: "f".repeat(64) } });
+  selectProfile(d, installed);
+  const render = () => imagePlan(d, starterLists(), installed, prepare, starter);
+  assert.throws(render, /denoising step/);
+  d.strength = 0.5;
+  assert.equal(render()[0].options.initImage, d.source.token);
+  Object.assign(d, { iterations: 2, vary: "steps", end: 1 });
+  assert.throws(render, /denoising step/);
+  d.end = 4;
+  assert.equal(render().length, 2);
+  d.model = "another";
+  assert.throws(render, /Turbo checkpoint/);
+  d.provider = "openai";
+  selectProfile(d, {});
+  assert.deepEqual(render()[0].options, {});
+});
+
+test("Z-Image Turbo is a separate three-file ComfyUI profile with strict adapter families", () => {
+  const files = {
+    checkpoints: [
+      { id: "base", family: "sdxl" },
+      { id: "z", family: "zimage", zImage: true, files: ["model", "encoder", "decoder"] },
+    ],
+    loras: [
+      { id: "new", family: "zimage" },
+      { id: "old", family: "sdxl" },
+    ],
+    vae: [],
+  };
+  const d = draft({ provider: "comfy", model: "z" });
+  selectProfile(d, files);
+  const render = () => imagePlan(d, starterLists(), files, prepare, starter)[0].options;
+  const options = render();
+  assert.equal(options.zImage, true);
+  assert.equal(options.steps, 9);
+  assert.equal(options.width, 1024);
+  assert.equal(options.negative, "");
+  assert.equal(options.sampler, "res_multistep");
+  assert.equal(options.scheduler, "simple");
+  assert.equal(options.cfg, 1);
+  assert.ok(checkpointProblem(files.checkpoints[1], "diffusion"));
+  assert.ok(checkpointProblem({ ...files.checkpoints[1], files: [] }));
+  samplerSettings(d).loras = [{ id: "old", weight: 0.4 }];
+  assert.throws(render, /Incompatible/);
+  samplerSettings(d).loras = [{ id: "new", weight: 1 }];
+  assert.deepEqual(render().loras, [{ id: "new", weight: 1 }]);
+  d.workflow = "{}";
+  assert.throws(render, /starter/);
+  delete d.workflow;
+  d.height = 504;
+  assert.throws(render, /16/);
+  d.model = "base";
+  selectProfile(d, files);
+  assert.equal(d.width, 512);
+  assert.equal(d.zImage, false);
+  assert.equal(d.steps, 24);
+  assert.equal(d.negative, "avoid __light__");
+});

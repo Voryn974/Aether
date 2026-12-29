@@ -1,6 +1,8 @@
 import { comfyGuide, loraCatalog, publicResults } from "./adapters.js";
 import { loraFiles } from "./adapter-options.js";
 import { initStudio } from "./studio.js";
+import { filePath, fileSets, setFor } from "./file-sets.js";
+import { setupPanel, installFiles } from "./library-sets.js";
 import { checkpointProblem, familyLabel } from "./studio-families.js";
 import { promptLimit } from "./members.js";
 import { initInstructions } from "./instructions.js";
@@ -122,7 +124,9 @@ function track(body, result, control, started) {
   });
 }
 async function collect(action, body, control, report) {
-  const { id } = await api(action, body);
+  const ticket = await api(action, body);
+  if (action === "checkpoint-import" && ticket.cancelled) return ticket;
+  const { id } = ticket;
   control.id = id;
   if (control.stop) await api("cancel", { id });
   for (;;) {
@@ -1010,6 +1014,8 @@ function clearMemory() {
   loraResults = null;
   transfer = null;
   repoData = null;
+  setExtras.clear();
+  selectedSet = fileSets[0];
   resetPrompt();
   $("library").replaceChildren();
   renderChat();
@@ -1223,6 +1229,8 @@ async function start() {
 }
 
 // Model library. Browsing the built-in catalog does not perform a network lookup.
+let selectedSet = fileSets[0];
+const setExtras = new Set();
 let libTab = "browse",
   loraFamily = "All",
   loraResults = null,
@@ -1276,6 +1284,11 @@ async function libraryOp(action, data, destination = "browse") {
   try {
     const answer = await job(action, data, ctrl, (res) => ctrl.update?.(res));
     if (session !== epoch) return;
+    if (action === "checkpoint-import") {
+      if (answer.cancelled) return;
+      libTab = "installed";
+      toast("Local checkpoint copied to Installed.");
+    }
     if (action === "lora-search") {
       loraResults = { query: data.query, results: answer.results };
       libTab = "loras";
@@ -1360,14 +1373,35 @@ async function lookup(repo, destination = "browse") {
   repoData = null;
   return libraryOp("lookup", { repo }, destination);
 }
+async function importCheckpoint() {
+  if (transfer) return toast("Wait for the current operation first.");
+  const consent = await confirmAction(
+    "Copy a local checkpoint?",
+    stack(
+      para(
+        "Choose one complete SD 1.x, SD 2.x or SDXL .safetensors file up to 16 GiB. It must include its text encoder and VAE.",
+      ),
+      hint(
+        "Aether checks the model structure and saves a separate copy in the checkpoints folder. The original stays in place. This needs enough free space for the full file.",
+      ),
+      make("code", "", library.hardware.checkpoint_folder),
+      notice(
+        "Only select a file you trust. A local checksum can detect later changes, but cannot verify the publisher. No file is uploaded.",
+      ),
+    ),
+    "Choose file to copy",
+  );
+  if (consent) await libraryOp("checkpoint-import", { confirm: true });
+}
 function details(item) {
+  const localCopy = item.source === "local";
   return make(
     "details",
     "meta",
     make("summary", "", "File details"),
     stack(
-      hint("Revision"),
-      make("code", "", item.revision),
+      hint(localCopy ? "Source" : "Revision"),
+      make("code", "", localCopy ? "Local file · Copied to this library" : item.revision),
       hint("SHA-256"),
       make("code", "", item.sha256),
       item.path ? hint(item.path) : null,
@@ -1381,6 +1415,8 @@ async function download(item) {
     row(fitTag(item), chip(item.category), chip(format(item.size))),
     para(item.fit.reason),
     hint("License · " + item.license),
+    hint("Destination"),
+    make("code", "", filePath(library.hardware, item.category, item.local_name)),
     make("code", "", "https://huggingface.co/" + item.repo + "/tree/" + item.revision),
     details(item),
     notice(
@@ -1401,6 +1437,7 @@ function fileCard(item, installed = false) {
     details(item),
   );
   const footer = box("row wrap", chip(format(item.size)), chip(item.category), spacer());
+  if (item.source === "local") footer.append(chip("Local import"));
   if (installed) {
     const active = state.running?.id === item.id;
     if (active)
@@ -1420,7 +1457,11 @@ function fileCard(item, installed = false) {
               "Remove model file?",
               stack(
                 para(item.file),
-                hint("This deletes the downloaded file and its entry from Aether."),
+                hint(
+                  item.source === "local"
+                    ? "This deletes only Aether’s copy. Your original file stays in place."
+                    : "This deletes the downloaded file and its entry from Aether.",
+                ),
               ),
               "Remove",
               "danger",
@@ -1459,6 +1500,8 @@ function fileCard(item, installed = false) {
           "primary",
         );
         footer.append(launch);
+      } else if (item.zImage) {
+        footer.append(chip("Z-Image Turbo"));
       } else if (item.kind === "image" && item.category === "checkpoints" && checkpointProblem(item)) {
         footer.append(chip(familyLabel(item.family), "warn"), hint(checkpointProblem(item)));
       } else if (
@@ -1482,6 +1525,9 @@ function fileCard(item, installed = false) {
     b.disabled = item.installed || !!transfer || !state.downloads;
     footer.append(b);
   }
+  const set = setFor(item);
+  if (set && (set.comfy || item.category === "checkpoints"))
+    footer.append(btn("File set", "folder", () => showSet(set.id), "subtle"));
   card.append(footer);
   return card;
 }
@@ -1587,7 +1633,7 @@ function browse(adapters = false) {
     if (!state.downloads)
       list.append(notice("Downloads are off. Enable them in Privacy & keys.", "lock"));
     for (const file of files) {
-      const installedFile = adapters && library.inventory.find((item) => item.id === file.id);
+      const installedFile = library.inventory.find((item) => item.id === file.id);
       list.append(installedFile ? fileCard(installedFile, true) : fileCard(file));
     }
     if (adapters && !files.length)
@@ -1645,6 +1691,7 @@ function browse(adapters = false) {
   const cards = box("cards");
   for (const item of library.catalog.filter((i) => kind === "all" || i.kind === kind)) {
     const [name, glyph] = kindInfo[item.kind];
+    const set = setFor(item);
     const b = btn("View files", "right", () => lookup(item.repo), "subtle");
     b.disabled = state.locked || !!transfer;
     const card = box(
@@ -1659,6 +1706,7 @@ function browse(adapters = false) {
         hint(item.suggested_file),
       ),
       row(hint("~" + format(item.size) + " · " + item.license), b),
+      set ? btn("File set", "folder", () => showSet(set.id)) : null,
     );
     cards.append(card);
   }
@@ -1670,12 +1718,56 @@ function browse(adapters = false) {
   );
   return list;
 }
+function showSet(id) {
+  selectedSet = fileSets.find((set) => set.id === id) || fileSets[0];
+  setExtras.clear();
+  libTab = "sets";
+  if (screen !== "library") return go("library");
+  drawLibrary();
+  $("library").scrollTop = 0;
+}
+
+async function reviewFiles(missing) {
+  if (transfer || state.locked) return;
+  const request = selectedSet;
+  const session = epoch;
+  const control = {};
+  transfer = control;
+  drawLibrary();
+  try {
+    await installFiles(
+      missing,
+      {
+        state,
+        job,
+        details,
+        fitTag,
+        hardware: library.hardware,
+        live: () => session === epoch && transfer === control,
+        visible: () =>
+          screen === "library" && libTab === "sets" && request === selectedSet && !$("dialog").open,
+        enable: () => policy({ downloads: true }),
+      },
+      control,
+    );
+  } catch (error) {
+    if (session === epoch && !control.stop) problem(error);
+  } finally {
+    if (session === epoch) {
+      transfer = null;
+      await hardware();
+      if (screen === "library") drawLibrary();
+    }
+  }
+}
+
 function drawLibrary() {
   if (!library) return;
   const h = library.hardware;
   const tabs = group(
     [
       ["browse", "Browse", "search"],
+      ["sets", "File sets", "folder"],
       ["loras", "LoRAs", "shapes"],
       ["installed", "Installed (" + library.inventory.length + ")", "folder"],
       ["device", "Hardware", "chip"],
@@ -1696,7 +1788,10 @@ function drawLibrary() {
     section(
       "Model library",
       "Find local models that fit your hardware.",
-      tool("Refresh hardware", "refresh", showLibrary),
+      row(
+        btn("Import checkpoint", "file", importCheckpoint, "subtle"),
+        tool("Refresh hardware", "refresh", showLibrary),
+      ),
     ),
     box(
       "hardware row wrap",
@@ -1709,6 +1804,18 @@ function drawLibrary() {
   );
   if (transfer) page.append(meter(transfer));
   if (libTab === "device") page.append(machine());
+  else if (libTab === "sets")
+    page.append(
+      setupPanel(selectedSet, setExtras, library, {
+        busy: !!transfer,
+        locked: state.locked,
+        copy,
+        selectSet: showSet,
+        review: reviewFiles,
+        redraw: drawLibrary,
+        use: (files) => studio.useSet(files, selectedSet.comfy),
+      }),
+    );
   else if (libTab === "browse" || libTab === "loras") page.append(browse(libTab === "loras"));
   else if (library.inventory.length) page.append(...library.inventory.map((i) => fileCard(i, true)));
   else
@@ -1716,8 +1823,8 @@ function drawLibrary() {
       box(
         "empty",
         icon("folder", 35),
-        heading("No downloaded models"),
-        para("Choose a model from the catalog to get started."),
+        heading("No installed models"),
+        para("Choose a model from the catalog or import a local checkpoint."),
         btn("Browse models", "cube", () => {
           libTab = "browse";
           drawLibrary();
@@ -1744,6 +1851,7 @@ const studio = initStudio({
   comfySetup(desktop) {
     return comfyGuide(library.hardware, copy, desktop);
   },
+  showSet,
   browseLoras() {
     libTab = "loras";
     loraResults = null;

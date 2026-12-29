@@ -112,7 +112,7 @@ def templates(inventory: list[dict] | None = None) -> dict:
     return {
         "image": {
             "workflow": still,
-            "help": "Select a full SD 1.5 or SDXL Safetensors checkpoint.",
+            "help": "Select a full SD 1.x, SD 2.x or SDXL Safetensors checkpoint.",
         },
         "audio": {
             "workflow": sound,
@@ -136,6 +136,7 @@ def _builtin(call: Call, kind: str) -> dict:
     module = {
         "EmptySD3LatentImage": "comfy_extras.nodes_sd3",
         "FluxGuidance": "comfy_extras.nodes_flux",
+        "ModelSamplingAuraFlow": "comfy_extras.nodes_model_advanced",
     }.get(kind, "nodes")
     if info.get("python_module") != module or info.get("api_node"):
         raise GenerationError(
@@ -144,15 +145,18 @@ def _builtin(call: Call, kind: str) -> dict:
     return info["input"]["required"]
 
 
-def _files(call: Call, kind: str, field: str) -> list[str]:
-    control = _builtin(call, kind)[field]
+def _choices(control) -> list:
     if control[0] == "COMBO":
         candidates = control[1]["options"]
     else:
         candidates = control[0]
     if not isinstance(candidates, list):
-        raise GenerationError("Could not list local Safetensors files.")
-    return [item for item in candidates if _weights(item)]
+        raise GenerationError("Could not list the local ComfyUI options.")
+    return candidates
+
+
+def _files(call: Call, kind: str, field: str) -> list[str]:
+    return [item for item in _choices(_builtin(call, kind)[field]) if _weights(item)]
 
 
 def checkpoints(call: Call) -> list[str]:
@@ -198,6 +202,48 @@ def _reported_family(call, category, name, local, *, flux_variant=""):
     return reported
 
 
+_ZIMAGE_LOADERS = {
+    "diffusion_models": ("UNETLoader", "unet_name"),
+    "text_encoders": ("CLIPLoader", "clip_name"),
+    "vae": ("VAELoader", "vae_name"),
+}
+
+
+def _zimage_files(files):
+    return (
+        isinstance(files, dict)
+        and files.keys() == _ZIMAGE_LOADERS.keys()
+        and all(_weights(name) for name in files.values())
+    )
+
+
+def _zimage_entry(call, image_index, models, selected=None):
+    """Do not probe extra loaders until the complete managed set is installed."""
+    if image_index is None or selected in models:
+        return None
+    files = image_index(query_zimage=True)
+    if not _zimage_files(files):
+        return None
+    model = files["diffusion_models"]
+    if model in models or selected not in (None, model):
+        return None
+    try:
+        for category, (kind, field) in _ZIMAGE_LOADERS.items():
+            if files[category] not in _files(call, kind, field):
+                return None
+    except (GenerationError, KeyError, TypeError, IndexError):
+        # Older servers may only support the regular checkpoint starter.
+        call.check()
+        return None
+    return {
+        "id": model,
+        "label": model,
+        "family": "zimage",
+        "zImage": True,
+        "files": [files[key] for key in _ZIMAGE_LOADERS],
+    }
+
+
 def components(call: Call, image_index=None, selection=None) -> dict:
     """Scan local loaders, or refresh a specific selection before review or submission."""
     if selection is not None:
@@ -212,12 +258,16 @@ def components(call: Call, image_index=None, selection=None) -> dict:
             raise GenerationError("Select a checkpoint and up to three different LoRAs.")
     models = sorted(set(checkpoints(call)), key=str.casefold)
     adapters = _component_names(call, "loras")
+    zimage = _zimage_entry(call, image_index, models, model if selection is not None else None)
     if selection is not None:
-        if model not in models or any(uid not in adapters for uid in ids):
+        if (model not in models and not zimage) or any(uid not in adapters for uid in ids):
             raise GenerationError(
                 "A component is unavailable. Scan ComfyUI and review your selection."
             )
-        names = {"checkpoints": {model: model}, "loras": {uid: adapters[uid] for uid in ids}}
+        names = {
+            "checkpoints": {} if zimage else {model: model},
+            "loras": {uid: adapters[uid] for uid in ids},
+        }
     else:
         names = {
             "checkpoints": {name: name for name in models[:512]},
@@ -237,7 +287,7 @@ def components(call: Call, image_index=None, selection=None) -> dict:
         rows = []
         for uid, name in group.items():
             known = local.get((category, name), {})
-            if known.get("kind") in ("audio", "video") or known.get("family") == "split":
+            if known.get("kind") in ("audio", "video", "zimage") or known.get("family") == "split":
                 if selection is not None:
                     raise GenerationError("Choose image weights for the selected workflow.")
                 continue
@@ -252,8 +302,12 @@ def components(call: Call, image_index=None, selection=None) -> dict:
                 entry["source"] = "comfy"
             elif family == "flux1" and known.get("fluxVariant"):
                 entry["fluxVariant"] = known["fluxVariant"]
+            elif known.get("turboVariant") and family == known.get("family"):
+                entry["turboVariant"] = known["turboVariant"]
             rows.append(entry)
         result[category] = rows
+    if zimage:
+        result["checkpoints"].append(zimage)
     return result
 
 
@@ -269,14 +323,16 @@ def _options(model, prompt, options):
     seed = options.get("seed", -1)
     variant = options.get("fluxVariant")
     flux = isinstance(variant, str) and variant in image_options.FLUX_STEPS
+    z_image = options.get("zImage") is True
+    steps = image_options.FLUX_STEPS[variant] if flux else 24
     values = {
         "prompt": prompt,
         "model": model,
         "negative": options.get("negative", ""),
         "width": options.get("width", 512),
         "height": options.get("height", 512),
-        "steps": options.get("steps", image_options.FLUX_STEPS[variant] if flux else 24),
-        "cfg": options.get("cfg", 1 if flux else 7),
+        "steps": options.get("steps", image_options.ZIMAGE_STEPS if z_image else steps),
+        "cfg": options.get("cfg", 1 if flux or z_image else 7),
         "seed": seed,
     }
     if not _integer(seed, -1, 4294967295):
@@ -287,6 +343,8 @@ def _options(model, prompt, options):
         raise GenerationError("Use dimensions between 256 and 1536 in multiples of 8.")
     if flux and (values["width"] % 16 or values["height"] % 16):
         raise GenerationError("Choose FLUX.1 dimensions in multiples of 16.")
+    if z_image and (values["width"] % 16 or values["height"] % 16):
+        raise GenerationError("Choose Z-Image Turbo dimensions in multiples of 16.")
     if not _integer(values["steps"], 1, 100) or not _number(values["cfg"], 0, 30):
         raise GenerationError("Choose 1–100 steps and a guidance scale from 0 to 30.")
     if not isinstance(values["negative"], str) or len(values["negative"]) > 4096:
@@ -542,6 +600,8 @@ def _configure_starter(call, graph, controls, image_index):
 
         model = graph["1"]["inputs"]["ckpt_name"]
         selected = components(call, image_index, (model, [uid for uid, _ in controls.loras]))
+        if controls.z_image != bool(selected["checkpoints"][0].get("zImage")):
+            raise GenerationError("The selected starter changed. Scan ComfyUI again.")
         assess(
             selected["checkpoints"][0]["family"],
             [entry["family"] for entry in selected["loras"]],
@@ -550,6 +610,15 @@ def _configure_starter(call, graph, controls, image_index):
         names = {entry["id"]: entry["label"] for entry in selected["loras"]}
         for index, (uid, weight) in enumerate(controls.loras, 8):
             key = str(index)
+            if controls.z_image:
+                graph[key] = _node(
+                    "LoraLoaderModelOnly",
+                    model=sampler["model"],
+                    lora_name=names[uid],
+                    strength_model=weight,
+                )
+                sampler["model"] = [key, 0]
+                continue
             graph[key] = _node(
                 "LoraLoader",
                 model=sampler["model"],
@@ -589,6 +658,10 @@ def _check_image_files(call, graph, controls, image_index):
             wanted["checkpoints"].add(node["inputs"]["ckpt_name"])
         elif node["class_type"] == "VAELoader":
             wanted["vae"].add(node["inputs"]["vae_name"])
+        elif node["class_type"] == "UNETLoader":
+            wanted.setdefault("diffusion_models", set()).add(node["inputs"]["unet_name"])
+        elif node["class_type"] == "CLIPLoader":
+            wanted.setdefault("text_encoders", set()).add(node["inputs"]["clip_name"])
     variant = controls.flux_variant if controls else ""
     if variant:
         if image_index is None:
@@ -599,7 +672,7 @@ def _check_image_files(call, graph, controls, image_index):
         index = image_index(wanted) if image_index is not None else {}
     for group in index.values():
         if any(
-            entry.get("kind") in ("audio", "video") or entry.get("family") == "split"
+            entry.get("kind") in ("audio", "video", "zimage") or entry.get("family") == "split"
             for entry in group
         ):
             raise GenerationError("Choose an image checkpoint and compatible image decoder.")
@@ -611,10 +684,17 @@ def _check_image_files(call, graph, controls, image_index):
             raise GenerationError(
                 "Select the matching verified FLUX.1 FP8 download and scan ComfyUI again."
             )
+        if local.get("turboVariant"):
+            call.progress(0.1, "Checking the Turbo checkpoint…")
+            image_index(
+                {"checkpoints": {name}},
+                verify_turbo=local["turboVariant"],
+                cancelled=call.cancelled,
+            )
         family = _reported_family(call, "checkpoints", name, family, flux_variant=variant)
         if family not in image_options.SD_CHECKPOINTS and not (variant and family == "flux1"):
             raise GenerationError(
-                "Unsupported checkpoint for this workflow. Choose SD 1.5, SDXL or a verified FLUX.1 preset."
+                "Unsupported checkpoint. Choose SD 1.x, SD 2.x, SDXL or a verified FLUX.1 preset."
             )
 
 
@@ -636,6 +716,53 @@ def _flux_starter(call, graph, controls):
             "FluxGuidance", conditioning=sampler["positive"], guidance=controls.flux_guidance
         )
         sampler["positive"] = ["15", 0]
+
+
+def _zimage_starter(call, graph, controls, image_index):
+    """Build a fixed three-file graph. No split loader can be supplied by the page."""
+    if image_index is None:
+        raise GenerationError("Install Z-Image Turbo from Model library and scan ComfyUI.")
+    call.progress(0.1, "Checking the Z-Image Turbo files…")
+    files = image_index(verify_zimage=True, cancelled=call.cancelled)
+    if not _zimage_files(files) or files["diffusion_models"] != graph["1"]["inputs"]["ckpt_name"]:
+        raise GenerationError("Select the complete verified Z-Image Turbo set and scan again.")
+    _configure_starter(call, graph, controls, image_index)
+    graph["1"] = _node("UNETLoader", unet_name=files["diffusion_models"], weight_dtype="default")
+    graph["11"] = _node("CLIPLoader", clip_name=files["text_encoders"], type="lumina2")
+    graph["12"] = _node("VAELoader", vae_name=files["vae"])
+    graph["6"]["inputs"]["vae"] = ["12", 0]
+    graph["2"]["inputs"]["clip"] = ["11", 0]
+    graph["3"] = _node("ConditioningZeroOut", conditioning=["2", 0])
+    sampler = graph["5"]["inputs"]
+    graph["15"] = _node("ModelSamplingAuraFlow", model=sampler["model"], shift=3.0)
+    sampler.update(
+        model=["15", 0], sampler_name=image_options.ZIMAGE_SAMPLER, scheduler="simple", cfg=1
+    )
+    if not controls.init_image:
+        graph["4"]["class_type"] = "EmptySD3LatentImage"
+
+    # Check server support and all three filenames before any starting image upload.
+    choices = {
+        "unet_name",
+        "weight_dtype",
+        "clip_name",
+        "type",
+        "vae_name",
+        "lora_name",
+        "sampler_name",
+        "scheduler",
+    }
+    for key, node in graph.items():
+        if key == "4" and controls.init_image:
+            continue  # Replaced and checked by _initial_image.
+        fields = _builtin(call, node["class_type"])
+        inputs = node["inputs"]
+        if fields.keys() != inputs.keys() or any(
+            inputs[name] not in _choices(fields[name]) for name in inputs.keys() & choices
+        ):
+            raise GenerationError(
+                "Check the Z-Image Turbo files and node support in ComfyUI, then scan again."
+            )
 
 
 def _initial_image(call, graph, controls, resolve_image):
@@ -701,22 +828,26 @@ def generate(
     resolve_image=None,
 ) -> dict:
     graph, output_id, prefix = validate(mode, model, prompt, options)
-    for node in graph.values():
-        kind = node["class_type"]
-        if kind in _FILES:
-            field = _FILES[kind]
-            if node["inputs"][field] not in _files(call, kind, field):
-                raise GenerationError(
-                    f"Check the installed {field} filename in ComfyUI and the workflow."
-                )
     controls = None
     if image_options.IMAGE_FIELDS.intersection(options):
         controls = image_options.parse(options, comfy=True)
-        _configure_starter(call, graph, controls, image_index)
-    if mode == "image":
-        _check_image_files(call, graph, controls, image_index)
-        if controls and controls.flux_variant:
-            _flux_starter(call, graph, controls)
+    if controls and controls.z_image:
+        _zimage_starter(call, graph, controls, image_index)
+    else:
+        for node in graph.values():
+            kind = node["class_type"]
+            if kind in _FILES:
+                field = _FILES[kind]
+                if node["inputs"][field] not in _files(call, kind, field):
+                    raise GenerationError(
+                        f"Check the installed {field} filename in ComfyUI and the workflow."
+                    )
+        if controls:
+            _configure_starter(call, graph, controls, image_index)
+        if mode == "image":
+            _check_image_files(call, graph, controls, image_index)
+            if controls and controls.flux_variant:
+                _flux_starter(call, graph, controls)
     if controls and controls.init_image:
         _initial_image(call, graph, controls, resolve_image)
     call.progress(0.15, "Sending workflow to ComfyUI…")

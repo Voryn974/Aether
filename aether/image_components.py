@@ -14,13 +14,20 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .genio import MIB, GenerationError
+from .image_family import inspect_file, standalone_sd
 from .model_files import UNAVAILABLE_ATTRIBUTES, weights_name
 
 _LIMIT = 2048 * MIB
+_CHECKPOINT_LIMIT = 16 << 30
 _INVALID = "Choose a standard LoRA or VAE SafeTensors file up to 2 GiB."
+_INVALID_CHECKPOINT = "Choose a standalone SD 1.x, SD 2.x or SDXL .safetensors file up to 16 GiB."
 _CHANGED = "An image component changed or is missing. Refresh the list and reselect it."
 _BYTES = {"F16": 2, "BF16": 2, "F32": 4, "I64": 8, "I32": 4}
 _LORA = re.compile(r"(.+?)(?:\.|_)lora(?:_linear_layer)?[_.](down|up|A|B)(?:\.default)?\.weight")
+
+
+def _invalid(category):
+    return _INVALID_CHECKPOINT if category == "checkpoints" else _INVALID
 
 
 def _unique(pairs):
@@ -75,25 +82,33 @@ def _header(data: bytes, payload_size: int, category: str):
         if offset != payload_size:
             raise ValueError
     except (KeyError, TypeError, ValueError, RecursionError):
-        raise GenerationError(_INVALID) from None
+        raise GenerationError(_invalid(category)) from None
+    if category == "checkpoints":
+        records["__metadata__"] = metadata
+        if not standalone_sd(records):
+            raise GenerationError(
+                "Choose a complete SD 1.x, SD 2.x or SDXL checkpoint with its text encoder and VAE. "
+                "Import LoRAs and VAEs separately in Studio."
+            )
     if category == "loras" and (not down or down != up):
         raise GenerationError("Choose a standard LoRA with matching up and down weights.")
     if category == "vae" and decoder != {"in", "out"}:
         raise GenerationError("Choose a standalone SD 1.5 or SDXL VAE with a 4-channel decoder.")
 
 
-def _stamp(info):
+def _stamp(info, category):
+    limit = _CHECKPOINT_LIMIT if category == "checkpoints" else _LIMIT
     if (
         not stat.S_ISREG(info.st_mode)
         or info.st_nlink != 1
         or getattr(info, "st_file_attributes", 0) & UNAVAILABLE_ATTRIBUTES
-        or not 8 < info.st_size <= _LIMIT
+        or not 8 < info.st_size <= limit
     ):
-        raise GenerationError(_INVALID)
+        raise GenerationError(_invalid(category))
     return info.st_dev, info.st_ino, info.st_mtime_ns, info.st_ctime_ns, info.st_size
 
 
-def _local_file(path: Path) -> None:
+def _local_file(path: Path, category: str) -> None:
     """Native file picker and model library both require ordinary local files."""
     if (
         not isinstance(path, Path)
@@ -102,19 +117,36 @@ def _local_file(path: Path) -> None:
         or ".." in path.parts
         or not weights_name(path.name)
     ):
-        raise GenerationError(_INVALID)
+        raise GenerationError(_invalid(category))
+    check_local_folder(path.parent)
+
+
+def check_local_folder(folder: Path) -> None:
+    if not folder.is_absolute() or str(folder).startswith(("//", "\\\\")) or ".." in folder.parts:
+        raise GenerationError("Choose a folder on a local drive.")
     if os.name == "nt":
         from ctypes import windll
 
-        if windll.kernel32.GetDriveTypeW(path.anchor) not in (2, 3, 6):
+        if windll.kernel32.GetDriveTypeW(folder.anchor) not in (2, 3, 6):
             raise GenerationError("Choose a file on a local drive.")
-    for parent in reversed(path.parents):
+    for parent in (*reversed(folder.parents), folder):
         info = parent.lstat()
         if (
             not stat.S_ISDIR(info.st_mode)
             or getattr(info, "st_file_attributes", 0) & UNAVAILABLE_ATTRIBUTES
         ):
             raise GenerationError("Choose a local model folder without linked directories.")
+
+
+def publish_new(staged: Path, target: Path) -> None:
+    """Publish a complete private temporary file without replacing any existing entry."""
+    check_local_folder(target.parent)
+    if os.name == "nt":
+        os.rename(staged, target)
+    else:
+        # POSIX rename replaces its destination. The caller's temporary directory
+        # removes the staging name, leaving the library with a single file.
+        os.link(staged, target, follow_symlinks=False)
 
 
 @dataclass(frozen=True)
@@ -125,12 +157,16 @@ class Component:
     id: str
     digest: str = ""
 
+    @property
+    def size(self):
+        return self.stamp[-1]
+
     @classmethod
     def inspect(cls, category: str, path: Path, model_id="", digest=""):
-        if category not in ("loras", "vae"):
-            raise GenerationError("Choose a LoRA or VAE.")
-        _local_file(path)
-        stamp = _stamp(path.lstat())
+        if category not in ("loras", "vae", "checkpoints"):
+            raise GenerationError("Choose a checkpoint, LoRA or VAE.")
+        _local_file(path, category)
+        stamp = _stamp(path.lstat(), category)
         if not model_id:
             # Discovery is cheap even with many large adapters. A different file
             # version gets a different ID. Only Hub entries have a publisher hash.
@@ -139,8 +175,6 @@ class Component:
         return cls(category, path, stamp, model_id, digest)
 
     def describe(self):
-        from .image_family import inspect_file
-
         return {
             "id": self.id,
             "label": self.path.name,
@@ -150,40 +184,34 @@ class Component:
 
     def publish(self, target: Path) -> None:
         """A crash while copying must never expose a partial adapter to either engine."""
-        _local_file(target)
+        _local_file(target, self.category)
         if os.path.lexists(target):
             raise FileExistsError
         with tempfile.TemporaryDirectory(prefix=".aether-import-", dir=target.parent) as folder:
             staged = Path(folder) / "weights.part"
             self.copy(staged)
-            # Only publish complete bytes. A duplicate created during the copy
-            # also wins. POSIX rename replaces an existing destination, so use
-            # a same-volume link there and remove the staged name on exit.
-            if os.name == "nt":
-                os.rename(staged, target)
-            else:
-                os.link(staged, target, follow_symlinks=False)
+            publish_new(staged, target)
 
-    def copy(self, destination: Path, cancelled=lambda: False):
-        """Exclusive private copy. Only pass the staged bytes to the native engine."""
-        _local_file(self.path)
-        size = self.stamp[-1]
+    def copy(self, destination: Path, cancelled=lambda: False, progress=None) -> str:
+        """Exclusive private copy, returning the digest of the bytes read."""
+        _local_file(self.path, self.category)
+        size = self.size
         if shutil.disk_usage(destination.parent).free < size + 256 * MIB:
             raise GenerationError("Free additional disk space for the selected image components.")
-        if _stamp(self.path.lstat()) != self.stamp:
+        if _stamp(self.path.lstat(), self.category) != self.stamp:
             raise GenerationError(_CHANGED)
         binary = getattr(os, "O_BINARY", 0)
         flags = os.O_RDONLY | binary | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
         with os.fdopen(os.open(self.path, flags), "rb") as source:
-            if _stamp(os.fstat(source.fileno())) != self.stamp:
+            if _stamp(os.fstat(source.fileno()), self.category) != self.stamp:
                 raise GenerationError(_CHANGED)
             prefix = source.read(8)
             length = int.from_bytes(prefix, "little")
             if not 0 < length <= min(8 * MIB, size - 8):
-                raise GenerationError(_INVALID)
+                raise GenerationError(_invalid(self.category))
             header = source.read(length)
             if header[:1] != b"{" or len(header) != length:
-                raise GenerationError(_INVALID)
+                raise GenerationError(_invalid(self.category))
             remaining = size - 8 - length
             _header(header, remaining, self.category)
             digest = hashlib.sha256(prefix + header)
@@ -193,16 +221,23 @@ class Component:
                 with os.fdopen(fd, "wb") as output:
                     output.write(prefix)
                     output.write(header)
+                    percent = -1
                     while remaining:
                         if cancelled():
-                            raise GenerationError("Generation stopped.")
+                            raise GenerationError("Operation stopped.")
                         block = source.read(min(4 * MIB, remaining))
                         if not block:
                             raise GenerationError(_CHANGED)
                         remaining -= len(block)
                         output.write(block)
                         digest.update(block)
-                    if _stamp(os.fstat(source.fileno())) != self.stamp:
+                        if progress and (current := (size - remaining) * 100 // size) > percent:
+                            progress(size - remaining, size)
+                            percent = current
+                    if (
+                        _stamp(os.fstat(source.fileno()), self.category) != self.stamp
+                        or _stamp(self.path.lstat(), self.category) != self.stamp
+                    ):
                         raise GenerationError(_CHANGED)
                     if self.digest and digest.hexdigest() != self.digest:
                         raise GenerationError(
@@ -211,3 +246,4 @@ class Component:
             except Exception:
                 destination.unlink(missing_ok=True)
                 raise
+        return digest.hexdigest()

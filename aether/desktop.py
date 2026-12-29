@@ -45,6 +45,9 @@ ASSETS = {
     "/studio-families.js": ("studio-families.js", "text/javascript"),
     "/studio-presets.js": ("studio-presets.js", "text/javascript"),
     "/adapter-options.js": ("adapter-options.js", "text/javascript"),
+    "/file-sets.js": ("file-sets.js", "text/javascript"),
+    "/library-sets.js": ("library-sets.js", "text/javascript"),
+    "/library-sets.css": ("library-sets.css", "text/css"),
     "/adapters.js": ("adapters.js", "text/javascript"),
     "/studio-device.js": ("studio-device.js", "text/javascript"),
     "/studio-plan.js": ("studio-plan.js", "text/javascript"),
@@ -162,7 +165,11 @@ def call(app, action, body, chosen: Path | None = None):
             # Paths enter only from our native picker, never from the renderer.
             if app.closed or not isinstance(payload, dict) or payload.get("confirm") is not True:
                 raise ValueError("Confirm the selection in the native file picker first.")
-            if action == "image-import":
+            if action == "checkpoint-import":
+                if set(payload) != {"confirm"}:
+                    raise ValueError("Choose the checkpoint in the native file picker.")
+                result = app.import_checkpoint(chosen)
+            elif action == "image-import":
                 if set(payload) != {"confirm", "category"} or payload["category"] not in (
                     "loras",
                     "vae",
@@ -255,7 +262,12 @@ class Protocol(QWebEngineUrlSchemeHandler):
                 self.last_activity = time.monotonic()
             return self.reply(request, "application/json", b"{}")
         chosen = None
-        if path in ("/api/vault-connect", "/api/vault-save", "/api/image-import"):
+        if path in (
+            "/api/vault-connect",
+            "/api/vault-save",
+            "/api/image-import",
+            "/api/checkpoint-import",
+        ):
             if self.picking:
                 self.slots.release()
                 return self.reply(
@@ -263,10 +275,12 @@ class Protocol(QWebEngineUrlSchemeHandler):
                 )
             self.picking = True
             try:
-                if path == "/api/image-import":
+                if path in ("/api/image-import", "/api/checkpoint-import"):
                     selection, _ = QFileDialog.getOpenFileName(
                         self.parent().parent(),
-                        "Choose a local LoRA or VAE",
+                        "Choose a standalone SD checkpoint to copy"
+                        if path == "/api/checkpoint-import"
+                        else "Choose a local LoRA or VAE",
                         "",
                         "SafeTensors (*.safetensors)",
                         options=QFileDialog.Option.DontResolveSymlinks,
