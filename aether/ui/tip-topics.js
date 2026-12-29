@@ -4,6 +4,8 @@ export const topics = {
   guide: [
     "Get started with Aether",
     "Open Assistant to choose a chat model or Create studio to generate media.",
+    "Press Ctrl+K or Command+K to find chats, pages and commands. Use the arrow keys, Enter to open and Escape to close.",
+    "Press Ctrl+Shift+Space or Command+Shift+Space inside Aether to float the same chat or restore the workspace.",
     "Choose Tips or press F1 to see steps for the page you are on. Press Escape to close Tips.",
     "Use What’s new to read about features, fixes and known issues included with this version.",
   ],
@@ -19,6 +21,7 @@ export const topics = {
     "Use the model menu to switch models. Compare sends one prompt to several selected models.",
     "Select the icons beside a chat for the full model names, where they ran and how many replies each contributed.",
     "Choose Session context to include recent messages with a local model. Cloud requests use the reviewed prompt.",
+    "Choose Search to jump to an earlier reply or draft. Start a query with > to show actions only.",
     "Press Enter to send or Shift+Enter for a new line. Save anything you need before you clear the session.",
   ],
   projects: [
@@ -185,6 +188,7 @@ export const topics = {
   inbox: [
     "Draft a reply",
     "Enable Inbox connections in Privacy & keys. Choose Connect, select a service and refresh interval, then Connect & refresh.",
+    "In Search, turn on Inbox to include messages already loaded from connected accounts. This choice resets when Search closes.",
     "Open a message. Set Context & tone, select a model and choose Generate reply. For your own text, choose Refine my draft.",
     "Review the suggestion before Use suggestion. Copy draft and send it in your messaging app.",
   ],
@@ -192,6 +196,7 @@ export const topics = {
     "Work with Obsidian",
     "Choose vault folder and select a trusted local Markdown vault. Open Notes or Graph.",
     "Search for a title, folder or tag. Select a note to read its links and backlinks.",
+    "For a workspace search, press Ctrl+K or Command+K and opt into Obsidian for that search.",
     "Use Ask about this note or include up to six notes. Review any text you send to a model.",
   ],
   graph: [
@@ -244,5 +249,6 @@ export const topics = {
     "Try a starting point in Saved or name your own theme. JSON exports omit names, local pictures and other presets.",
     "Undo a change or choose Cancel to return to your saved look. Reset restores the defaults while keeping your collection.",
     "Select Save changes to keep these settings on this device.",
+    "Choose Search → Keyboard & layout to adjust session density or opt into the Windows shortcut. Drag the sidebar edge on wide screens.",
   ],
 };

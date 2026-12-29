@@ -290,7 +290,7 @@ export function initProjects(ctx) {
         ctx,
         chat,
         id,
-        (destination) => ticket === session && (!destination || !!project(destination)),
+        (scope) => ticket === session && (!scope || !!project(scope)),
       );
       if (ticket !== session) return;
       if (ctx.current() === chat) {
@@ -382,9 +382,7 @@ export function initProjects(ctx) {
       const selection = window.getSelection();
       const prose = panel.querySelector(".prose");
       const excerpt =
-        prose &&
-        selection?.rangeCount &&
-        prose.contains(selection.getRangeAt(0).commonAncestorContainer)
+        prose && selection?.rangeCount && prose.contains(selection.getRangeAt(0).commonAncestorContainer)
           ? selection.toString().trim()
           : "";
       const source = excerpt || answer;
@@ -419,13 +417,13 @@ export function initProjects(ctx) {
       open.title = chat.name;
       list.append(open);
     }
-    const move =
+    const moveCurrent =
       id !== active && (ctx.current() || $("prompt").value || !$("attached").hidden)
         ? btn("Move current chat here", "link", () => moveHere(id), "subtle")
         : null;
     return box(
       "project-block",
-      box("row wrap", heading("Chats"), spacer(), move),
+      box("row wrap", heading("Chats"), spacer(), moveCurrent),
       chats.length
         ? list
         : hint(

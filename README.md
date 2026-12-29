@@ -2,7 +2,7 @@
 
 Aether is a desktop AI assistant for Windows, macOS and Linux. Chat with a model on your computer, compare answers from several models or create an image from a prompt and a reference photo. External access starts off. You choose when to use a cloud provider.
 
-**[Install Aether](docs/install.md)** · [What’s new](CHANGELOG.md) · [Roadmap](docs/roadmap.md) · [Profiles](docs/profiles.md) · [Projects](docs/projects.md) · [Appearance](docs/appearance.md) · [Model downloads](docs/models.md) · [Image generation](docs/studio.md) · [Privacy](SECURITY.md)
+**[Install Aether](docs/install.md)** · [What’s new](CHANGELOG.md) · [Roadmap](docs/roadmap.md) · [Search and quick access](docs/quick.md) · [Profiles](docs/profiles.md) · [Projects](docs/projects.md) · [Appearance](docs/appearance.md) · [Model downloads](docs/models.md) · [Image generation](docs/studio.md) · [Privacy](SECURITY.md)
 
 ![Assistant with local-only mode and the Tips panel open](docs/screenshots/tips.png)
 
@@ -62,7 +62,8 @@ Keep **Model downloads** off after installation if you want to stay local. The [
 1. Use the model menu to switch models. Compare sends one prompt to several selected models.
 2. Select the icons beside a chat for the full model names, where they ran and how many replies each contributed.
 3. Choose Session context to include recent messages with a local model. Cloud requests use the reviewed prompt.
-4. Press Enter to send or Shift+Enter for a new line. Save anything you need before you clear the session.
+4. Choose Search to jump to an earlier reply or draft. Start a query with > to show actions only.
+5. Press Enter to send or Shift+Enter for a new line. Save anything you need before you clear the session.
 
 </details>
 
@@ -434,8 +435,10 @@ See the [Studio walkthrough](docs/studio.md), [CPU and GPU settings](docs/render
 <summary>Get started with Aether</summary>
 
 1. Open Assistant to choose a chat model or Create studio to generate media.
-2. Choose Tips or press F1 to see steps for the page you are on. Press Escape to close Tips.
-3. Use What’s new to read about features, fixes and known issues included with this version.
+2. Press Ctrl+K or Command+K to find chats, pages and commands. Use the arrow keys, Enter to open and Escape to close.
+3. Press Ctrl+Shift+Space or Command+Shift+Space inside Aether to float the same chat or restore the workspace.
+4. Choose Tips or press F1 to see steps for the page you are on. Press Escape to close Tips.
+5. Use What’s new to read about features, fixes and known issues included with this version.
 
 </details>
 
@@ -470,8 +473,9 @@ See the [Studio walkthrough](docs/studio.md), [CPU and GPU settings](docs/render
 <summary>Draft a reply</summary>
 
 1. Enable Inbox connections in Privacy & keys. Choose Connect, select a service and refresh interval, then Connect & refresh.
-2. Open a message. Set Context & tone, select a model and choose Generate reply. For your own text, choose Refine my draft.
-3. Review the suggestion before Use suggestion. Copy draft and send it in your messaging app.
+2. In Search, turn on Inbox to include messages already loaded from connected accounts. This choice resets when Search closes.
+3. Open a message. Set Context & tone, select a model and choose Generate reply. For your own text, choose Refine my draft.
+4. Review the suggestion before Use suggestion. Copy draft and send it in your messaging app.
 
 </details>
 
@@ -480,7 +484,8 @@ See the [Studio walkthrough](docs/studio.md), [CPU and GPU settings](docs/render
 
 1. Choose vault folder and select a trusted local Markdown vault. Open Notes or Graph.
 2. Search for a title, folder or tag. Select a note to read its links and backlinks.
-3. Use Ask about this note or include up to six notes. Review any text you send to a model.
+3. For a workspace search, press Ctrl+K or Command+K and opt into Obsidian for that search.
+4. Use Ask about this note or include up to six notes. Review any text you send to a model.
 
 </details>
 
@@ -547,6 +552,7 @@ See the [Studio walkthrough](docs/studio.md), [CPU and GPU settings](docs/render
 5. Try a starting point in Saved or name your own theme. JSON exports omit names, local pictures and other presets.
 6. Undo a change or choose Cancel to return to your saved look. Reset restores the defaults while keeping your collection.
 7. Select Save changes to keep these settings on this device.
+8. Choose Search → Keyboard & layout to adjust session density or opt into the Windows shortcut. Drag the sidebar edge on wide screens.
 
 </details>
 
@@ -566,7 +572,8 @@ See the [Studio walkthrough](docs/studio.md), [CPU and GPU settings](docs/render
 <summary>Schedule an event</summary>
 
 1. Pick the day and select New event. Choose the time and optional repeat schedule, then Add to calendar.
-2. For a proposed schedule, use Plan with AI → Generate draft. Review the dates and times before adding events.
+2. Use Ctrl+K or Command+K to find calendar events, workouts and meal plans by name or date. Open a result to jump to its day.
+3. For a proposed schedule, use Plan with AI → Generate draft. Review the dates and times before adding events.
 
 </details>
 

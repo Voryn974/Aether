@@ -700,5 +700,31 @@ export function initInbox(ctx) {
       "wide",
     );
   }
-  return { open: draw, clearSession, endConnections: sources.endConnections, receiveDraft };
+  // Never poll an account or search an unsent draft on behalf of the palette.
+  function liveMessage(m) {
+    return !!m && !m.archived && ctx.state.inbox &&
+      sources.all.some((s) => s.connected && s.connection === m.connection);
+  }
+  function quickSearch(term) {
+    const needle = term.toLowerCase();
+    return all()
+      .filter((m) => liveMessage(m) && [m.subject, m.sender, m.text].some((value) =>
+        value?.toLowerCase().includes(needle)))
+      .slice(0, 12)
+      .map((m) => ({ id: m.uid, title: m.subject || m.sender, detail: m.sender + " · " + m.account }));
+  }
+  function open(selectedId) {
+    if (selectedId) {
+      if (liveMessage(messages.get(selectedId))) {
+        query = filter = "";
+        current = selectedId;
+        seen.add(current);
+      } else toast("That message is no longer available from a connected source.");
+    }
+    draw();
+  }
+  return {
+    open, clearSession, endConnections: sources.endConnections, receiveDraft, quickSearch,
+    get searchable() { return ctx.state.inbox && sources.all.some((s) => s.connected); },
+  };
 }

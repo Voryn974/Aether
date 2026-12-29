@@ -494,6 +494,30 @@ class Planner:
         with self._transaction() as db:
             return _snapshot(db)
 
+    def search(self, query: str) -> list[dict]:
+        """Search the calendar's named items, without exposing journal or health logs."""
+        if not isinstance(query, str) or not query.strip() or len(query) > 128:
+            raise ValueError("Enter a calendar search term up to 128 characters.")
+        term = query.strip().casefold()
+        matches = []
+        with self._transaction() as db:
+            rows = db.execute(
+                "SELECT * FROM entries WHERE kind IN ('event', 'meal', 'workout') "
+                "ORDER BY day DESC, rowid DESC"
+            )
+            for row in rows:
+                item = _decode(row)
+                if not any(
+                    term in item.get(key, "").casefold() for key in ("name", "day", "time", "note")
+                ):
+                    continue
+                matches.append(
+                    {key: item[key] for key in ("name", "kind", "day", "time") if key in item}
+                )
+                if len(matches) == 12:
+                    break
+        return matches
+
     def save(self, entries: list[dict]) -> list[dict]:
         _batch(entries)
         items = [_entry(item) for item in entries]

@@ -36,6 +36,7 @@
     <link rel="stylesheet" href="workouts.css" />
     <!-- full:end -->
     <link rel="stylesheet" href="tips.css" />
+    <link rel="stylesheet" href="quick-access.css" />
     <link rel="stylesheet" href="theme.css" />
     <link rel="stylesheet" href="profiles.css" />
     <script src="boot.js" type="module"></script>
@@ -158,6 +159,10 @@
           <span data-icon="stack"></span><span id="modelname">Select model</span><i data-icon="down"></i>
         </button>
         <div class="spacer"></div>
+        <button id="quick-open" data-icon="search" aria-haspopup="dialog" aria-label="Search and commands">
+          <span>Search</span><kbd>Ctrl K</kbd>
+        </button>
+        <button id="quick-toggle" class="icon" data-icon="expand" aria-label="Float assistant" aria-pressed="false"></button>
         <button
           id="theme-shortcut"
           class="icon"

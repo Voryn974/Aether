@@ -748,12 +748,31 @@ export function initVault(ctx) {
     if (!current && visible[0]) return show(visible[0].id);
     renderDetail();
   }
-  async function open() {
+  // The palette searches only the existing in-memory vault index. Opening
+  // a selected note rechecks the folder through the normal vault workflow.
+  async function quickSearch(term) {
+    if (!vault.connected) return [];
+    const token = generation;
+    const { ids } = await ctx.api("vault-search", { query: term });
+    if (token !== generation || !vault.connected) return [];
+    return ids.slice(0, 12).flatMap((id) => {
+      const note = index.get(id);
+      return note ? [{ id, title: note.title, detail: note.folder || "Vault root" }] : [];
+    });
+  }
+  async function open(selectedId) {
     const token = generation;
     const snapshot = await ctx.api("vault-sync");
     if (token !== generation || !active()) return;
     if (!snapshot.connected && vault.connected) reset();
     apply(snapshot);
+    if (selectedId) {
+      query = "";
+      view = "notes";
+      maximum = 100;
+      current = index.get(selectedId) || null;
+      if (!current) toast("That note is no longer in the connected vault.");
+    }
     // The vault may have changed while another tab was active.
     if (current) {
       const note = await ctx.api("vault-note", { id: current.id });
@@ -762,5 +781,8 @@ export function initVault(ctx) {
     }
     await display();
   }
-  return { open, clearSession: reset, saveNote, pickNote };
+  return {
+    open, clearSession: reset, saveNote, pickNote, quickSearch,
+    get searchable() { return vault.connected; },
+  };
 }

@@ -6,6 +6,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Added
 
+- Press Ctrl or Command + K to search chats, projects and local commands. Inbox and vault search are opt-in. Ctrl or Command + Shift + Space opens a floating Assistant with the current draft. Windows users can opt into a global shortcut for this session.
 - Create a project and start chats from its page or the folder next to New chat. Move any conversation with its draft to an existing or new project, or back to General. Projects support an optional default model, approved memories, notes and file snapshots. Review which references go into each typed prompt.
 - Fine-tune colors, contrast, type size, line height, page width, spacing, corners, motion and backdrop effects in Appearance. Preview changes, undo or redo, save up to eight themes and exchange small theme files without sharing your wallpaper.
 - Use Profiles to create an encrypted local workspace, change its password, lock on inactivity, save an encrypted backup or restore a separate copy. Standard remains available. Lock immediately with Ctrl or Command + L.
@@ -13,6 +14,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Fixed
 
+- Draft names now track edits in search results, chat rows and the accessible names of sidebar controls.
 - Protected profile backups and retention changes remove expired saved turns first. The planner restores habits before checks, including a check moved to a newer habit.
 
 ### Known issues

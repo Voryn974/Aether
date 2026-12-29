@@ -126,14 +126,27 @@ def main():
         assert response in ui.js("document.querySelector('#messages').innerText")
         assert ui.js("document.getElementById('prompt').value") == ""
         assert model.call_count == 1
+        ui.click("#quick-open")
+        ui.write("#quick-find", "Trail map")
+        ui.wait("document.querySelector('#quick-results')?.textContent.includes('Trail map')")
+        ui.write("#quick-find", "private file contents")
+        ui.wait("!document.querySelector('.quick-footer').innerText.includes('Searching locally')")
+        assert "private file contents" not in ui.js(
+            "document.getElementById('quick-results').textContent"
+        )
+        ui.js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))")
+        ui.wait("!document.getElementById('quick-palette').open")
         ui.click("#sessions .delete")
         ui.click("#dialogactions .danger")
         ui.wait("!document.querySelector('#sessions .session-entry')")
         saved_count(0)
+        ui.click("#quick-toggle")
+        ui.wait("document.body.classList.contains('quick-mini') && innerWidth<500")
         # Automatic lock must use the same native boundary as the keyboard action.
         handler.last_activity = time.monotonic() - 65
         handler.maintain()
         ui.wait(picked, 15)
+        ui.wait("window.innerWidth>=720")
         ui.window.resize(720, 580)
         ui.wait("window.innerWidth<=720")
         ui.capture("profile-compact")

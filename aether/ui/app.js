@@ -6,6 +6,8 @@ import { loraFiles } from "./adapter-options.js";
 import { initStudio } from "./studio.js";
 import { initTips } from "./tips.js";
 import { answerSource, chatModels, modelMark, modelStack, sourceLabel } from "./chat-models.js";
+import { initQuickAccess } from "./quick-access.js";
+import { draftTitle } from "./quick-search.js";
 import { filePath, fileSets, setFor } from "./file-sets.js";
 import {
   setupPanel,
@@ -404,6 +406,7 @@ async function hardware() {
 }
 async function go(name, mode) {
   closeModal();
+  if (name !== "chat" && quick.compact()) await quick.restore();
   const previous = screen;
   screen = name;
   if (previous !== name && Object.hasOwn(plannerPages, previous)) $(previous).replaceChildren();
@@ -432,11 +435,11 @@ async function go(name, mode) {
   }
   if (name === "vault") {
     const module = await getVault();
-    if (screen === name) await module.open();
+    if (screen === name) await module.open(mode?.quickHit);
   }
   if (name === "inbox") {
     const module = await getInbox();
-    if (screen === name) await module.open();
+    if (screen === name) await module.open(mode?.quickHit);
   }
   if (name === "committee") {
     const { initCommittee } = await import("./committee.js");
@@ -773,20 +776,42 @@ function sessions() {
 }
 function renderChat() {
   sessions();
-  $("hero").hidden = $("quick").hidden = !!current;
-  $("messages").hidden = !current;
-  $("chat").classList.toggle("talking", !!current);
+  const hasTurns = !!current?.turns.length;
+  $("hero").hidden = $("quick").hidden = hasTurns;
+  $("messages").hidden = !hasTurns;
+  $("chat").classList.toggle("talking", hasTurns);
   $("messages").replaceChildren(...(current?.turns.map((turn) => turnNode(turn, current)) || []));
   $("messages").scrollTop = $("messages").scrollHeight;
   $("send").replaceChildren(icon(current?.pending.length ? "stop" : "send", 21));
   $("send").title = current?.pending.length ? "Stop replies" : "Send message (Enter)";
   $("send").setAttribute("aria-label", current?.pending.length ? "Stop replies" : "Send message");
 }
+function updateDraftTitle() {
+  if (!current || current.turns.length || current.draft) return;
+  const name = draftTitle($("prompt").value, attachment?.name);
+  if (name === current.name) return;
+  current.name = name;
+  // Only update this row. Rebuilding every chat would interrupt typing in long sessions.
+  const label = $("sessions").querySelector(".current .truncate");
+  if (label) {
+    label.textContent = name;
+    label.closest("button").title = [name, current.project && projects.titleFor(current.project)]
+      .filter(Boolean)
+      .join("\n");
+    $("sessions")
+      .querySelector(".current .session-move")
+      ?.setAttribute("aria-label", "Move to project · " + name);
+    $("sessions")
+      .querySelector(".current .delete[aria-label]")
+      ?.setAttribute("aria-label", "Delete chat · " + name);
+  }
+}
 function removeAttachment() {
   attachment = null;
   $("attached").replaceChildren();
   $("attached").hidden = true;
   $("textfile").value = "";
+  updateDraftTitle();
 }
 function resetPrompt() {
   $("prompt").value = "";
@@ -795,6 +820,7 @@ function resetPrompt() {
 }
 function showAttachment(file) {
   attachment = file;
+  updateDraftTitle();
   $("attached").hidden = false;
   $("attached").replaceChildren(
     icon("file", 16),
@@ -810,14 +836,10 @@ function switchChat(next, project = next?.project || "") {
   const text = $("prompt").value;
   if (text || attachment) {
     if (!current) {
-      current = {
-        name: "Draft · " + (text.trim().slice(0, 55) || attachment?.name || "New chat"),
-        project: projects.getProject(),
-        turns: [],
-        pending: [],
-      };
+      current = { project: projects.getProject(), turns: [], pending: [] };
       chats.unshift(current);
     }
+    if (!current.turns.length) current.name = draftTitle(text, attachment?.name);
     current.draft = { text, attachment };
   } else if (current) {
     delete current.draft;
@@ -865,10 +887,13 @@ $("context").onclick = () => {
   context = !context;
   sync();
   toast(
-    context ? "Local models receive recent turns from this chat." : "Earlier chat turns will be omitted.",
+    context
+      ? "Local models receive recent turns from this chat."
+      : "Earlier chat turns will be omitted.",
   );
 };
 $("prompt").oninput = () => {
+  updateDraftTitle();
   const x = $("prompt");
   x.style.height = "auto";
   x.style.height = Math.min(148, x.scrollHeight) + "px";
@@ -989,7 +1014,9 @@ async function send() {
   if (!outgoing) return;
   const prompts = selection.map((t) => instructions.prepare(outgoing, "chat", !local(t.provider)));
   if (prompts.some((completePrompt) => completePrompt.length > 32768))
-    return toast("Shorten the message, references, attachment or instructions to fit 32,768 characters.");
+    return toast(
+      "Shorten the message, references, attachment or instructions to fit 32,768 characters.",
+    );
   if (selection.some((t, i) => prompts[i].length > promptLimit(t.provider)))
     return toast(
       "Shorten the message, references or instructions to fit 6,000 characters for the downloaded model.",
@@ -1013,6 +1040,7 @@ async function send() {
   const turn = {
     question: text,
     prompt,
+    visiblePrompt: text,
     answers: [],
     node: box(
       "turn",
@@ -1105,6 +1133,7 @@ async function copy(text) {
 function clearMemory() {
   transcripts.revokePending();
   epoch++;
+  quick.dismiss();
   planner?.clearSession();
   committee?.clearSession();
   inbox?.clearSession();
@@ -2096,6 +2125,26 @@ function openLibrary(tab, filter = "all") {
   repoQuery = "";
   go("library");
 }
+
+const quick = initQuickAccess({
+  api,
+  state,
+  pages,
+  go,
+  newChat,
+  switchChat,
+  picker,
+  openLibrary,
+  active: () => screen,
+  current: () => current,
+  chats: () => chats,
+  filename: () => attachment?.name,
+  inbox: () => inbox,
+  vault: () => vault,
+  hideTips: () => tips.show(false, false),
+});
+
+quick.register("Projects", projects.search);
 
 const tips = initTips({
   copy,

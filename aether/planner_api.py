@@ -6,6 +6,10 @@ from .validation import field
 def handle(planner, action, p):
     if action == "planner":
         return planner.read(field(p, "start", 10), field(p, "end", 10), field(p, "anchor", 10))
+    if action == "planner-search":
+        if set(p) != {"query"}:
+            raise ValueError("Provide a calendar search term.")
+        return {"matches": planner.search(field(p, "query", 128))}
     if action == "planner-save":
         return {"entries": planner.save(p.get("entries"))}
     if action == "planner-delete":

@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from aether.planner import DEFAULT_GOALS, Planner
+from aether.planner_api import handle
 
 
 def day(offset=0):
@@ -142,6 +143,45 @@ class PlannerTests(unittest.TestCase):
             self.assertEqual(reopened.read(day(), day(6))["entries"], [*saved, later])
             self.assertEqual(reopened.read(day(7), day(7))["entries"], [*saved[:2], outside])
             self.assertEqual(reopened.read(day(-5), day(-1))["entries"], saved[:2])
+
+    def test_search_returns_only_calendar_titles_across_dates(self):
+        self.plan.save(
+            [
+                {**EVENT, "day": day(-1200), "name": "Straße", "note": "PRIVATE"},
+                {**WORKOUT, "name": "Hill walk", "note": "Park"},
+                MEAL,
+                {**FOOD, "name": "Private intake"},
+                {"kind": "journal", "day": day(), "name": "Private journal", "note": "Park"},
+            ]
+        )
+        event = {"kind": "event", "day": day(-1200), "name": "Straße", "time": EVENT["time"]}
+        self.assertEqual(self.plan.search("strasse"), [event])
+        self.assertEqual(
+            handle(self.plan, "planner-search", {"query": "private"}), {"matches": [event]}
+        )
+        self.assertEqual(
+            self.plan.search("Park"),
+            [
+                {"kind": "workout", "name": "Hill walk", "day": day()},
+            ],
+        )
+        self.assertEqual(
+            self.plan.search("Oat bowl"),
+            [
+                {"kind": "meal", "name": "Oat bowl", "day": day()},
+            ],
+        )
+        self.assertFalse(self.plan.search("Family"))
+        self.assertFalse(self.plan.search("%"))
+
+    def test_calendar_search_is_bounded_and_literal(self):
+        self.plan.save([{**EVENT, "day": day(i)} for i in range(18)])
+        results = self.plan.search("review")
+        self.assertEqual(len(results), 12)
+        self.assertEqual(results[0]["day"], day(17))
+        for fields in ({}, {"query": ""}, {"query": "x" * 129}, {"query": "%", "limit": 90}):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                handle(self.plan, "planner-search", fields)
 
     def test_private_memory_sessions_and_close(self):
         with closing(Planner()) as first, closing(Planner()) as second:

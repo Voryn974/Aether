@@ -33,6 +33,7 @@ from .edition import FULL, NAME
 from .image_inputs import MAX_SOURCE_BODY
 from .native_glass import configure_glass, frame_for
 from .profile_session import PICKER_ACTIONS, PROFILE_ACTIONS, ProfileSession
+from .quick_window import QuickWindow
 from .vault import write_note
 
 UI = Path(__file__).parent / "ui"
@@ -54,6 +55,8 @@ ASSETS = {
     "/chat-models.js": ("chat-models.js", "text/javascript"),
     "/project-context.js": ("project-context.js", "text/javascript"),
     "/project-forms.js": ("project-forms.js", "text/javascript"),
+    "/quick-search.js": ("quick-search.js", "text/javascript"),
+    "/quick-layout.js": ("quick-layout.js", "text/javascript"),
     "/studio-raster.js": ("studio-raster.js", "text/javascript"),
     "/studio-source.js": ("studio-source.js", "text/javascript"),
     "/studio-families.js": ("studio-families.js", "text/javascript"),
@@ -91,6 +94,7 @@ ASSETS = {
     "/manrope.woff2": ("manrope.woff2", "font/woff2"),
 }
 for stem in (
+    "quick-access",
     "studio",
     "projects",
     "tips",
@@ -321,6 +325,13 @@ class Protocol(QWebEngineUrlSchemeHandler):
             return self.reply(
                 request, "application/json", b'{"error":"Too many requests. Try again."}'
             )
+        if path == "/api/quick-window":
+            self.slots.release()
+            if self.app.closed or self.picking:
+                return self.reply(request, "application/json", b'{"error":"Window unavailable."}')
+            # A fixed set of desktop controls, handled only on the Qt thread.
+            result = self.parent().parent().quick.reply(body)
+            return self.reply(request, "application/json", result)
         chosen = None
         if path in (
             "/api/vault-connect",
@@ -448,6 +459,8 @@ class Window(QWebEngineView):
         page = Page(self.profile, self)
         configure_glass(self, page)
         self.setPage(page)
+        self.quick = QuickWindow(self)
+        self.loadStarted.connect(self.quick.dismiss)
         self.handler.expired.connect(
             lambda: page.runJavaScript("window.dispatchEvent(new Event('aether-expired'))")
         )
@@ -475,6 +488,7 @@ class Window(QWebEngineView):
         self.load(START)
 
     def _lock_screen(self):
+        self.quick.dismiss()
         if self.cover is None:
             self.cover = QLabel("Workspace locked", self)
             self.cover.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -500,6 +514,7 @@ class Window(QWebEngineView):
             self.cover.setGeometry(self.rect())
 
     def closeEvent(self, event):
+        self.quick.dismiss()
         self.handler.session.close()
         super().closeEvent(event)
 

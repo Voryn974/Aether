@@ -8,6 +8,7 @@ export const dailyTopics = {
   calendar: [
     "Schedule an event",
     "Pick the day and select New event. Choose the time and optional repeat schedule, then Add to calendar.",
+    "Use Ctrl+K or Command+K to find calendar events, workouts and meal plans by name or date. Open a result to jump to its day.",
     "For a proposed schedule, use Plan with AI → Generate draft. Review the dates and times before adding events.",
   ],
   food: [
