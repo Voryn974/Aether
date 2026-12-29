@@ -64,7 +64,7 @@ A source launch uses separately installed local engines. To keep a reusable buil
 
 ## Verification
 
-With the environment's Python, run the following from the project root.
+For the development checks, use a full Git clone. Source archives and desktop packages omit the test suites. With the environment's Python, run the following from the checkout root.
 
 ```sh
 python -m unittest discover -s tests -v

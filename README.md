@@ -6,6 +6,8 @@ Aether opens its own window and runs chat and still image generation on your com
 
 ![Assistant in local-only mode](docs/screenshots/assistant.png)
 
+See the [changelog](CHANGELOG.md) for new features, changes, fixes and known issues.
+
 ## Choose a download
 
 **Base** includes Assistant, Model library, Create studio, Committee, Agents, Inbox, Obsidian, Market desk, Usage, Appearance, Custom instructions and privacy controls.

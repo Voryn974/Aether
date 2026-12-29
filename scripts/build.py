@@ -336,7 +336,7 @@ def build(args):
                 encoding="utf-8",
             )
             isolated.chmod(0o755)
-        for filename in ("README.md", "SECURITY.md", "THIRD_PARTY.md"):
+        for filename in ("README.md", "CHANGELOG.md", "SECURITY.md", "THIRD_PARTY.md"):
             if (ROOT / filename).is_file():
                 shutil.copyfile(ROOT / filename, release / filename)
         shutil.copytree(ROOT / "docs", release / "docs")

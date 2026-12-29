@@ -1,6 +1,6 @@
 # Aether 0.2.0 preview checks
 
-These checks used Debian 13 on x86-64, Python 3.12, Node 24 for JavaScript tests, Qt’s offscreen renderer and CPU inference. The environment had a 16 GiB memory limit. Run the [verification commands](build.md#verification) from each unzipped edition to repeat the offline checks. No subscription or real account data is needed.
+These checks used Debian 13 on x86-64, Python 3.12, Node 24 for JavaScript tests, Qt’s offscreen renderer and CPU inference. The environment had a 16 GiB memory limit. Run the [verification commands](build.md#verification) from a developer checkout to repeat the offline checks. No subscription or real account data is needed.
 
 ## Checks by edition
 

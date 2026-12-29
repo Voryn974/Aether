@@ -12,3 +12,10 @@
 notices/*.txt -text -whitespace
 aether/ui/Manrope-LICENSE.txt -text -whitespace
 *.traineddata binary
+
+# Keep development-only checks and build services out of source downloads.
+/tests export-ignore
+/companions/android/tests export-ignore
+/companions/android/verify.py export-ignore
+/companions/ios/Tests export-ignore
+/.github export-ignore

@@ -17,6 +17,7 @@ from pathlib import Path, PurePosixPath
 ROOT = Path(__file__).resolve().parents[1]
 _ROOT_FILES = {
     "README.md",
+    "CHANGELOG.md",
     "SECURITY.md",
     "THIRD_PARTY.md",
     "LICENSE",
@@ -28,7 +29,7 @@ _ROOT_FILES = {
     ".gitignore",
     ".gitattributes",
 }
-_DIRECTORIES = {"aether", "assets", "companions", "docs", "notices", "scripts", "tests"}
+_DIRECTORIES = {"aether", "assets", "companions", "docs", "notices", "scripts"}
 _EXCLUDED = {
     ".env",
     ".aether",
@@ -67,23 +68,23 @@ _PLANNER_DOCS = {
     "workouts",
     "wearables",
 }
-_PLANNER_TESTS = {
-    "insights_smoke",
-    "journal_smoke",
-    "label_smoke",
-    "meals_smoke",
-    "planner_smoke",
-    "workouts_smoke",
-    "test_label_parser",
-    "test_label_scan",
-    "test_nutrition",
-    "test_planner",
-    "schedule_parser.test",
-}
+
+
+def development_only(path: PurePosixPath) -> bool:
+    """Apply the archive rules even when handed an unfiltered Git tree."""
+    return (
+        path.parts[:1] == (".github",)
+        or any(part.lower() in {"tests", "test", "fixtures", "__tests__"} for part in path.parts)
+        or path.as_posix() == "companions/android/verify.py"
+        or path.name.startswith("test_")
+        or path.name.endswith(("_smoke.py", ".test.mjs", ".test.js", "_test.py"))
+    )
 
 
 def _allowed(path: PurePosixPath) -> bool:
     if path.is_absolute() or ".." in path.parts or "\\" in str(path) or not path.parts:
+        return False
+    if development_only(path):
         return False
     if len(path.parts) == 1:
         return path.name in _ROOT_FILES
@@ -134,7 +135,6 @@ def only_full(path: PurePosixPath) -> bool:
         or parent == "aether/tessdata"
         or (parent == "aether" and path.stem in _PLANNER_PY)
         or (parent == "aether/ui" and path.stem in _PLANNER_UI)
-        or (parent == "tests" and path.stem in _PLANNER_TESTS)
         or (parent == "docs" and path.stem in _PLANNER_DOCS)
         or (parent == "docs/screenshots" and path.stem.startswith("full-"))
         or path.name == "requirements-ocr.txt"
@@ -181,6 +181,8 @@ def snapshot(ref: str) -> dict[PurePosixPath, bytes]:
             if info.is_dir():
                 continue
             path = PurePosixPath(info.filename)
+            if development_only(path):
+                continue
             if not _allowed(path) or stat.S_ISLNK(info.external_attr >> 16):
                 raise ValueError(f"Review unexpected file before releasing: {path}")
             files[path] = archive.read(info)
@@ -202,7 +204,7 @@ def export(files: dict[PurePosixPath, bytes], folder: Path, edition: str) -> Pat
     destination = folder / (name + ".zip")
     with zipfile.ZipFile(destination, "x", compression=zipfile.ZIP_DEFLATED) as archive:
         for path, original in sorted(files.items()):
-            if edition == "Base" and only_full(path):
+            if development_only(path) or (edition == "Base" and only_full(path)):
                 continue
             data = base_version(path, original) if edition == "Base" else original
             member = zipfile.ZipInfo(f"{name}/{path.as_posix()}", date_time=(2026, 1, 1, 0, 0, 0))

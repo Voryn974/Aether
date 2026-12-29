@@ -1,10 +1,12 @@
-"""Run these checks from the repository and from each unzipped source edition."""
+"""Run packaging checks in a development checkout of the repository."""
 
 import re
 import tomllib
 import unittest
 from pathlib import Path, PurePosixPath
+from tempfile import TemporaryDirectory
 from urllib.parse import unquote, urlsplit
+from zipfile import ZipFile
 
 from aether import __version__
 from aether.edition import FULL
@@ -84,3 +86,29 @@ class DistributionTests(unittest.TestCase):
         path = PurePosixPath("companions/ios/AetherHealth/Assets.xcassets/Contents.json")
         self.assertTrue(export._allowed(path))
         self.assertTrue(export.only_full(path))
+
+    def test_development_checks_are_excluded_even_from_unfiltered_trees(self):
+        fixtures = (
+            "tests/test_example.py",
+            "companions/android/tests/ExportDataTest.java",
+            "companions/android/verify.py",
+            "companions/ios/Tests/ExportCoreChecks.swift",
+            "aether/ui/another.test.js",
+            ".github/workflows/desktop.yml",
+            "scripts/release_smoke.py",
+        )
+        for name in fixtures:
+            self.assertFalse(export._allowed(PurePosixPath(name)), name)
+        data = {
+            PurePosixPath("aether/__init__.py"): b'__version__ = "1.0.0"',
+            PurePosixPath("aether/planner.py"): b"",
+            PurePosixPath("CHANGELOG.md"): b"Release notes",
+            **{PurePosixPath(name): b"must not ship" for name in fixtures},
+        }
+        with TemporaryDirectory() as tmp:
+            for edition in ("Base", "Full"):
+                with ZipFile(export.export(data, Path(tmp), edition)) as archive:
+                    contents = {name.split("/", 1)[1] for name in archive.namelist()}
+                    self.assertFalse(contents.intersection(fixtures))
+                    self.assertIn("CHANGELOG.md", contents)
+                    self.assertEqual("aether/planner.py" in contents, edition == "Full")
