@@ -2,7 +2,7 @@
 
 Aether is a desktop AI assistant for Windows, macOS and Linux. Chat with a model on your computer, compare answers from several models or create an image from a prompt and a reference photo. External access starts off. You choose when to use a cloud provider.
 
-**[Install Aether](docs/install.md)** · [What’s new](CHANGELOG.md) · [Model downloads](docs/models.md) · [Image generation](docs/studio.md) · [Privacy](SECURITY.md)
+**[Install Aether](docs/install.md)** · [What’s new](CHANGELOG.md) · [Roadmap](docs/roadmap.md) · [Model downloads](docs/models.md) · [Image generation](docs/studio.md) · [Privacy](SECURITY.md)
 
 ![Assistant with local-only mode and the Tips panel open](docs/screenshots/tips.png)
 
@@ -16,7 +16,7 @@ In **Releases → v0.3.0 → Assets**, select **Base** or **Full** and the file 
 | Mac, Intel or Apple silicon | `-macOS-universal2.dmg` | Drag the app to Applications. Base requires macOS 14 or later and Full requires macOS 15 or later. |
 | Linux x86-64, glibc 2.39+ | `-Linux-x86_64.deb` or `.tar.xz` | Install the Debian package on a compatible system or extract the portable archive and open the launcher. |
 
-[Verify your download](docs/install.md#verify-the-download) before installing. Windows Setup is unsigned. The Mac app has an ad-hoc signature and lacks Apple notarization. Keep system protections enabled if your computer blocks it. Bundled Mac inference needs Apple silicon, and the bundled image engine needs macOS 26 or later. Intel Macs can use compatible separately installed local services or cloud APIs.
+[Verify your download](docs/install.md#verify-the-download) before installing. [GitHub artifact verification](docs/attestations.md) starts with 0.3.1. Windows Setup is unsigned. The Mac app has an ad-hoc signature and lacks Apple notarization. Keep system protections enabled if your computer blocks it. Bundled Mac inference needs Apple silicon, and the bundled image engine needs macOS 26 or later. Intel Macs can use compatible separately installed local services or cloud APIs.
 
 **Base** includes Assistant, Model library, Create studio, Committee, Agents, Inbox, Obsidian, Market desk, Usage, Appearance, Custom instructions and privacy controls.
 

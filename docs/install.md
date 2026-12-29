@@ -26,7 +26,7 @@ Open a terminal in the folder containing your download. Use the command for your
 
 Compare all 64 hexadecimal characters with the line for **that exact file** in `Aether-0.3.0-SHA256SUMS.txt`. Uppercase and lowercase match. If a filename is missing or the digest differs, stop and check the release before trying again.
 
-A matching checksum verifies file integrity. Confirm you trust the repository and release independently. Windows Setup lacks a publisher signature. The Mac app has a local ad-hoc signature and lacks Apple notarization. **If your system blocks the app, leave its protections in place.** Use a trusted [source build](build.md) where permitted, or wait for a signed release. See the [verification notes](verification.md) for platform coverage.
+For releases from 0.3.1 onward, you can also [verify the download with GitHub](attestations.md). A matching checksum verifies file integrity. Confirm you trust the repository and release independently. Windows Setup lacks a publisher signature. The Mac app has a local ad-hoc signature and lacks Apple notarization. **If your system blocks the app, leave its protections in place.** Use a trusted [source build](build.md) where permitted, or wait for a signed release. See the [verification notes](verification.md) for platform coverage.
 
 ## Windows x64
 

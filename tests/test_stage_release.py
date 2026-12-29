@@ -191,7 +191,26 @@ class StagingTests(unittest.TestCase):
             stage.main()
         self.api.assert_not_called()
 
+    def test_attest_all_files_including_the_checksum_list(self):
+        path = self.folder / "subjects"
+        manifest = {"Aether-Full-source.zip": "b" * 64, "Aether-1-SHA256SUMS.txt": "a" * 64}
+        stage._subjects(path, manifest)
+        expected = (
+            "a" * 64 + "  Aether-1-SHA256SUMS.txt\n" + "b" * 64 + "  Aether-Full-source.zip\n"
+        )
+        self.assertEqual(path.read_bytes(), expected.encode("ascii"))
+        with self.assertRaises(FileExistsError):
+            stage._subjects(path, manifest)
+
+    def test_attest_only_complete_subjects(self):
+        path = self.folder / "subjects"
+        for data in ({}, {"Aether-app": "b" * 63}, {"Aether-app\nother": "a" * 64}):
+            with self.assertRaises(ValueError):
+                stage._subjects(path, data)
+            self.assertFalse(path.exists())
+
     def test_upload_only_after_validation_and_verify_again_on_retry(self):
+        path = self.folder / "subjects"
         env = {
             "GITHUB_ACTIONS": "true",
             "GITHUB_REF": "refs/heads/main",
@@ -199,6 +218,7 @@ class StagingTests(unittest.TestCase):
             "GITHUB_REPOSITORY": self.repo,
             "GITHUB_SHA": self.sha,
             "RELEASE_ID": "42",
+            "AETHER_SUBJECTS": str(path),
             "BUILD_RUNS": "123",
         }
         name = "Aether-Base-0.3.0-Windows-x64-Setup.exe"
@@ -229,6 +249,10 @@ class StagingTests(unittest.TestCase):
             with patch.dict(self.view, isDraft=False), self.assertRaises(ValueError):
                 stage.main()
             send.assert_not_called()
+            self.assertFalse(path.exists())
             stage.main()
+            self.assertEqual(path.read_text(), f"{digest}  {name}\n")
+            path.unlink()  # A new hosted runner has its own temporary folder.
             stage.main()
             send.assert_called_once()
+            self.assertEqual(path.read_text(), f"{digest}  {name}\n")

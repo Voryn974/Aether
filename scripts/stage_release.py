@@ -199,11 +199,31 @@ def _pending(release, manifest):
     return list(remaining)
 
 
+def _subjects(path: Path, manifest: dict[str, str]):
+    """Only hand the action digests matched against the complete draft.
+
+    The public checksum list cannot contain its own hash. Include that hash
+    here so a user can also verify the checksum list directly with GitHub.
+    """
+    lines = []
+    for name, digest in sorted(manifest.items()):
+        if not re.fullmatch(r"Aether-[a-zA-Z0-9._-]+", name) or not re.fullmatch(
+            "[0-9a-f]{64}", digest
+        ):
+            raise ValueError("Invalid attestation subject.")
+        lines.append(f"{digest}  {name}\n")
+    if not lines:
+        raise ValueError("The release has no attestation subjects.")
+    with path.open("x", encoding="ascii", newline="\n") as subjects:
+        subjects.writelines(lines)
+
+
 def main():
     if (
         os.environ.get("GITHUB_ACTIONS") != "true"
         or os.environ.get("GITHUB_REF") != "refs/heads/main"
         or os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch"
+        or not os.environ.get("AETHER_SUBJECTS")
         or not re.fullmatch("[1-9][0-9]{0,18}", os.environ.get("RELEASE_ID", ""))
     ):
         raise ValueError("Run this command through the manual staging workflow on main.")
@@ -225,6 +245,7 @@ def main():
             subprocess.run(["gh", "release", "upload", tag, *filenames, "-R", repo], check=True)
         if _pending(_draft(repo, release_id, tag, commit), manifest):
             raise ValueError("The uploaded assets are incomplete.")
+        _subjects(Path(os.environ["AETHER_SUBJECTS"]), manifest)
         print("Verified all assets on the unpublished release.", flush=True)
 
 

@@ -2,6 +2,12 @@
 
 This file tracks user-visible changes and known issues. Both editions include each change unless a section names an edition. In the app, open **Getting started → What’s new** to read the notes for your installation.
 
+## 0.3.1 · In development
+
+### Added
+
+- GitHub release staging now requests signed attestations for the eight desktop downloads, two edition-specific source ZIPs and the checksum list. The installation guide explains how to verify the signer and source commit. Windows and Mac publisher checks are unchanged.
+
 ## 0.3.0 · 2026-12-29
 
 ### Added
