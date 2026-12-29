@@ -110,7 +110,7 @@ On **Linux or macOS**, run `python -m scripts.installers --edition Base`. On **W
 py -3.12 -m scripts.installers --edition Base --iscc "C:\Path\To\Inno Setup 7\ISCC.exe"
 ```
 
-The installer command reads `dist` and writes `dist/packages`. Use `--input` to specify a different desktop parent directory and `--output` for a fresh package directory outside the desktop tree. The command prints SHA-256 digests.
+The installer command reads `dist` and writes `dist/packages`. Use `--input` to specify a different desktop parent directory and `--output` for a fresh package directory outside the desktop tree. The packager keeps files in a temporary folder until it checks the complete set for the platform and edition. It then moves the verified packages into place and prints their SHA-256 digests. On Linux and macOS, verification also checks that the owner can still run the executable files after extraction.
 
 | Package | Verification performed by the packaging workflow |
 | --- | --- |
@@ -124,11 +124,13 @@ The installer command reads `dist` and writes `dist/packages`. Use `--input` to 
 
 For a temporary runner failure, use **Re-run failed jobs** to keep the successful jobs on that commit. After a code fix, start fresh builds of both editions for all three systems on the new commit. Staging rejects a mix of commits.
 
-On macOS the check first opens a normal Cocoa window. If activation stalls, it examines the main thread for a synchronous wait on Apple’s IconServices. Only that specific wait permits one retry with the window visible and unfocused. The retry still has to load the desktop and pass its startup checks. An unrelated timeout or a failing process stops the build.
+On macOS the check first opens a normal Cocoa window. If the main thread stalls while waiting for Apple’s IconServices during activation, the check retries in the foreground using Qt’s Fusion style for the controls. If the same stall occurs again, the final check uses a visible, unfocused Cocoa window. Each retry requires its own diagnostic evidence. An unrelated timeout or a failing process stops the build.
+
+The startup log reports the Qt style and whether the window gained focus. Hosted desktops can deny focus, so the check records this separately from whether Aether loaded its interface, bridge and required components. The retry settings apply only to the packaging checks.
 
 ## Stage a GitHub release
 
 1. From **Actions → Desktop builds**, run the manual workflow on `main` for all platforms and both editions. The default matrix uses Windows x64, an Intel Mac for universal2 and Ubuntu x86-64. This job has read-only repository access. Its installer artifacts expire after one day.
 2. Review all six successful jobs and prepare an unpublished GitHub release draft for the matching tag, such as `v0.3.0`. Set the draft’s `target_commitish` to the exact full SHA of the reviewed commit. A branch name or conflicting tag stops staging. Review the [third-party notices and redistribution obligations](../THIRD_PARTY.md) and platform signing status before distributing.
 3. Run **Stage verified installers** on the same `main` commit. Supply the numeric draft ID and one to six comma-separated successful desktop workflow run IDs covering both editions and all three platforms exactly once. Both Mac packages must have the same architecture target. The staging job needs `actions: read` to retrieve artifacts and `contents: write` to add draft assets.
-4. Staging checks run provenance, GitHub artifact digests, filenames and sizes, then builds both source ZIPs and the checksum list. It refuses conflicting draft assets and verifies uploaded digests. Review all eight desktop packages, two named source ZIPs and `Aether-0.3.0-SHA256SUMS.txt` on the draft. Publishing remains a separate manual action.
+4. Staging checks run provenance, GitHub artifact digests, filenames and sizes, then builds both source ZIPs and the checksum list. It refuses conflicting draft assets and verifies uploaded digests. Review all eight desktop packages, two named source ZIPs and `Aether-0.3.0-SHA256SUMS.txt` on the draft. The final step [attests all eleven assets through GitHub](attestations.md). Check the attestation and commit before publishing. Publishing remains a separate manual action.

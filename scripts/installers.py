@@ -29,7 +29,7 @@ def _digest(file: Path) -> str:
 
 
 def _match(source: Path, copy: Path, *, allow_uninstaller=False):
-    """Compare all bytes and relative link targets after extracting the installer."""
+    """Compare bytes, owner execute permissions and link targets after extraction."""
 
     def inventory(root):
         result = {}
@@ -38,7 +38,8 @@ def _match(source: Path, copy: Path, *, allow_uninstaller=False):
             if file.is_symlink():
                 result[relative] = ("link", str(file.readlink()))
             elif file.is_file():
-                result[relative] = ("file", _digest(file))
+                executable = os.name != "nt" and bool(file.stat().st_mode & 0o100)
+                result[relative] = ("file", _digest(file), executable)
         return result
 
     original = inventory(source)
@@ -276,6 +277,29 @@ def _portable(root, output, edition, work):
     check_launch(installed)
 
 
+def _finish_packages(staging: Path, output: Path, basename: str):
+    """Check the entire expected set before exposing any installer for download."""
+    suffixes = {
+        "win32": ("-Setup.exe",),
+        "darwin": (".dmg",),
+        "linux": (".deb", ".tar.xz"),
+    }[sys.platform]
+    expected = [staging / (basename + suffix) for suffix in suffixes]
+    if set(staging.iterdir()) != set(expected):
+        raise ValueError("Expected a complete set of native packages with no extra files.")
+    hashes = {}
+    for package in expected:
+        if package.is_symlink() or not package.is_file() or not package.stat().st_size:
+            raise ValueError(f"Expected a regular, nonempty installer: {package.name}")
+        destination = output / package.name
+        if os.path.lexists(destination):
+            raise FileExistsError(destination)
+        hashes[package] = _digest(package)
+    for package, digest in hashes.items():
+        package.rename(output / package.name)
+        print(digest, package.name, sep="  ")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--edition", choices=("Base", "Full"), required=True)
@@ -299,18 +323,23 @@ def main():
     if output.is_relative_to(root) or any(output.glob(root.name + "*")):
         parser.error("Choose a fresh --output folder outside the desktop tree.")
     validate(root, edition)
-    with tempfile.TemporaryDirectory(prefix="aether-package-") as tmp:
+    # Build on the output filesystem so a verified package can move into place
+    # without a second copy. A failed startup check leaves no named installer.
+    with (
+        tempfile.TemporaryDirectory(prefix="aether-package-") as tmp,
+        tempfile.TemporaryDirectory(prefix=".aether-stage-", dir=output) as pending,
+    ):
         work = Path(tmp)
+        staging = Path(pending)
         if sys.platform == "win32":
-            _windows(root, output, edition, version, work, args.iscc, args.verify_windows_install)
+            _windows(root, staging, edition, version, work, args.iscc, args.verify_windows_install)
         elif sys.platform == "darwin":
-            _macos(root, output, edition, work)
+            _macos(root, staging, edition, work)
         else:
             _check_linux_libraries(root)
-            _debian(root, output, edition, version, work)
-            _portable(root, output, edition, work)
-    for item in sorted(output.glob(root.name + "*")):
-        print(_digest(item), item.name, sep="  ")
+            _debian(root, staging, edition, version, work)
+            _portable(root, staging, edition, work)
+        _finish_packages(staging, output, root.name)
 
 
 if __name__ == "__main__":

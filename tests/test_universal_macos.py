@@ -1,12 +1,13 @@
 """Exercise the Intel-hosted Mac build on any platform with inert fixtures."""
 
+import io
 import tempfile
 import unittest
 import zipfile
 from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from scripts import build, desktop_build
 from scripts import universal_macos as mac
@@ -132,14 +133,18 @@ class MacBuildTests(unittest.TestCase):
                 mac.verify_application(contents, universal=True)
 
     @contextmanager
-    def stalled_launch(self, report="", *, error=None, status=None):
+    def stalled_launch(
+        self, report="", *, error=None, status=None, retry_report=None, retry_status=0
+    ):
         def sample(command, **kwargs):
             if command[0] != "/usr/bin/sample":
                 return
-            self.assertEqual(command[1:-1], ["314", "1", "50", "-file"])
+            self.assertIn(command[1], ("314", "315"))
+            self.assertEqual(command[2:-1], ["1", "50", "-file"])
             self.assertEqual(kwargs["timeout"], 90)
-            if report:
-                Path(command[-1]).write_text(report, "utf-8")
+            trace = report if command[1] == "314" else retry_report
+            if trace:
+                Path(command[-1]).write_text(trace, "utf-8")
             if error:
                 raise error
 
@@ -149,13 +154,28 @@ class MacBuildTests(unittest.TestCase):
             patch.object(mac.subprocess, "Popen") as opened,
             patch.object(mac.subprocess, "run", side_effect=sample) as run,
         ):
-            desktop = opened.return_value.__enter__.return_value
+            first, second = MagicMock(), MagicMock()
+            opened.side_effect = [first, second]
+            desktop = first.__enter__.return_value
             timeout = mac.subprocess.TimeoutExpired("Aether", 75)
             desktop.pid = 314
             desktop.wait.side_effect = [timeout, -9]
             desktop.poll.return_value = status
-            yield SimpleNamespace(tmp=tmp, desktop=desktop, run=run, timeout=timeout)
-            self.assertNotIn("AETHER_CHECK_INACTIVE", opened.call_args.kwargs["env"])
+            retry = second.__enter__.return_value
+            retry.pid = 315
+            if retry_report is None:
+                retry.wait.return_value = retry_status
+            else:
+                retry.wait.side_effect = [mac.subprocess.TimeoutExpired("Aether", 60), -9]
+                retry.poll.return_value = None
+            yield SimpleNamespace(tmp=tmp, desktop=desktop, retry=retry, run=run, timeout=timeout)
+            for invocation in opened.call_args_list:
+                env = invocation.kwargs["env"]
+                self.assertNotIn("AETHER_CHECK_INACTIVE", env)
+                self.assertEqual(env["QT_QPA_PLATFORM"], "cocoa")
+            self.assertNotIn("QT_STYLE_OVERRIDE", opened.call_args_list[0].kwargs["env"])
+            if opened.call_count == 2:
+                self.assertEqual(opened.call_args.kwargs["env"]["QT_STYLE_OVERRIDE"], "Fusion")
 
     def test_macos_only_retries_an_iconservices_focus_timeout(self):
         for symbol, wait, error in (
@@ -171,17 +191,65 @@ class MacBuildTests(unittest.TestCase):
                 "+ -[NSWindow becomeKeyWindow]  (in AppKit)\n"
                 f"+ -[{symbol}]  (in IconServices)\n+ {wait}"
             )
-            with self.subTest(symbol=symbol), self.stalled_launch(report, error=error) as test:
+            with (
+                self.subTest(symbol=symbol),
+                self.stalled_launch(report, error=error, retry_report=report) as test,
+            ):
                 env = {"AETHER_CHECK_INACTIVE": "1"}
                 desktop_build._launch_desktop(self.root / "program", env, test.tmp)
                 test.desktop.kill.assert_called_once_with()
-                self.assertEqual(test.run.call_count, 2)
+                test.retry.kill.assert_called_once_with()
+                self.assertEqual(test.run.call_count, 3)
                 retry = test.run.call_args
                 self.assertEqual(
                     retry.args[0], [str(self.root / "program"), "--offline", "--check"]
                 )
                 self.assertTrue(retry.kwargs["check"])
                 self.assertEqual(retry.kwargs["env"]["AETHER_CHECK_INACTIVE"], "1")
+                self.assertNotIn("QT_STYLE_OVERRIDE", retry.kwargs["env"])
+
+    def test_retry_stays_in_foreground_and_preserves_failures(self):
+        report = (
+            "Call graph:\nThread_1 com.apple.main-thread\n-[NSWindow becomeKeyWindow]\n"
+            "+[ISIconManager sharedInstance]  (in IconServices)\nxpc_connection_send_message_with_reply_sync"
+        )
+        env = {"QT_QPA_PLATFORM": "offscreen", "QT_STYLE_OVERRIDE": "Fusion"}
+        with self.stalled_launch(report) as test:
+            desktop_build._launch_desktop(self.root / "program", env, test.tmp)
+            test.retry.wait.assert_called_once_with(timeout=60)
+            test.retry.kill.assert_not_called()
+            test.run.assert_called_once()
+            self.assertEqual(env["QT_QPA_PLATFORM"], "offscreen")
+        with self.stalled_launch(report, retry_status=2) as test:
+            with self.assertRaises(mac.subprocess.CalledProcessError) as caught:
+                desktop_build._launch_desktop(self.root / "program", {}, test.tmp)
+            self.assertEqual(caught.exception.returncode, 2)
+            test.run.assert_called_once()
+        with self.stalled_launch(report, retry_report="Call graph: Unrelated") as test:
+            with self.assertRaises(mac.subprocess.TimeoutExpired) as caught:
+                desktop_build._launch_desktop(self.root / "program", {}, test.tmp)
+            self.assertEqual(caught.exception.timeout, 60)
+            self.assertEqual(test.run.call_count, 2)
+
+    def test_check_reports_focus_of_the_desktop_without_requiring_it(self):
+        from aether import desktop
+
+        for active in (False, True):
+            with (
+                self.subTest(active=active),
+                patch.object(desktop.sys, "stderr", io.StringIO()) as report,
+            ):
+                qt, frame = MagicMock(), MagicMock()
+                qt.style.return_value.objectName.return_value = "fusion"
+                frame.isActiveWindow.return_value = False
+                finish = desktop._mac_check_reporter(qt, frame)
+                observe = qt.focusWindowChanged.connect.call_args.args[0]
+                observe(frame.windowHandle() if active else object())
+                observe(None)
+                finish()
+                expected = "observed" if active else "not observed"
+                self.assertIn("foreground activation " + expected, report.getvalue())
+                self.assertIn("fusion", report.getvalue())
 
     def test_macos_preserves_launch_timeout_if_diagnostics_fail(self):
         for error in (OSError("sample unavailable"), mac.subprocess.TimeoutExpired("sample", 90)):

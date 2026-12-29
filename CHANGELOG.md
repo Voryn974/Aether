@@ -8,6 +8,11 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 - GitHub release staging now requests signed attestations for the eight desktop downloads, two edition-specific source ZIPs and the checksum list. The installation guide explains how to verify the signer and source commit. Windows and Mac publisher checks are unchanged.
 
+### Fixed
+
+- The Mac packaging check records whether the app gained focus. If Apple’s IconServices stalls during activation, it tries one more foreground launch with Qt Fusion. It requires the same diagnostic evidence before checking a visible, unfocused window.
+- Installer checks now catch missing executable permissions on macOS and Linux. The packager checks that the expected files are complete and nonempty before moving them into the download folder.
+
 ## 0.3.0 · 2026-12-29
 
 ### Added

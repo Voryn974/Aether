@@ -161,19 +161,11 @@ def _waiting_for_window_icon(graph: str) -> bool:
     return False
 
 
-def _launch_desktop(app: Path, env: dict, tmp: str) -> None:
-    """Check the normal GUI path and give build operators actionable timeout details."""
-    command = [str(app), "--offline", "--check"]
-    if sys.platform != "darwin":
-        subprocess.run(command, check=True, env=env, cwd=tmp, timeout=120)
-        return
-    # Always try normal Cocoa activation first, even if the invoking shell
-    # inherited the flag used by a previous diagnostic retry.
-    env = dict(env)
-    env.pop("AETHER_CHECK_INACTIVE", None)
+def _macos_foreground(command, env, tmp, *, timeout: int) -> bool:
+    """Return False only for a confirmed IconServices stall. Other failures propagate."""
     with subprocess.Popen(command, env=env, cwd=tmp) as desktop:
         try:
-            result = desktop.wait(timeout=75)
+            result = desktop.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
             try:
                 stalled = _macos_activation_stalled(desktop.pid, tmp)
@@ -186,21 +178,39 @@ def _launch_desktop(app: Path, env: dict, tmp: str) -> None:
             if result is None:
                 if not stalled:
                     raise
-                print(
-                    "IconServices blocked window activation. Retrying with an inactive Cocoa window.",
-                    flush=True,
-                )
                 desktop.wait(timeout=15)
-                subprocess.run(
-                    command,
-                    check=True,
-                    env=dict(env, AETHER_CHECK_INACTIVE="1"),
-                    cwd=tmp,
-                    timeout=120,
-                )
-                return
+                return False
         if result:
             raise subprocess.CalledProcessError(result, command)
+        return True
+
+
+def _launch_desktop(app: Path, env: dict, tmp: str) -> None:
+    """Check the normal GUI path and give build operators actionable timeout details."""
+    command = [str(app), "--offline", "--check"]
+    if sys.platform != "darwin":
+        subprocess.run(command, check=True, env=env, cwd=tmp, timeout=120)
+        return
+    # Always try normal Cocoa activation first. Keep diagnostics local to
+    # this check so a shell override cannot silently select the fallback.
+    env = dict(env, QT_QPA_PLATFORM="cocoa")
+    env.pop("AETHER_CHECK_INACTIVE", None)
+    env.pop("QT_STYLE_OVERRIDE", None)
+    if _macos_foreground(command, env, tmp, timeout=75):
+        return
+    # Fusion can draw Qt controls without using the macOS widget style.
+    # Keep the native Cocoa window, normal focus and all startup checks.
+    print("IconServices blocked activation. Retrying foreground with Qt Fusion.", flush=True)
+    if _macos_foreground(command, dict(env, QT_STYLE_OVERRIDE="Fusion"), tmp, timeout=60):
+        return
+    print("IconServices blocked both attempts. Retrying with an inactive Cocoa window.", flush=True)
+    subprocess.run(
+        command,
+        check=True,
+        env=dict(env, AETHER_CHECK_INACTIVE="1"),
+        cwd=tmp,
+        timeout=120,
+    )
 
 
 def main() -> None:

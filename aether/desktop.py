@@ -401,17 +401,43 @@ class Window(QWebEngineView):
         request.accept()
 
 
+def _mac_check_reporter(qt, frame):
+    """Observe actual focus without forcing it in a hosted desktop session."""
+    activated = False
+
+    def observe(window):
+        nonlocal activated
+        if window is not None and window == frame.windowHandle():
+            activated = True
+
+    qt.focusWindowChanged.connect(observe)
+
+    def report():
+        if sys.stderr is not None:
+            status = "observed" if activated or frame.isActiveWindow() else "not observed"
+            print(
+                f"macOS startup check · Qt style {qt.style().objectName()} · foreground activation {status}",
+                file=sys.stderr,
+                flush=True,
+            )
+
+    return report
+
+
 def run(workspace, *, check=False):
     register()
     qt = QApplication(["Aether"])
     qt.setApplicationName(NAME)
     window = Window(workspace)
     frame = frame_for(window)
-    if check and sys.platform == "darwin" and os.environ.get("AETHER_CHECK_INACTIVE") == "1":
-        # Some hosted Mac sessions have no responsive IconServices agent when
-        # AppKit requests a key window. Still show the real Cocoa web view.
-        frame.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
-        frame.setWindowFlag(Qt.WindowType.WindowDoesNotAcceptFocus)
+    report_activation = None
+    if check and sys.platform == "darwin":
+        report_activation = _mac_check_reporter(qt, frame)
+        if os.environ.get("AETHER_CHECK_INACTIVE") == "1":
+            # Some hosted Mac sessions have no responsive IconServices agent when
+            # AppKit requests a key window. Still show the real Cocoa web view.
+            frame.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+            frame.setWindowFlag(Qt.WindowType.WindowDoesNotAcceptFocus)
     frame.show()
     if check:
         # Verify required native dependencies as well as the desktop bridge.
@@ -428,6 +454,8 @@ def run(workspace, *, check=False):
             def finish(ready):
                 if ready:
                     timer.stop()
+                    if report_activation:
+                        report_activation()
                     qt.exit(0)
 
             window.page().runJavaScript("document.documentElement?.dataset.ready === 'yes'", finish)

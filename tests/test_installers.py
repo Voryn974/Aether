@@ -1,6 +1,8 @@
 """Native installers must preserve the reviewed edition and avoid user state."""
 
 import os
+import shutil
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -32,6 +34,96 @@ class InstallerTests(unittest.TestCase):
         (self.target / "alias").symlink_to("../source/application")
         with self.assertRaises(ValueError):
             installers._match(self.source, self.target)
+
+    @unittest.skipIf(os.name == "nt", "POSIX execute permissions only.")
+    def test_detect_lost_launcher_permissions(self):
+        (self.source / "application").chmod(0o755)
+        (self.target / "application").chmod(0o644)
+        with self.assertRaisesRegex(ValueError, "application"):
+            installers._match(self.source, self.target)
+        (self.target / "application").chmod(0o700)
+        installers._match(self.source, self.target)
+
+    def test_only_expected_complete_packages_leave_staging(self):
+        for system, base, suffixes in (
+            ("darwin", "macOS-universal2", (".dmg",)),
+            ("win32", "Windows-x64", ("-Setup.exe",)),
+            ("linux", "Linux-x86_64", (".deb", ".tar.xz")),
+        ):
+            with self.subTest(system=system), patch.object(installers.sys, "platform", system):
+                name = "Aether-Full-1.0.0-" + base
+                staging = self.root / system
+                staging.mkdir()
+                for suffix in suffixes:
+                    (staging / (name + suffix)).write_bytes(b"verified")
+                installers._finish_packages(staging, self.target, name)
+                self.assertFalse(list(staging.iterdir()))
+                for suffix in suffixes:
+                    self.assertEqual((self.target / (name + suffix)).read_bytes(), b"verified")
+
+    def test_incomplete_empty_or_conflicting_package_is_never_published(self):
+        staging = self.root / "packages"
+        staging.mkdir()
+        name = "Aether-Base-1.0.0-Linux-x86_64"
+        deb, portable = (staging / (name + suffix) for suffix in (".deb", ".tar.xz"))
+        deb.write_bytes(b"verified")
+        with patch.object(installers.sys, "platform", "linux"):
+            with self.assertRaisesRegex(ValueError, "complete set"):
+                installers._finish_packages(staging, self.target, name)
+            portable.touch()
+            with self.assertRaisesRegex(ValueError, "nonempty"):
+                installers._finish_packages(staging, self.target, name)
+            portable.write_bytes(b"verified")
+            existing = self.target / portable.name
+            existing.write_bytes(b"keep")
+            with self.assertRaises(FileExistsError):
+                installers._finish_packages(staging, self.target, name)
+            self.assertEqual(existing.read_bytes(), b"keep")
+            self.assertFalse((self.target / deb.name).exists())
+
+    def test_failure_after_first_linux_package_cleans_staging(self):
+        def make_deb(root, output, *_args):
+            (output / (root.name + ".deb")).write_bytes(b"temporary")
+
+        args = ["installers", "--edition", "Base", "--output", str(self.target)]
+        with (
+            patch.object(installers.sys, "argv", args),
+            patch.object(installers.sys, "platform", "linux"),
+            patch.object(installers.platform, "system", return_value="Linux"),
+            patch.object(installers.platform, "machine", return_value="x86_64"),
+            patch.object(installers, "validate"),
+            patch.object(installers, "_check_linux_libraries"),
+            patch.object(installers, "_debian", side_effect=make_deb),
+            patch.object(installers, "_portable", side_effect=ValueError("failed startup")),
+            self.assertRaisesRegex(ValueError, "failed startup"),
+        ):
+            installers.main()
+        self.assertEqual(list(self.target.iterdir()), [self.target / "application"])
+
+    @unittest.skipUnless(
+        sys.platform == "linux" and shutil.which("dpkg-deb"), "Requires Linux packaging tools."
+    )
+    def test_linux_packages_round_trip_executable_and_symlink(self):
+        root = self.root / "Aether-Base-1.0.0-Linux-x86_64"
+        launcher = root / "Aether/Aether"
+        launcher.parent.mkdir(parents=True)
+        launcher.write_bytes(b"placeholder")
+        launcher.chmod(0o755)
+        (root / "aether.png").write_bytes(b"icon")
+        (root / "Aether/alias").symlink_to("Aether")
+        staging = self.root / "packages"
+        staging.mkdir()
+        with (
+            patch.object(installers, "validate"),
+            patch.object(installers, "check_launch") as launch,
+        ):
+            installers._debian(root, staging, "Base", "1.0.0", self.root)
+            installers._portable(root, staging, "Base", self.root)
+            self.assertEqual(launch.call_count, 2)
+        installers._finish_packages(staging, self.target, root.name)
+        for suffix in (".deb", ".tar.xz"):
+            self.assertTrue((self.target / (root.name + suffix)).is_file())
+        self.assertFalse(list(staging.iterdir()))
 
     def test_install_checks_never_start_setup_on_a_developer_desktop(self):
         with (
