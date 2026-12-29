@@ -31,8 +31,9 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Fixed
 
-- A slow macOS startup diagnostic could time out while resolving symbols and hide the application's actual result. The packaging check now samples less frequently, waits longer for symbols and preserves the original result. It retries without focus only when the same thread shows the window activation and IconServices calls.
+- A slow macOS startup diagnostic could time out while resolving symbols and hide the application's actual result. The packaging check now samples less frequently, waits longer for symbols and preserves the original result. It retries without focus only when the main thread waits for a synchronous reply from IconServices during window activation.
 - The optional end-to-end image check now selects On-device image after exercising ComfyUI. Studio keeps your chosen provider when you open another model.
+- File set instructions now distinguish publisher names from the saved paths on your device. Sound uses local ComfyUI. For cloud narration, choose Speech.
 - Fixed a narrow-window layout issue when Assistant shared space with Tips. Switching between Hardware and File sets through Tips keeps selected optional files.
 - Windows Setup checks the Microsoft Visual C++ v14 x64 runtime and offers official instructions if components are missing. Hardware now identifies affected local engines. Use version 14.44 or later.
 - Fixed an installer compilation error caused by the Windows prerequisite message.

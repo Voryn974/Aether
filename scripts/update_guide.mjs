@@ -49,7 +49,7 @@ topic("sets", true);
 topic("images", true);
 add("### Required files and optional extras");
 add(
-  "Choose **one** starter. The table counts required files only. Leave room for working files and review the live download size. Select a name below the table for the publisher, exact filename and destination of each part.",
+  "Choose **one** starter. The table counts required files only. Leave room for working files and review the live download size. Expand a starter below the table to see each file’s path in the publisher’s repository and its destination folder on your computer.",
 );
 add(
   "| Starter | Required | Approx. size | Local engine |",
@@ -72,19 +72,12 @@ for (const set of fileSets) {
   add("<details>", "<summary>" + set.name + "</summary>");
   add(set.note);
   add(
-    "| Component | Publisher repository | File in Aether | Size |",
-    "| --- | --- | --- | ---: |",
+    "| Component | Publisher repository | Publisher file | Aether folder | Size |",
+    "| --- | --- | --- | --- | ---: |",
     ...set.files.map((f) => {
       const component = f.role + (f.optional ? " (optional)" : " (required)");
       const publisher = "[" + f.repo + "](https://huggingface.co/" + f.repo + ")";
-      return [
-        "",
-        component,
-        publisher,
-        code(f.category + "/" + f.file.split("/").pop()),
-        size(f.size),
-        "",
-      ]
+      return ["", component, publisher, code(f.file), code(f.category + "/"), size(f.size), ""]
         .join(" | ")
         .trim();
     }),
@@ -106,7 +99,11 @@ add(
   ...folders.map(([dir, text]) => "| " + code(dir + "/") + " | " + text + " |"),
 );
 add(
-  "Downloads go to the matching folder automatically. Aether adds identifiers to avoid collisions. Keep the generated names and " +
+  "Each downloaded filename includes a 16-character identifier. For example, the T5 Base encoder " +
+    code("model.safetensors") +
+    " is saved as " +
+    code("text_encoders/t5-base-<id>.safetensors") +
+    ". Keep the generated names and " +
     code(".index/") +
     " intact. " +
     "Use **Installed → File details** to find a saved file. To [share the folders with ComfyUI](docs/models.md#connect-the-library-to-comfyui), use the generated " +

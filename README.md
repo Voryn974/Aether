@@ -124,7 +124,8 @@ Describe a scene or add a starting image. Use the built-in controls for local im
 1. Select a starter to see its required files. Check optional LoRAs or a replacement decoder only if you want them.
 2. Choose Review downloads. Approve the repository lookup, then check each exact file, size, license and destination.
 3. Confirm the download. If you stop, finished files remain installed. Review again to get only the missing files.
-4. Choose Use in studio to load your selection. With ComfyUI, share the folders and connect before rendering.
+4. Aether adds a file ID to the saved name. Keep it intact. You can find the path later in Installed → File details.
+5. Choose Use in studio to load your selection. With ComfyUI, share the folders and connect before rendering.
 
 ### Make an image
 
@@ -135,7 +136,7 @@ Describe a scene or add a starting image. Use the built-in controls for local im
 
 ### Required files and optional extras
 
-Choose **one** starter. The table counts required files only. Leave room for working files and review the live download size. Select a name below the table for the publisher, exact filename and destination of each part.
+Choose **one** starter. The table counts required files only. Leave room for working files and review the live download size. Expand a starter below the table to see each file’s path in the publisher’s repository and its destination folder on your computer.
 
 | Starter | Required | Approx. size | Local engine |
 | --- | ---: | ---: | --- |
@@ -154,11 +155,11 @@ Choose **one** starter. The table counts required files only. Leave room for wor
 
 Use one full checkpoint for 512 px images. Its built-in decoder is enough to get started.
 
-| Component | Publisher repository | File in Aether | Size |
-| --- | --- | --- | ---: |
-| Complete checkpoint (required) | [stable-diffusion-v1-5/stable-diffusion-v1-5](https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5) | `checkpoints/v1-5-pruned-emaonly.safetensors` | 4.0 GiB |
-| Fast LCM LoRA (optional) | [latent-consistency/lcm-lora-sdv1-5](https://huggingface.co/latent-consistency/lcm-lora-sdv1-5) | `loras/pytorch_lora_weights.safetensors` | 128.4 MiB |
-| MSE decoder (optional) | [stabilityai/sd-vae-ft-mse-original](https://huggingface.co/stabilityai/sd-vae-ft-mse-original) | `vae/vae-ft-mse-840000-ema-pruned.safetensors` | 319.1 MiB |
+| Component | Publisher repository | Publisher file | Aether folder | Size |
+| --- | --- | --- | --- | ---: |
+| Complete checkpoint (required) | [stable-diffusion-v1-5/stable-diffusion-v1-5](https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5) | `v1-5-pruned-emaonly.safetensors` | `checkpoints/` | 4.0 GiB |
+| Fast LCM LoRA (optional) | [latent-consistency/lcm-lora-sdv1-5](https://huggingface.co/latent-consistency/lcm-lora-sdv1-5) | `pytorch_lora_weights.safetensors` | `loras/` | 128.4 MiB |
+| MSE decoder (optional) | [stabilityai/sd-vae-ft-mse-original](https://huggingface.co/stabilityai/sd-vae-ft-mse-original) | `vae-ft-mse-840000-ema-pruned.safetensors` | `vae/` | 319.1 MiB |
 
 </details>
 
@@ -167,12 +168,12 @@ Use one full checkpoint for 512 px images. Its built-in decoder is enough to get
 
 Start with the full checkpoint. Try 1024 × 1024 if your device has enough memory.
 
-| Component | Publisher repository | File in Aether | Size |
-| --- | --- | --- | ---: |
-| Complete checkpoint (required) | [stabilityai/stable-diffusion-xl-base-1.0](https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0) | `checkpoints/sd_xl_base_1.0.safetensors` | 6.5 GiB |
-| Pixel art LoRA (optional) | [nerijs/pixel-art-xl](https://huggingface.co/nerijs/pixel-art-xl) | `loras/pixel-art-xl.safetensors` | 162.6 MiB |
-| Fast LCM LoRA (optional) | [latent-consistency/lcm-lora-sdxl](https://huggingface.co/latent-consistency/lcm-lora-sdxl) | `loras/pytorch_lora_weights.safetensors` | 375.6 MiB |
-| FP16 decoder (optional) | [madebyollin/sdxl-vae-fp16-fix](https://huggingface.co/madebyollin/sdxl-vae-fp16-fix) | `vae/sdxl.vae.safetensors` | 319.1 MiB |
+| Component | Publisher repository | Publisher file | Aether folder | Size |
+| --- | --- | --- | --- | ---: |
+| Complete checkpoint (required) | [stabilityai/stable-diffusion-xl-base-1.0](https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0) | `sd_xl_base_1.0.safetensors` | `checkpoints/` | 6.5 GiB |
+| Pixel art LoRA (optional) | [nerijs/pixel-art-xl](https://huggingface.co/nerijs/pixel-art-xl) | `pixel-art-xl.safetensors` | `loras/` | 162.6 MiB |
+| Fast LCM LoRA (optional) | [latent-consistency/lcm-lora-sdxl](https://huggingface.co/latent-consistency/lcm-lora-sdxl) | `pytorch_lora_weights.safetensors` | `loras/` | 375.6 MiB |
+| FP16 decoder (optional) | [madebyollin/sdxl-vae-fp16-fix](https://huggingface.co/madebyollin/sdxl-vae-fp16-fix) | `sdxl.vae.safetensors` | `vae/` | 319.1 MiB |
 
 </details>
 
@@ -181,9 +182,9 @@ Start with the full checkpoint. Try 1024 × 1024 if your device has enough memor
 
 SD 2.x · 512 × 512, 2 steps, CFG 1, Euler and Simple. Includes the text encoder and decoder.
 
-| Component | Publisher repository | File in Aether | Size |
-| --- | --- | --- | ---: |
-| Complete checkpoint (required) | [stabilityai/sd-turbo](https://huggingface.co/stabilityai/sd-turbo) | `checkpoints/sd_turbo.safetensors` | 4.9 GiB |
+| Component | Publisher repository | Publisher file | Aether folder | Size |
+| --- | --- | --- | --- | ---: |
+| Complete checkpoint (required) | [stabilityai/sd-turbo](https://huggingface.co/stabilityai/sd-turbo) | `sd_turbo.safetensors` | `checkpoints/` | 4.9 GiB |
 
 </details>
 
@@ -192,9 +193,9 @@ SD 2.x · 512 × 512, 2 steps, CFG 1, Euler and Simple. Includes the text encode
 
 512 × 512, 2 steps, CFG 1, Euler ancestral and Simple. Includes both encoders and the decoder.
 
-| Component | Publisher repository | File in Aether | Size |
-| --- | --- | --- | ---: |
-| Complete checkpoint (required) | [stabilityai/sdxl-turbo](https://huggingface.co/stabilityai/sdxl-turbo) | `checkpoints/sd_xl_turbo_1.0_fp16.safetensors` | 6.5 GiB |
+| Component | Publisher repository | Publisher file | Aether folder | Size |
+| --- | --- | --- | --- | ---: |
+| Complete checkpoint (required) | [stabilityai/sdxl-turbo](https://huggingface.co/stabilityai/sdxl-turbo) | `sd_xl_turbo_1.0_fp16.safetensors` | `checkpoints/` | 6.5 GiB |
 
 </details>
 
@@ -203,11 +204,11 @@ SD 2.x · 512 × 512, 2 steps, CFG 1, Euler and Simple. Includes the text encode
 
 ComfyUI · 9 steps, CFG 1. The three files work together. Use the matching Qwen encoder and decoder.
 
-| Component | Publisher repository | File in Aether | Size |
-| --- | --- | --- | ---: |
-| Image model (required) | [Comfy-Org/Z-Image-Turbo](https://huggingface.co/Comfy-Org/Z-Image-Turbo) | `diffusion_models/z_image_turbo_bf16.safetensors` | 11.5 GiB |
-| Qwen 3 text encoder (required) | [Comfy-Org/Z-Image-Turbo](https://huggingface.co/Comfy-Org/Z-Image-Turbo) | `text_encoders/qwen_3_4b.safetensors` | 7.5 GiB |
-| Image decoder (required) | [Comfy-Org/Z-Image-Turbo](https://huggingface.co/Comfy-Org/Z-Image-Turbo) | `vae/ae.safetensors` | 319.8 MiB |
+| Component | Publisher repository | Publisher file | Aether folder | Size |
+| --- | --- | --- | --- | ---: |
+| Image model (required) | [Comfy-Org/Z-Image-Turbo](https://huggingface.co/Comfy-Org/Z-Image-Turbo) | `split_files/diffusion_models/z_image_turbo_bf16.safetensors` | `diffusion_models/` | 11.5 GiB |
+| Qwen 3 text encoder (required) | [Comfy-Org/Z-Image-Turbo](https://huggingface.co/Comfy-Org/Z-Image-Turbo) | `split_files/text_encoders/qwen_3_4b.safetensors` | `text_encoders/` | 7.5 GiB |
+| Image decoder (required) | [Comfy-Org/Z-Image-Turbo](https://huggingface.co/Comfy-Org/Z-Image-Turbo) | `split_files/vae/ae.safetensors` | `vae/` | 319.8 MiB |
 
 </details>
 
@@ -216,9 +217,9 @@ ComfyUI · 9 steps, CFG 1. The three files work together. Use the matching Qwen 
 
 ComfyUI · 4 steps. This all-in-one file includes CLIP-L, T5-XXL and the decoder.
 
-| Component | Publisher repository | File in Aether | Size |
-| --- | --- | --- | ---: |
-| Complete checkpoint (required) | [Comfy-Org/Flux-1-Schnell](https://huggingface.co/Comfy-Org/Flux-1-Schnell) | `checkpoints/flux1-schnell-fp8.safetensors` | 16.1 GiB |
+| Component | Publisher repository | Publisher file | Aether folder | Size |
+| --- | --- | --- | --- | ---: |
+| Complete checkpoint (required) | [Comfy-Org/Flux-1-Schnell](https://huggingface.co/Comfy-Org/Flux-1-Schnell) | `flux1-schnell-fp8.safetensors` | `checkpoints/` | 16.1 GiB |
 
 </details>
 
@@ -227,10 +228,10 @@ ComfyUI · 4 steps. This all-in-one file includes CLIP-L, T5-XXL and the decoder
 
 ComfyUI · 20 steps, guidance 3.5. Includes the encoders and decoder. Check the non-commercial license.
 
-| Component | Publisher repository | File in Aether | Size |
-| --- | --- | --- | ---: |
-| Complete checkpoint (required) | [Comfy-Org/Flux-1-Dev](https://huggingface.co/Comfy-Org/Flux-1-Dev) | `checkpoints/flux1-dev-fp8.safetensors` | 16.1 GiB |
-| Watercolor LoRA (optional) | [gokaygokay/Flux-Watercolor-Strokes-LoRA](https://huggingface.co/gokaygokay/Flux-Watercolor-Strokes-LoRA) | `loras/watercolor_strokes.safetensors` | 85.6 MiB |
+| Component | Publisher repository | Publisher file | Aether folder | Size |
+| --- | --- | --- | --- | ---: |
+| Complete checkpoint (required) | [Comfy-Org/Flux-1-Dev](https://huggingface.co/Comfy-Org/Flux-1-Dev) | `flux1-dev-fp8.safetensors` | `checkpoints/` | 16.1 GiB |
+| Watercolor LoRA (optional) | [gokaygokay/Flux-Watercolor-Strokes-LoRA](https://huggingface.co/gokaygokay/Flux-Watercolor-Strokes-LoRA) | `watercolor_strokes.safetensors` | `loras/` | 85.6 MiB |
 
 </details>
 
@@ -239,10 +240,10 @@ ComfyUI · 20 steps, guidance 3.5. Includes the encoders and decoder. Check the 
 
 ComfyUI · Pair the audio checkpoint with the T5 text encoder for the Sound starter.
 
-| Component | Publisher repository | File in Aether | Size |
-| --- | --- | --- | ---: |
-| Audio checkpoint (required) | [Comfy-Org/stable-audio-open-1.0](https://huggingface.co/Comfy-Org/stable-audio-open-1.0) | `checkpoints/stable-audio-open-1.0.safetensors` | 4.5 GiB |
-| T5 Base text encoder (required) | [google-t5/t5-base](https://huggingface.co/google-t5/t5-base) | `text_encoders/model.safetensors` | 850.3 MiB |
+| Component | Publisher repository | Publisher file | Aether folder | Size |
+| --- | --- | --- | --- | ---: |
+| Audio checkpoint (required) | [Comfy-Org/stable-audio-open-1.0](https://huggingface.co/Comfy-Org/stable-audio-open-1.0) | `stable-audio-open-1.0.safetensors` | `checkpoints/` | 4.5 GiB |
+| T5 Base text encoder (required) | [google-t5/t5-base](https://huggingface.co/google-t5/t5-base) | `model.safetensors` | `text_encoders/` | 850.3 MiB |
 
 </details>
 
@@ -251,11 +252,11 @@ ComfyUI · Pair the audio checkpoint with the T5 text encoder for the Sound star
 
 ComfyUI · Use the 1.3B text-to-video model, its UMT5 encoder and its decoder together.
 
-| Component | Publisher repository | File in Aether | Size |
-| --- | --- | --- | ---: |
-| Video model (required) | [Comfy-Org/Wan-2.1](https://huggingface.co/Comfy-Org/Wan-2.1) | `diffusion_models/wan2.1_t2v_1.3B_fp16.safetensors` | 2.6 GiB |
-| UMT5 text encoder (required) | [Comfy-Org/Wan-2.1](https://huggingface.co/Comfy-Org/Wan-2.1) | `text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors` | 6.3 GiB |
-| Video decoder (required) | [Comfy-Org/Wan-2.1](https://huggingface.co/Comfy-Org/Wan-2.1) | `vae/wan_2.1_vae.safetensors` | 242.1 MiB |
+| Component | Publisher repository | Publisher file | Aether folder | Size |
+| --- | --- | --- | --- | ---: |
+| Video model (required) | [Comfy-Org/Wan-2.1](https://huggingface.co/Comfy-Org/Wan-2.1) | `split_files/diffusion_models/wan2.1_t2v_1.3B_fp16.safetensors` | `diffusion_models/` | 2.6 GiB |
+| UMT5 text encoder (required) | [Comfy-Org/Wan-2.1](https://huggingface.co/Comfy-Org/Wan-2.1) | `split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors` | `text_encoders/` | 6.3 GiB |
+| Video decoder (required) | [Comfy-Org/Wan-2.1](https://huggingface.co/Comfy-Org/Wan-2.1) | `split_files/vae/wan_2.1_vae.safetensors` | `vae/` | 242.1 MiB |
 
 </details>
 
@@ -274,7 +275,7 @@ Use **Tips → Model folders on this device** in Assistant, Model library or Cre
 | `clip_vision/` | Image encoders for compatible external workflows. |
 | `controlnet/` | Control weights for compatible external workflows. |
 
-Downloads go to the matching folder automatically. Aether adds identifiers to avoid collisions. Keep the generated names and `.index/` intact. Use **Installed → File details** to find a saved file. To [share the folders with ComfyUI](docs/models.md#connect-the-library-to-comfyui), use the generated `aether_paths.yaml` and restart the service.
+Each downloaded filename includes a 16-character identifier. For example, the T5 Base encoder `model.safetensors` is saved as `text_encoders/t5-base-<id>.safetensors`. Keep the generated names and `.index/` intact. Use **Installed → File details** to find a saved file. To [share the folders with ComfyUI](docs/models.md#connect-the-library-to-comfyui), use the generated `aether_paths.yaml` and restart the service.
 
 ### Studio controls
 
@@ -378,7 +379,7 @@ Downloads go to the matching folder automatically. Aether adds identifiers to av
 
 1. In File sets, choose Stable Audio Open and review the checkpoint and T5 Base encoder.
 2. Share both folders with ComfyUI and select the service in Sound. Use the starter and describe the sound.
-3. Review the local workflow, generate and save the clip. A cloud provider only needs its own API setup.
+3. Review the workflow, generate and save the clip. Sound uses local ComfyUI. For cloud voices, choose Speech.
 
 </details>
 

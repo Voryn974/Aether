@@ -118,6 +118,14 @@ The installer command reads `dist` and writes `dist/packages`. Use `--input` to 
 | Mac DMG | The packager verifies the disk image, mounts it read-only, copies the app into a temporary directory, compares files and links, verifies architecture slices and the ad-hoc code signature, then tests startup. Publisher signing and notarization require separate release credentials. |
 | Linux DEB and tar.xz | The packager checks ELF dependencies, extracts each package into temporary storage, checks the Debian launcher, compares files and links and tests each extracted app. It leaves the host package database unchanged. The workflow also checks the desktop through X11. |
 
+## If GitHub reports a build failure
+
+**Desktop builds** and **Stage verified installers** run manually. A push alone does not start either workflow. A failure email links to a particular attempt. Open that run in **Actions**, select the affected edition and operating system, and check the first failed step. A failed build cannot replace an existing release.
+
+For a temporary runner failure, use **Re-run failed jobs** to keep the successful jobs on that commit. After a code fix, start fresh builds of both editions for all three systems on the new commit. Staging rejects a mix of commits.
+
+On macOS the check first opens a normal Cocoa window. If activation stalls, it examines the main thread for a synchronous wait on Apple’s IconServices. Only that specific wait permits one retry with the window visible and unfocused. The retry still has to load the desktop and pass its startup checks. An unrelated timeout or a failing process stops the build.
+
 ## Stage a GitHub release
 
 1. From **Actions → Desktop builds**, run the manual workflow on `main` for all platforms and both editions. The default matrix uses Windows x64, an Intel Mac for universal2 and Ubuntu x86-64. This job has read-only repository access. Its installer artifacts expire after one day.

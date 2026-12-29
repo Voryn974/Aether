@@ -141,12 +141,24 @@ def _macos_activation_stalled(pid: int, tmp: str) -> bool:
     graph = report.partition("Call graph:")[2].partition("Binary Images:")[0]
     graph = graph.partition("Total number in stack")[0]
     print(graph[:8000], flush=True)
-    # Both symbols must occur on the same thread, outside the image list
-    # and summary. Neither symbol alone establishes an activation problem.
-    return any(
-        "ISIconManager" in thread and "becomeKeyWindow" in thread
-        for thread in graph.split("Thread_")
-    )
+    return _waiting_for_window_icon(graph)
+
+
+def _waiting_for_window_icon(graph: str) -> bool:
+    """Recognize a synchronous IconServices wait during Cocoa window activation."""
+    # IconServices can block when it first starts or later when it draws an
+    # icon. Match the ordered call path instead of a particular icon class.
+    for thread in graph.split("Thread_")[1:]:
+        header, _, stack = thread.partition("\n")
+        if "com.apple.main-thread" not in header:
+            continue
+        activation = stack.partition("[NSWindow becomeKeyWindow]")[2]
+        icons = activation.partition("(in IconServices)")[2]
+        return (
+            "NSXPCCONNECTION_IS_WAITING_FOR_A_SYNCHRONOUS_REPLY" in icons
+            or "xpc_connection_send_message_with_reply_sync" in icons
+        )
+    return False
 
 
 def _launch_desktop(app: Path, env: dict, tmp: str) -> None:

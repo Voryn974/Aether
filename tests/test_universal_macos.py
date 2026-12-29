@@ -158,11 +158,20 @@ class MacBuildTests(unittest.TestCase):
             self.assertNotIn("AETHER_CHECK_INACTIVE", opened.call_args.kwargs["env"])
 
     def test_macos_only_retries_an_iconservices_focus_timeout(self):
-        report = (
-            "Call graph:\n20 Thread_123 com.apple.main-thread\n+ becomeKeyWindow\n+ ISIconManager"
-        )
-        for error in (None, mac.subprocess.TimeoutExpired("sample", 90)):
-            with self.subTest(error=error), self.stalled_launch(report, error=error) as test:
+        for symbol, wait, error in (
+            ("ISIconManager sharedInstance", "xpc_connection_send_message_with_reply_sync", None),
+            (
+                "ISConcreteIcon generateImageWithDescriptor:",
+                "__NSXPCCONNECTION_IS_WAITING_FOR_A_SYNCHRONOUS_REPLY__",
+                mac.subprocess.TimeoutExpired("sample", 90),
+            ),
+        ):
+            report = (
+                "Call graph:\n20 Thread_123 com.apple.main-thread\n"
+                "+ -[NSWindow becomeKeyWindow]  (in AppKit)\n"
+                f"+ -[{symbol}]  (in IconServices)\n+ {wait}"
+            )
+            with self.subTest(symbol=symbol), self.stalled_launch(report, error=error) as test:
                 env = {"AETHER_CHECK_INACTIVE": "1"}
                 desktop_build._launch_desktop(self.root / "program", env, test.tmp)
                 test.desktop.kill.assert_called_once_with()
@@ -184,12 +193,20 @@ class MacBuildTests(unittest.TestCase):
                 test.run.assert_called_once()
 
     def test_macos_never_retries_an_unrelated_hang(self):
+        main = "Thread_1 com.apple.main-thread\n"
+        focus = "-[NSWindow becomeKeyWindow]\n"
+        icons = "+[ISIconManager sharedInstance]  (in IconServices)\n"
+        wait = "xpc_connection_send_message_with_reply_sync"
         for trace in (
             "SomeOtherError",
-            "becomeKeyWindow",
-            "ISIconManager",
-            "becomeKeyWindow\nBinary Images: ISIconManager",
-            "Thread_1 becomeKeyWindow\nThread_2 ISIconManager",
+            main + focus + icons,
+            main + icons + wait,
+            main + focus + wait,
+            main + icons + focus + wait,
+            main + focus + "Binary Images: " + icons + wait,
+            main + focus + "Thread_2\n" + icons + wait,
+            main + focus + icons + "Thread_2\n" + wait,
+            "Thread_2 background\n" + focus + icons + wait,
         ):
             with self.subTest(trace=trace), self.stalled_launch("Call graph: " + trace) as test:
                 with self.assertRaises(mac.subprocess.TimeoutExpired) as caught:
@@ -199,7 +216,10 @@ class MacBuildTests(unittest.TestCase):
                 test.run.assert_called_once()
 
     def test_macos_uses_real_exit_status_when_app_finishes_during_sampling(self):
-        report = "Call graph: becomeKeyWindow ISIconManager"
+        report = (
+            "Call graph:\nThread_1 com.apple.main-thread\n-[NSWindow becomeKeyWindow]\n"
+            "+[ISIconManager sharedInstance]  (in IconServices)\nxpc_connection_send_message_with_reply_sync"
+        )
         for status in (0, 2):
             with self.subTest(status=status), self.stalled_launch(report, status=status) as test:
                 if status == 0:

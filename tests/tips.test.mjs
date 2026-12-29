@@ -30,7 +30,7 @@ test("the README and in-app steps stay synchronized in this edition", () => {
     for (const file of set.files) {
       assert.ok(readme.includes(file.repo));
       assert.ok(folders.some(([folder]) => folder === file.category));
-      assert.ok(readme.includes(file.category + "/" + file.file.split("/").pop()));
+      assert.ok(readme.includes("`" + file.file + "` | `" + file.category + "/`"), file.file);
     }
 });
 

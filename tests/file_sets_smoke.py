@@ -182,6 +182,11 @@ def missing_file(ui, service):
 def sound_set(ui, service):
     choose(ui, "[name=fileSet]", "audio")
     assert "0 / 2 required installed" in ui.js("document.querySelector('.model-setup').textContent")
+    ui.click("#tips-toggle")
+    ui.wait(
+        "document.querySelector('#tips-body').textContent.includes('text_encoders/model.safetensors')"
+    )
+    ui.click("#tips-toggle")
     review(ui, service, [AUDIO, T5])
     ui.click("#dialogactions .primary")
     idle(ui)
@@ -191,6 +196,13 @@ def sound_set(ui, service):
     files = {item["repo"]: item for item in ui.app.hub.inventory()}
     assert files[AUDIO]["category"] == "checkpoints"
     assert files[T5]["category"] == "text_encoders"
+    encoder = files[T5]["local_name"]
+    assert encoder == "t5-base-" + files[T5]["id"][:16] + ".safetensors"
+    ui.click("#tips-toggle")
+    ui.wait(
+        "document.querySelector('#tips-body').textContent.includes('text_encoders/" + encoder + "')"
+    )
+    ui.click("#tips-toggle")
     ui.by_text("Use in studio")
     ui.wait("document.querySelector('.studioform select')?.value==='comfy'")
     ui.by_text("Workflow JSON")

@@ -33,7 +33,7 @@ These include hands-on checks performed during development and regression checks
 | Style preferences | Two actual local chat requests received standing response instructions once per request. The simulated checks cover cloud opt-out and structured outputs. |
 | Studio | Rendered Stable Diffusion 1.5 on a network-isolated CPU. Tested prompt-only and starting-image requests with the bundled renderer and a local ComfyUI 0.50.0 service. Checked two LoRAs and a separate VAE, settings reuse, previews and PNG output. |
 | Training | Ran a one-step BF16 LoRA exercise with local ComfyUI, imported the resulting adapter and reused it. The FP32 trial did not complete on this host. This confirms that training can export an adapter. It cannot establish the quality of the resulting images. |
-| Turbo | Verified publisher metadata and SafeTensors headers for SD Turbo, SDXL Turbo and the three Z-Image Turbo components. Rendered 512 × 512 CPU images at two steps and CFG 1 with both an FP16 SD Turbo conversion and the official 5,214,561,328-byte SD Turbo checkpoint. The official model used Euler with Simple scheduling and took about 164 seconds on two CPU threads in this environment. Checked the Z-Image starter against local ComfyUI node schemas with stand-in files. The UI checks simulate generation responses. |
+| Turbo | Verified publisher metadata and SafeTensors headers for SD Turbo, SDXL Turbo and the three Z-Image Turbo components. Rendered 512 × 512 images with the official SD Turbo and SDXL Turbo checkpoints and an FP16 SD Turbo conversion. See the [offline render checks](#offline-render-checks) for the settings and timings. Checked the Z-Image starter against local ComfyUI node schemas with stand-in files. The UI checks simulate generation responses. |
 | Tips and downloads | Navigated both editions, including the model picker and narrow windows. Used native F1 and Escape events in both editions and checked four appearance modes at widths from 720 to 1,840 pixels. Tested file-set selection, cancellation, retry of missing files, exact component routing, local checkpoint import and README consistency. |
 | Notes and Inbox | Used synthetic accounts and local fixtures to test refresh, draft generation and refinement. Checked local Markdown indexing, backlinks, graph navigation and reviewed edits. |
 | Market desk | After approval, retrieved Coinbase Exchange candles, CoinDesk titles and the Alternative.me index using the optional system proxy. A local Qwen 1.5B ran the six roles. A second approval refreshed just SOL for a Skeptic follow-up without news. No simulation was recorded by either round. |
@@ -55,8 +55,21 @@ Aether checks files against fresh metadata during installation. These records id
 | `qwen2.5-0.5b-instruct-q4_k_m.gguf` | [Qwen 2.5 0.5B](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/tree/9217f5db79a29953eb74d5343926648285ec7e67) | `74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db` |
 | `qwen2.5-1.5b-instruct-q4_k_m.gguf` | [Qwen 2.5 1.5B](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/tree/91cad51170dc346986eccefdc2dd33a9da36ead9) | `6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e` |
 | `v1-5-pruned-emaonly.safetensors` | [Stable Diffusion 1.5](https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5/tree/451f4fe16113bff5a5d2269ed5ad43b0592e9a14) | `6ce0161689b3853acaa03779ec93eafe75a02f4ced659bee03f50797806fa2fa` |
+| `sd_turbo.safetensors` | [SD Turbo](https://huggingface.co/stabilityai/sd-turbo/tree/b261bac6fd2cf515557d5d0707481eafa0485ec2) | `3f067a1b943cf162f2b8f8588f6cf5824bd5b4c7d1d88d87164b9ca123616549` |
+| `sd_xl_turbo_1.0_fp16.safetensors` | [SDXL Turbo](https://huggingface.co/stabilityai/sdxl-turbo/tree/71153311d3dbb46851df1931d3ca6e939de83304) | `e869ac7d6942cb327d68d5ed83a40447aadf20e0c3358d98b2cc9e270db0da26` |
 
-The isolated desktop check obtained a real Qwen response in both editions. In Full it also switched from the simulated ComfyUI service to the on-device provider, stopped the chat server, rendered an image, saved the PNG and restored its prompt and seed.
+## Offline render checks
+
+Aether checked each official checkpoint against the publisher’s file size and SHA-256 digest before starting the isolated local renderer. Both tests used 512 × 512 pixels, two steps, CFG 1, Simple scheduling and an empty negative prompt. Each result decoded as a PNG at the requested dimensions and contained varied pixel values.
+
+| Model | Checkpoint bytes | Sampler | CPU threads | Elapsed time after download |
+| --- | ---: | --- | ---: | ---: |
+| SD Turbo | 5,214,561,328 | Euler | 2 | 164 seconds |
+| SDXL Turbo | 6,938,081,905 | Euler ancestral | 3 | 137 seconds |
+
+These timings include local file validation and model loading. The different thread counts and single runs make them unsuitable for comparing model speeds. They check the generation path and output format. They do not measure image quality.
+
+In both editions, the isolated desktop check obtained a real Qwen response, switched from the simulated ComfyUI service to the on-device provider, stopped the chat server, rendered a Stable Diffusion 1.5 image, saved the PNG and restored its prompt and seed.
 
 Receiving a reply checks connectivity and inference. It does not establish answer quality. Check important answers independently.
 
@@ -66,4 +79,4 @@ Receiving a reply checks connectivity and inference. It does not establish answe
 
 The Windows installer lacks a publisher signature. Mac applications have local ad-hoc signatures and lack Apple notarization. Leave operating system protections enabled. Normal foreground activation on a physical Mac, Apple silicon inference, Windows Sandbox and real GPU rendering still need verification.
 
-Full-size SDXL Turbo, FLUX.1 and Z-Image inference, third-party accounts, live cloud billing, system speech and user-managed runtimes still need tests on their target systems. Memory and model family estimates cannot guarantee compatibility. There has been no independent security audit. Read the [security notes](../SECURITY.md) before using sensitive information.
+Full-size FLUX.1 and Z-Image inference, third-party accounts, live cloud billing, system speech and user-managed runtimes still need tests on their target systems. Memory and model family estimates cannot guarantee compatibility. There has been no independent security audit. Read the [security notes](../SECURITY.md) before using sensitive information.

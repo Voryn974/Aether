@@ -69,7 +69,12 @@ function folderList(hw, copy) {
 
 function fileList(set, inventory, selected) {
   const status = setStatus(set, inventory, selected);
-  const content = stack(hint(set.note));
+  const content = stack(
+    hint(set.note),
+    hint(
+      "Each row shows the destination folder. Publisher filenames change to local names after installation.",
+    ),
+  );
   for (const part of status.rows) {
     const file = part.installed?.local_name || part.file.split("/").pop();
     const badge = part.installed

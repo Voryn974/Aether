@@ -57,6 +57,7 @@ export const topics = {
     "Select a starter to see its required files. Check optional LoRAs or a replacement decoder only if you want them.",
     "Choose Review downloads. Approve the repository lookup, then check each exact file, size, license and destination.",
     "Confirm the download. If you stop, finished files remain installed. Review again to get only the missing files.",
+    "Aether adds a file ID to the saved name. Keep it intact. You can find the path later in Installed → File details.",
     "Choose Use in studio to load your selection. With ComfyUI, share the folders and connect before rendering.",
   ],
   loras: [
@@ -141,7 +142,7 @@ export const topics = {
     "Generate sound",
     "In File sets, choose Stable Audio Open and review the checkpoint and T5 Base encoder.",
     "Share both folders with ComfyUI and select the service in Sound. Use the starter and describe the sound.",
-    "Review the local workflow, generate and save the clip. A cloud provider only needs its own API setup.",
+    "Review the workflow, generate and save the clip. Sound uses local ComfyUI. For cloud voices, choose Speech.",
   ],
   video: [
     "Generate video",

@@ -3,7 +3,7 @@
 Open **Releases → v0.3.0 → Assets** in the Aether GitHub repository. Pick an edition, then download **one installer or portable archive** for your computer and `Aether-0.3.0-SHA256SUMS.txt`. The desktop packages include Python and the interface. No build tools, account or API key are required to open Aether.
 
 - **Base** includes chat, the model library, Create studio, committees, agents, Inbox, Obsidian and market research.
-- **Full** includes Base plus the calendar, food and water logs, nutrition label scanning, meal plans, workouts and other daily planning tools.
+- **Full** includes Base plus the calendar, food and water logs, nutrition label scanning, meal plans, workouts and other daily planning tools. Full opens on **Today**. Choose **Assistant** for the AI workspace, or select **Models** or **Create** directly from the side rail.
 
 | Computer | Base download | Full download |
 | --- | --- | --- |
