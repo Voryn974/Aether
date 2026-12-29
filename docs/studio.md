@@ -24,6 +24,8 @@ For cloud image generation, choose the provider and model instead of a local eng
 
 On-device rendering uses a temporary copy. **ComfyUI retains a separate PNG for each submitted iteration** in its input folder, even if rendering later fails. Remove copies, outputs and history from that server separately. **Remove**, **Lock for session**, **Clear session** or closing Aether discards the source in Aether.
 
+For local masking, outpainting, pose and edge guides, adapter timing and upscaling, open **Edit & guide** in the [ComfyUI starter](image-edits.md).
+
 ## LoRAs and VAEs
 
 1. Select a base checkpoint. Expand **LoRAs & VAE** and choose **Add LoRA**. For new files, use **Download LoRAs**, **Download VAE** for SD 1.5 or SDXL Base, or [import a trusted local component](models.md#image-components). In a file set, tick the optional decoder, review missing downloads and select **Use in studio**. This loads the selected starter and its checked options. After changing files, refresh the list or rescan ComfyUI with the icon beside **Checkpoint**.

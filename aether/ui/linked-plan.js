@@ -72,6 +72,7 @@ export function draftPlan(target, saved, edit, { replace, confirmed, disclosure 
   const text = previous && !replacing ? previous + "\n\n" + incoming : incoming;
   let error = "";
   if (saved.busy) error = "Wait for the active job to finish, then choose this destination again.";
+  else if (saved.blocked) error = saved.blocked;
   else if (!edit.trim()) error = "Enter some text to continue.";
   else if (text.length > limit)
     error = "Shorten the draft by " + (text.length - limit).toLocaleString() + " characters.";

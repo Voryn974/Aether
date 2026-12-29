@@ -113,8 +113,10 @@ export const topics = {
     "Add a reference image",
     "In Image, use On-device image or a ComfyUI starter. Choose Add starting image below the prompt and select a PNG, JPEG or WebP.",
     "Match aspect ratio to reduce stretching. Lower Denoise strength preserves more of the original image.",
+    "With the ComfyUI starter, open Edit & guide. Inpaint changes the painted area. Outpaint extends an edge. Finish only resizes or cleans up the whole image without diffusion.",
+    "Use Scan edit models for optional local upscalers or up to three ControlNet guides. Check the model family and guide type before approving.",
     "Generate and review. Use as input starts another variation from a result. Remove clears the current starting image.",
-    "ComfyUI retains a cleaned copy in its input folder. Cloud image requests here use text only.",
+    "ComfyUI retains copies of each submitted source, mask and guide in its input folder. Cloud image requests here use text only.",
   ],
   comfy: [
     "Connect ComfyUI",

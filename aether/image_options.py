@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from . import image_edits
 from .genio import GenerationError
 from .png import clean_png
 
@@ -22,6 +23,7 @@ IMAGE_FIELDS = {
     "fluxVariant",
     "fluxGuidance",
     "zImage",
+    "edit",
 }
 SD_CHECKPOINTS = ("sd15", "sd2", "sdxl", "unknown")
 FLUX_STEPS = {"schnell": 4, "dev": 20}
@@ -47,6 +49,7 @@ class ImageOptions:
     flux_variant: str = ""
     flux_guidance: float = 3.5
     z_image: bool = False
+    edit: image_edits.Edit | None = None
 
     def initial_png(self, resolve_image) -> bytes:
         """Accept only a bounded session PNG, never a path or image bytes from the page."""
@@ -65,6 +68,8 @@ class ImageOptions:
 
 def parse(options: dict, *, comfy=False) -> ImageOptions:
     """Validate before opening any component files or contacting a local server."""
+    if "edit" in options and not comfy:
+        raise GenerationError("Image edits require the local ComfyUI image starter.")
     z_image = options.get("zImage", False)
     if "zImage" in options and (not comfy or z_image is not True):
         raise GenerationError("Select the Z-Image Turbo starter in ComfyUI.")
@@ -156,4 +161,5 @@ def parse(options: dict, *, comfy=False) -> ImageOptions:
         flux_variant=variant,
         flux_guidance=guidance,
         z_image=z_image,
+        edit=image_edits.parse(options, selected) if "edit" in options else None,
     )

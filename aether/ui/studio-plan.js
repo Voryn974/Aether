@@ -228,7 +228,7 @@ export function advancedOptions(draft, available) {
   const variant = draft.fluxVariant;
   if (!variant && !draft.zImage && vae && !available.vae.some((v) => v.id === vae))
     throw Error("The selected VAE is unavailable. Refresh the list or choose the checkpoint VAE.");
-  if (loras.length) opts.loras = loras.map((item) => ({ ...item }));
+  if (loras.length) opts.loras = loras.map(({ id, weight }) => ({ id, weight }));
   if (draft.zImage) {
     if (draft.provider !== "comfy" || !verifiedZImage(available, draft.model))
       throw Error("Refresh the Z-Image Turbo files in ComfyUI.");

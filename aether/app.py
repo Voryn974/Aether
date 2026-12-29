@@ -284,6 +284,8 @@ class Workspace:
         opts = p.get("options", {})
         if not isinstance(opts, dict):
             raise ValueError("Invalid settings.")
+        if "edit" in opts and (provider != "comfy" or mode != "image"):
+            raise ValueError("Image edits require the local ComfyUI image starter.")
         request = {
             "provider": provider,
             "mode": mode,
@@ -594,7 +596,14 @@ class Workspace:
         comfy_desktop = False
         if "comfyDesktop" in p:
             if action not in ("training-scan", "training-run") and (
-                action not in ("image-components", "image-compatibility", "discover", "generate")
+                action
+                not in (
+                    "image-components",
+                    "image-compatibility",
+                    "image-edit-tools",
+                    "discover",
+                    "generate",
+                )
                 or p.get("provider") != "comfy"
             ):
                 raise ValueError("Select a ComfyUI service only for ComfyUI requests.")
@@ -705,6 +714,13 @@ class Workspace:
             return generation.comfy_components(
                 self.hub.image_index, (p["model"], p["loras"]), comfy_desktop=comfy_desktop
             )
+        if action == "image-edit-tools":
+            if p != {"provider": "comfy"}:
+                raise ValueError("Choose ComfyUI to scan local edit models.")
+            from .comfy_edits import scan
+            from .genio import Call
+
+            return scan(Call("comfy", comfy_desktop=comfy_desktop))
         if action == "discover":
             provider = field(p, "provider")
             if provider not in self.providers or not self.providers[provider]["local"]:
@@ -741,6 +757,8 @@ class Workspace:
                 return self.groups.save(p)
             if action == "image-source":
                 return self.image_inputs.choose(p)
+            if action == "image-lease":
+                return self.image_inputs.lease(p)
             if action == "image-source-clear":
                 if set(p) != {"token"}:
                     raise ValueError("Choose a starting image to remove.")

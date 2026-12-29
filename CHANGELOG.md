@@ -6,10 +6,12 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Added
 
+- In Create studio, edit a starting image with a brush, extend its canvas, draw a pose, layer up to three ControlNet guides and time LoRA effects. Finish a picture with smoothing, sharpening or upscaling even without a prompt. These controls use local ComfyUI.
 - Model library now estimates which local models fit, checks missing components and shows storage use, model dependencies and duplicate files. Benchmark chat speed locally with a fixed prompt, compare timings and unload the active model when ready. Follow the checks in Activity.
 
 ### Fixed
 
+- Sending text to a Studio image draft now explains when Finish only has hidden the prompt. The existing picture and draft stay intact.
 - Removing a model now requires a fresh review if another copy or a managed dependency changed after confirmation opened. Running models and other active model operations are protected.
 
 ## 0.4.0 · 2026-12-29

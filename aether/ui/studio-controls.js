@@ -473,6 +473,71 @@ export function addLora(draft, id) {
   return true;
 }
 
+function adapterOptions(draft, item, prompt) {
+  const trigger = input("Trigger phrase from the model card", item.trigger || "");
+  trigger.name = "loraTrigger";
+  trigger.maxLength = 120;
+  const insert = btn(
+    "Insert",
+    "plus",
+    () => {
+      if (!prompt?.isConnected) return;
+      const value = trigger.value.trim();
+      const next = [prompt.value.trimEnd(), value].filter(Boolean).join(", ");
+      if (next.length > prompt.maxLength) return toast("Shorten the prompt before adding a trigger.");
+      prompt.value = next;
+      prompt.dispatchEvent(new Event("input", { bubbles: true }));
+      prompt.focus();
+    },
+    "subtle",
+  );
+  trigger.oninput = () => {
+    item.trigger = trigger.value;
+    insert.disabled = !trigger.value.trim();
+  };
+  trigger.oninput();
+  const timing = input("", "", "checkbox");
+  timing.name = "loraTiming";
+  timing.checked = !!item.timing;
+  const body = stack(
+    row(field("Optional trigger", trigger), insert),
+    hint("Use the publisher’s exact words. Insert adds them to the visible prompt."),
+  );
+  if (draft.provider === "comfy" && ((!draft.fluxVariant && !draft.zImage) || item.timing)) {
+    const range = stack();
+    const sync = () => {
+      range.hidden = !timing.checked;
+      if (!timing.checked) {
+        delete item.timing;
+        range.replaceChildren();
+        return;
+      }
+      const values = (item.timing ??= { first: 1, last: draft.steps });
+      range.replaceChildren(
+        box(
+          "pair",
+          number("First step", values, "first", 1, 100),
+          number("Last step", values, "last", 1, 100),
+        ),
+        hint(
+          "Stable Diffusion with Euler. Earlier steps shape the layout, later steps affect details. Keep the range within every iteration.",
+        ),
+      );
+    };
+    timing.onchange = sync;
+    sync();
+    body.append(make("label", "row", timing, "Apply only during selected steps"), range);
+  }
+  const controls = make(
+    "details",
+    "edit-lora",
+    make("summary", "", body.contains(timing) ? "Trigger & timing" : "Trigger phrase"),
+    body,
+  );
+  controls.open = !!item.timing || !!item.trigger;
+  return controls;
+}
+
 export function componentsPanel(draft, available, actions) {
   const prefs = samplerSettings(draft);
   const { loras } = prefs;
@@ -562,12 +627,15 @@ export function componentsPanel(draft, available, actions) {
             index,
             (id) => {
               item.id = id;
+              delete item.timing;
+              delete item.trigger;
               update();
             },
             remove,
           ),
           verdict,
           row(slider, field("Weight", weight)),
+          adapterOptions(draft, item, actions.prompt),
         ),
       );
     }

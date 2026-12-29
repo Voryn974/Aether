@@ -131,18 +131,30 @@ def templates(inventory: list[dict] | None = None) -> dict:
     }
 
 
-def _builtin(call: Call, kind: str) -> dict:
+def _builtin_inputs(call: Call, kind: str) -> dict:
     info = call.send("/api/object_info/" + kind, timeout=6)[kind]
     module = {
         "EmptySD3LatentImage": "comfy_extras.nodes_sd3",
         "FluxGuidance": "comfy_extras.nodes_flux",
         "ModelSamplingAuraFlow": "comfy_extras.nodes_model_advanced",
+        "ImageCompositeMasked": "comfy_extras.nodes_mask",
+        "ImageToMask": "comfy_extras.nodes_mask",
+        "UpscaleModelLoader": "comfy_extras.nodes_upscale_model",
+        "ImageUpscaleWithModel": "comfy_extras.nodes_upscale_model",
+        "ImageSharpen": "comfy_extras.nodes_post_processing",
+        "ImageBlur": "comfy_extras.nodes_post_processing",
+        "ImageBlend": "comfy_extras.nodes_post_processing",
+        "Canny": "comfy_extras.nodes_canny",
     }.get(kind, "nodes")
     if info.get("python_module") != module or info.get("api_node"):
         raise GenerationError(
             "Could not confirm a built-in node. Use a clean, current ComfyUI installation."
         )
-    return info["input"]["required"]
+    return info["input"]
+
+
+def _builtin(call: Call, kind: str) -> dict:
+    return _builtin_inputs(call, kind)["required"]
 
 
 def _choices(control) -> list:
@@ -164,7 +176,12 @@ def checkpoints(call: Call) -> list[str]:
 
 
 def _component_names(call, category):
-    kind, field = {"loras": ("LoraLoader", "lora_name"), "vae": ("VAELoader", "vae_name")}[category]
+    kind, field = {
+        "loras": ("LoraLoader", "lora_name"),
+        "vae": ("VAELoader", "vae_name"),
+        "controlnet": ("ControlNetLoader", "control_net_name"),
+        "upscale_models": ("UpscaleModelLoader", "model_name"),
+    }[category]
     names = sorted(set(_files(call, kind, field)), key=str.casefold)
     if len(names) > 1024:
         raise GenerationError("Limit each ComfyUI component list to 1,024 files.")
@@ -677,6 +694,7 @@ def _check_image_files(call, graph, controls, image_index):
         ):
             raise GenerationError("Choose an image checkpoint and compatible image decoder.")
     known = {row["label"]: row for row in index.get("checkpoints", [])}
+    family = "unknown"
     for name in wanted["checkpoints"]:
         local = known.get(name, {})
         family = local.get("family", "unknown")
@@ -696,6 +714,7 @@ def _check_image_files(call, graph, controls, image_index):
             raise GenerationError(
                 "Unsupported checkpoint. Choose SD 1.x, SD 2.x, SDXL or a verified FLUX.1 preset."
             )
+    return family
 
 
 def _flux_starter(call, graph, controls):
@@ -765,6 +784,16 @@ def _zimage_starter(call, graph, controls, image_index):
             )
 
 
+def _upload(call, upload):
+    record = call.send("/api/upload/image", upload, timeout=20, limit=16 * 1024)
+    if (
+        record.get("name") != upload.filename
+        or record.get("subfolder") != ""
+        or record.get("type") != "input"
+    ):
+        raise GenerationError("ComfyUI returned an unexpected input path. Check its input folder.")
+
+
 def _initial_image(call, graph, controls, resolve_image):
     """Replace only the starter's empty latent, after all other checks pass."""
     upload = ComfyImage(controls.initial_png(resolve_image))
@@ -776,13 +805,7 @@ def _initial_image(call, graph, controls, resolve_image):
         if set(_builtin(call, kind)) != fields:
             raise GenerationError("This ComfyUI version needs different image-to-image inputs.")
     call.progress(0.12, "Sending the starting image to local ComfyUI…")
-    record = call.send("/api/upload/image", upload, timeout=20, limit=16 * 1024)
-    if (
-        record.get("name") != upload.filename
-        or record.get("subfolder") != ""
-        or record.get("type") != "input"
-    ):
-        raise GenerationError("ComfyUI returned an unexpected input path. Check its input folder.")
+    _upload(call, upload)
     size = graph["4"]["inputs"]
     graph["13"] = _node("LoadImage", image=upload.filename)
     graph["14"] = _node(
@@ -827,13 +850,22 @@ def generate(
     image_index=None,
     resolve_image=None,
 ) -> dict:
-    graph, output_id, prefix = validate(mode, model, prompt, options)
     controls = None
     if image_options.IMAGE_FIELDS.intersection(options):
         controls = image_options.parse(options, comfy=True)
+    finish = bool(controls and controls.edit and controls.edit.finish_only)
+    family = "unknown"
+    if finish:
+        if mode != "image" or model != "image-finish":
+            raise GenerationError("Choose Finish only for a local starting image.")
+        prefix = "aether_" + secrets.token_hex(12)
+        output_id = "7"
+        graph = {output_id: _node("SaveImage", filename_prefix=prefix)}
+    else:
+        graph, output_id, prefix = validate(mode, model, prompt, options)
     if controls and controls.z_image:
         _zimage_starter(call, graph, controls, image_index)
-    else:
+    elif not finish:
         for node in graph.values():
             kind = node["class_type"]
             if kind in _FILES:
@@ -845,10 +877,14 @@ def generate(
         if controls:
             _configure_starter(call, graph, controls, image_index)
         if mode == "image":
-            _check_image_files(call, graph, controls, image_index)
+            family = _check_image_files(call, graph, controls, image_index)
             if controls and controls.flux_variant:
                 _flux_starter(call, graph, controls)
-    if controls and controls.init_image:
+    if controls and controls.edit:
+        from .comfy_edits import apply_edits
+
+        apply_edits(call, graph, controls, options, family, resolve_image)
+    elif controls and controls.init_image:
         _initial_image(call, graph, controls, resolve_image)
     call.progress(0.15, "Sending workflow to ComfyUI…")
     result = call.send("/api/prompt", {"prompt": graph}, timeout=20)

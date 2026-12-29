@@ -139,7 +139,7 @@ export function initLinkedActions({ active, state, session, snapshot, place }) {
       const next = plan();
       if (!current() || !next || next.error || submit.disabled) return;
       const latest = snapshot(target.id);
-      if (latest.busy || latest.text !== saved.text || latest.limit !== saved.limit) {
+      if (latest.busy || latest.blocked || latest.text !== saved.text || latest.limit !== saved.limit) {
         selectPanel();
         report("The destination changed. Review the updated draft before continuing.");
         return;

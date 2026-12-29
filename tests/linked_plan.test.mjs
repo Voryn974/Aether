@@ -7,6 +7,13 @@ const calendar = targets.find((t) => t.id === "calendar");
 const speech = targets.find((t) => t.id === "speech");
 const market = targets.find((t) => t.id === "market");
 
+test("a finish-only editor explains why it cannot receive an image prompt", () => {
+  const image = targets.find((t) => t.id === "image");
+  const saved = { blocked: "Switch from Finish only", text: "Keep this draft" };
+  assert.equal(draftPlan(image, saved, "New image", { replace: true, confirmed: true }).error, saved.blocked);
+  assert.equal(saved.text, "Keep this draft");
+});
+
 test("review offers local destinations in this edition only, without a route back to the same editor", () => {
   const ids = (origin, full) => destinations(origin, full).map((t) => t.id);
   assert.deepEqual(ids("chat", false), ["committee", "inbox", "vault", "market", "image", "speech"]);

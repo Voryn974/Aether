@@ -1,11 +1,15 @@
 import { box, btn, commitButton, field, hint, input, make, row, spacer } from "./kit.js";
 import { fitSource } from "./studio-plan.js";
 
-// Keep the restrictive blob-only image policy. The native picker supplies a
-// small sanitized thumbnail, never a path to the selected file.
+// Keep the restrictive blob-only image policy. Reuse the flattened pixels at
+// full resolution in the brush editor, never the original file or its path.
 export function pickedSource({ token, preview, width, height }) {
   const prefix = "data:image/png;base64,";
-  if (!/^[a-f0-9]{64}$/.test(token) || !preview?.startsWith(prefix) || preview.length > 2_000_000)
+  if (
+    !/^[a-f0-9]{64}$/.test(token) ||
+    !preview?.startsWith(prefix) ||
+    preview.length > 11184812 + prefix.length
+  )
     throw Error("The starting image preview is unavailable.");
   const bytes = Uint8Array.from(atob(preview.slice(prefix.length)), (ch) => ch.charCodeAt(0));
   const url = URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
@@ -46,7 +50,7 @@ export function sourceReview(source, comfy, count) {
   );
 }
 
-export function sourcePanel(draft, busy, choose, remove, redraw) {
+export function sourcePanel(draft, busy, choose, remove, redraw, finishOnly = false) {
   const source = draft.source;
   const browse = commitButton(
     source ? "Replace image" : "Add starting image",
@@ -100,7 +104,9 @@ export function sourcePanel(draft, busy, choose, remove, redraw) {
       box("grow", hint(source.width + " × " + source.height), box("row wrap", browse, discard)),
     ),
     ratio,
-    field(label, slider),
-    hint("Lower values keep more of the starting image. Higher values allow larger changes."),
+    finishOnly ? null : field(label, slider),
+    finishOnly
+      ? null
+      : hint("Lower values keep more of the starting image. Higher values allow larger changes."),
   );
 }

@@ -1,0 +1,164 @@
+/* In-memory edit controls. Checkerboards distinguish added canvas from the input. */
+#studio-edit .row,
+.edit-canvas-tools,
+.edit-review {
+  gap: 8px;
+}
+#studio-edit .edit-modes {
+  gap: 5px;
+  align-items: stretch;
+}
+#studio-edit .edit-modes button {
+  flex: 1 0 auto;
+  padding: 8px 6px;
+  font-size: 12px;
+}
+#studio-edit .subtle,
+.edit-lora .subtle {
+  padding: 6px 4px;
+  gap: 5px;
+}
+#studio-edit > .stack > .subtle {
+  align-self: start;
+}
+#studio-edit .edit-guide {
+  background: var(--lift);
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  padding: 11px;
+  gap: 9px;
+}
+#studio-edit h3 {
+  font-size: 14px;
+}
+#studio-edit input[type="range"],
+.edit-board input[type="range"] {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-height: 22px;
+  accent-color: var(--accent);
+}
+.edit-numbers {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.edit-numbers.sides {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.edit-numbers input {
+  min-width: 0;
+  padding: 9px 6px;
+}
+@container (max-width: 345px) {
+  .edit-numbers.sides {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.edit-expand-preview {
+  position: relative;
+  align-self: center;
+  overflow: hidden;
+  background-color: var(--selected);
+  background-image: repeating-conic-gradient(var(--selected-line) 0% 25%, transparent 0 50%);
+  background-size: 16px 16px;
+  border-radius: 8px;
+  outline: 1px solid var(--selected-line);
+}
+.edit-expand-frame {
+  position: absolute;
+}
+#studio-edit .edit-expand-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  border-radius: 0;
+}
+.edit-lora {
+  font-size: 13px;
+  padding-top: 6px;
+  border-top: 1px solid var(--edge);
+}
+.edit-lora summary {
+  color: var(--selected-text);
+  cursor: pointer;
+}
+.edit-lora .stack {
+  gap: 8px;
+}
+.edit-lora > .stack {
+  margin-top: 10px;
+}
+.edit-lora .field {
+  flex: 1;
+}
+.edit-lora .row {
+  align-items: center;
+}
+.edit-lora .row:has(.field) {
+  align-items: end;
+}
+.edit-lora input[type="checkbox"] {
+  accent-color: var(--accent);
+}
+#dialog.edit-board {
+  width: min(920px, 96vw);
+}
+.edit-canvas-body {
+  gap: 10px;
+}
+.edit-canvas-tools select {
+  width: auto;
+  padding: 8px;
+}
+.edit-canvas-tools button {
+  padding: 8px 11px;
+  font-size: 13px;
+}
+.edit-canvas-tools .size-option[aria-pressed="true"] {
+  background: var(--selected);
+  color: var(--selected-text);
+  border-color: var(--selected-line);
+}
+.edit-frame {
+  container-type: size;
+  box-sizing: border-box;
+  height: clamp(220px, calc(88vh - 296px), 560px);
+  display: flex;
+  background: #0c0f18;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  padding: 6px;
+}
+.edit-canvas {
+  height: auto;
+  touch-action: none;
+  cursor: crosshair;
+  max-width: none;
+  flex: none;
+  margin: auto;
+  user-select: none;
+}
+.edit-canvas:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.edit-brush-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 20px;
+}
+.edit-brush-controls label {
+  font-size: 13px;
+}
+.edit-brush-controls input {
+  accent-color: var(--accent);
+}
+.edit-review .grow {
+  min-width: min(210px, 100%);
+}
