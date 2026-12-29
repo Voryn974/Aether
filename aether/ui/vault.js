@@ -549,6 +549,7 @@ export function initVault(ctx) {
     renderActions();
     if (answer) {
       const copy = answer;
+      const response = make("div", "prose", copy.text);
       pane.append(
         box(
           "card stack vault-answer",
@@ -559,11 +560,12 @@ export function initVault(ctx) {
               renderDetail();
             }),
           ),
-          make("div", "prose", copy.text),
+          response,
           box(
             "row wrap",
             btn("Save to Obsidian", "book", () => saveNote(copy.text, "Answer about notes")),
             btn("Use in chat", "bubble", () => ctx.useDraft(copy.text), "subtle"),
+            ctx.linked("Obsidian answer", () => copy.text, { node: response }),
             tool("Copy answer", "copy", () => ctx.copy(copy.text)),
           ),
         ),
@@ -603,6 +605,7 @@ export function initVault(ctx) {
         ),
       );
     const text = current.text;
+    const content = noteBody(current);
     pane.append(
       box(
         "card stack vault-reading",
@@ -612,13 +615,14 @@ export function initVault(ctx) {
         ),
         hint(new Date(n.modified * 1000).toLocaleString() + " · " + format(n.size)),
         tags.childElementCount ? tags : null,
-        noteBody(current),
+        content,
         links("Links", n.links),
         links("Backlinks", n.backlinks),
         box(
           "row wrap vault-links",
           vault.notes.length > 1 ? btn("Link note", "link", () => chooseTarget(n.id), "subtle") : null,
           btn("Use in chat", "bubble", () => ctx.useDraft(text), "subtle"),
+          text.trim() ? ctx.linked("Obsidian note", () => text, { node: content }) : null,
           ctx.state.full
             ? btn("Add to calendar", "calendar", () => ctx.addEvent(n.title, text), "subtle")
             : null,

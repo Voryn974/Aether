@@ -1,0 +1,68 @@
+.linked-action {
+  flex: none;
+  white-space: nowrap;
+}
+.linked-action.subtle {
+  font-weight: 680;
+  gap: 6px;
+}
+.linked-body {
+  gap: 11px;
+  min-width: 0;
+}
+.linked-body > .row {
+  flex-wrap: wrap;
+}
+.linked-body .field {
+  gap: 6px;
+}
+.linked-body textarea {
+  resize: vertical;
+  min-height: 90px;
+}
+.linked-body > .field + .hint {
+  margin-top: -4px;
+  font-size: 12px;
+}
+.linked-body :is(.linked-existing, .linked-result) {
+  background: var(--field);
+  border: 1px solid var(--edge);
+  border-radius: 11px;
+  padding: 11px 13px;
+  gap: 9px;
+}
+.linked-existing > .row {
+  flex-wrap: wrap;
+}
+.linked-body h3 {
+  font-size: 13px;
+}
+#linked-mode {
+  width: auto;
+  max-width: 100%;
+  font-size: 12px;
+  padding: 7px 10px;
+}
+.linked-body pre {
+  padding: 0;
+  color: var(--soft);
+  max-height: 140px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  font-size: 13px;
+}
+.linked-confirm {
+  font-size: 13px;
+  cursor: pointer;
+}
+.linked-confirm input {
+  accent-color: var(--accent);
+}
+.linked-note {
+  color: var(--muted);
+  border-top: 1px solid var(--edge);
+  font-size: 12px;
+  padding-top: 11px;
+}

@@ -390,10 +390,18 @@ export function initResearch(ctx, desk, { defaults, visible, inspect }) {
       : "Choose one model or mix local and cloud";
   }
   function bubble(post, latest) {
+    const response = box("desk-text", post.text);
     const tools = box(
       "row",
       latest && !active
         ? tool("Ask " + post.role + " a follow-up", "chat", () => focus(post.role))
+        : null,
+      !active && !post.checks?.length
+        ? ctx.linked("Market · " + post.role, () => replyText(post), {
+            node: response,
+            disclosure,
+            compact: true,
+          })
         : null,
       tool("Copy " + post.role + " response", "copy", () =>
         ctx.copy(disclosure + "\n\n" + replyText(post)),
@@ -417,7 +425,7 @@ export function initResearch(ctx, desk, { defaults, visible, inspect }) {
             "warn",
           )
         : null,
-      box("desk-text", post.text),
+      response,
     );
   }
   function result(round, latest) {
@@ -432,7 +440,10 @@ export function initResearch(ctx, desk, { defaults, visible, inspect }) {
     if (round.evidence) block.append(evidenceView(round, inspect, !!active));
     if (round.posts.length) {
       const actions = box(
-        "row",
+        "row wrap",
+        !active && !round.posts.some((post) => post.checks?.length)
+          ? ctx.linked("Market research", () => report(round), { disclosure })
+          : null,
         tool("Copy report", "copy", () => ctx.copy(report(round))),
         btn("Save report", "book", () => ctx.saveNote(report(round), "Market research"), "subtle"),
       );
@@ -601,6 +612,9 @@ export function initResearch(ctx, desk, { defaults, visible, inspect }) {
     leave,
     clear,
     checkPermissions,
+    get question() {
+      return draft;
+    },
     get busy() {
       return !!active || waiting;
     },

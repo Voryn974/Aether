@@ -186,6 +186,11 @@ function scheduleRow(ctx, item) {
       ? "Workout" + (item.minutes ? " · " + item.minutes + " min" : "")
       : clock(item.time) + (item.end ? " – " + clock(item.end) : "");
   const edit = () => (item.kind === "workout" ? workout(ctx, item) : editEvent(ctx, item));
+  const linked = ctx.linked(
+    item.kind === "workout" ? "Workout" : "Calendar item",
+    () => [item.name, item.day + " · " + time, item.note].filter(Boolean).join("\n"),
+    { compact: true },
+  );
   return box(
     "agenda-line",
     toggle,
@@ -195,7 +200,7 @@ function scheduleRow(ctx, item) {
       hint(time),
       item.note ? hint(item.note) : null,
     ),
-    tool("Edit " + item.name, "edit", edit),
+    row(linked, tool("Edit " + item.name, "edit", edit)),
   );
 }
 async function workout(ctx, item) {

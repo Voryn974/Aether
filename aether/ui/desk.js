@@ -620,7 +620,10 @@ export function initDesk(ctx) {
       exportNote.id = "desk-save";
       const transcript = box("desk-transcript");
       for (const post of record.posts) {
-        const copy = tool("Copy research note", "copy", () => ctx.copy(disclosure + "\n\n" + post.text));
+        const copy = tool("Copy research note", "copy", () =>
+          ctx.copy(disclosure + "\n\n" + post.text),
+        );
+        const response = box(post.error ? "bad" : "desk-text", post.error || post.text);
         transcript.append(
           box(
             "desk-post",
@@ -628,14 +631,29 @@ export function initDesk(ctx) {
               icon(post.icon, 16),
               heading(post.role),
               box("grow truncate", hint(post.model)),
+              post.text && !run
+                ? ctx.linked("Market · " + post.role, () => post.text, {
+                    node: response,
+                    disclosure,
+                    compact: true,
+                  })
+                : null,
               post.text ? copy : null,
             ),
-            box(post.error ? "bad" : "desk-text", post.error || post.text),
+            response,
           ),
         );
       }
       panel.append(
-        row(heading("Discussion"), spacer(), exportNote),
+        box(
+          "row wrap",
+          heading("Discussion"),
+          spacer(),
+          !run && record.posts.some((post) => post.text)
+            ? ctx.linked("Market discussion", () => report(record), { disclosure })
+            : null,
+          exportNote,
+        ),
         hint(
           "Snapshot · " +
             record.stamp +

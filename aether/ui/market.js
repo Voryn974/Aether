@@ -362,7 +362,7 @@ export function initMarket(ctx) {
     desk.clearSession();
     paper.clearSession();
   }
-  async function open() {
+  async function open(mode) {
     if (research.busy && view === "research") return;
     cancelDataWork();
     // Provider choices and permission switches can change on other screens.
@@ -380,7 +380,7 @@ export function initMarket(ctx) {
       }
     }
     if (!ui) ui = sections(ctx.root);
-    await show(view);
+    await show(mode === "research" ? "research" : view);
   }
   async function show(next) {
     if (!here()) return;
@@ -924,6 +924,7 @@ export function initMarket(ctx) {
   return {
     open,
     clearSession,
+    draftInfo: () => ({ text: research.question, busy: research.busy || desk.busy }),
     endRefresh() {
       if (!here()) {
         research.leave();

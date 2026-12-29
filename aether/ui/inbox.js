@@ -436,6 +436,7 @@ export function initInbox(ctx) {
     );
     generate.id = "in-generate";
     const copy = tool("Copy draft", "copy", () => ctx.copy(editor.value));
+    const linked = ctx.linked("Inbox draft", () => editor.value, { node: editor });
     const discard = tool("Discard draft", "trash", async () => {
       if (
         !hasDraft(uid) ||
@@ -553,7 +554,8 @@ export function initInbox(ctx) {
       },
       "primary",
     );
-    const suggestion = d.suggestion
+    const suggested = d.suggestion ? box("in-body", d.suggestion) : null;
+    const suggestion = suggested
       ? box(
           "in-suggestion stack",
           row(
@@ -565,10 +567,11 @@ export function initInbox(ctx) {
             }),
           ),
           hint("AI draft · " + d.origin + " · Check all names and commitments."),
-          box("in-body", d.suggestion),
+          suggested,
           box(
             "row wrap",
             btn("Copy", "copy", () => ctx.copy(d.suggestion)),
+            ctx.linked("Inbox suggestion", () => d.suggestion, { node: suggested }),
             spacer(),
             use,
           ),
@@ -584,6 +587,7 @@ export function initInbox(ctx) {
       refine.disabled = writing.busy || !d.text.trim();
       generate.disabled = writing.busy;
       copy.disabled = save.disabled = !d.text.trim();
+      linked.disabled = writing.busy || !d.text.trim();
       discard.disabled = writing.busy;
     }
     editor.oninput = () => {
@@ -602,7 +606,7 @@ export function initInbox(ctx) {
     if (!m) detail.append(subject);
     detail.append(row(heading("Your draft"), spacer(), undo, copy, discard), editor, actions, context);
     if (suggestion) detail.append(suggestion);
-    detail.append(box("row wrap", hint("Session only · No automatic sending"), save));
+    detail.append(box("row wrap", hint("Session only · No automatic sending"), linked, save));
   }
   function draw() {
     if (!active()) return;
@@ -702,14 +706,21 @@ export function initInbox(ctx) {
   }
   // Never poll an account or search an unsent draft on behalf of the palette.
   function liveMessage(m) {
-    return !!m && !m.archived && ctx.state.inbox &&
-      sources.all.some((s) => s.connected && s.connection === m.connection);
+    return (
+      !!m &&
+      !m.archived &&
+      ctx.state.inbox &&
+      sources.all.some((s) => s.connected && s.connection === m.connection)
+    );
   }
   function quickSearch(term) {
     const needle = term.toLowerCase();
     return all()
-      .filter((m) => liveMessage(m) && [m.subject, m.sender, m.text].some((value) =>
-        value?.toLowerCase().includes(needle)))
+      .filter(
+        (m) =>
+          liveMessage(m) &&
+          [m.subject, m.sender, m.text].some((value) => value?.toLowerCase().includes(needle)),
+      )
       .slice(0, 12)
       .map((m) => ({ id: m.uid, title: m.subject || m.sender, detail: m.sender + " · " + m.account }));
   }
@@ -724,7 +735,14 @@ export function initInbox(ctx) {
     draw();
   }
   return {
-    open, clearSession, endConnections: sources.endConnections, receiveDraft, quickSearch,
-    get searchable() { return ctx.state.inbox && sources.all.some((s) => s.connected); },
+    open,
+    clearSession,
+    endConnections: sources.endConnections,
+    receiveDraft,
+    newDraft,
+    quickSearch,
+    get searchable() {
+      return ctx.state.inbox && sources.all.some((s) => s.connected);
+    },
   };
 }

@@ -2,7 +2,7 @@
 
 Aether is a desktop AI assistant for Windows, macOS and Linux. Chat with a model on your computer, compare answers from several models or create an image from a prompt and a reference photo. External access starts off. You choose when to use a cloud provider.
 
-**[Install Aether](docs/install.md)** · [What’s new](CHANGELOG.md) · [Roadmap](docs/roadmap.md) · [Voice](docs/voice.md) · [Search and quick access](docs/quick.md) · [Profiles](docs/profiles.md) · [Projects](docs/projects.md) · [Appearance](docs/appearance.md) · [Model downloads](docs/models.md) · [Image generation](docs/studio.md) · [Privacy](SECURITY.md)
+**[Install Aether](docs/install.md)** · [What’s new](CHANGELOG.md) · [Roadmap](docs/roadmap.md) · [Linked drafts](docs/linked-actions.md) · [Voice](docs/voice.md) · [Search and quick access](docs/quick.md) · [Profiles](docs/profiles.md) · [Projects](docs/projects.md) · [Appearance](docs/appearance.md) · [Model downloads](docs/models.md) · [Image generation](docs/studio.md) · [Privacy](SECURITY.md)
 
 ![Assistant with local-only mode and the Tips panel open](docs/screenshots/tips.png)
 
@@ -61,9 +61,10 @@ Keep **Model downloads** off after installation if you want to stay local. The [
 
 1. Use the model menu to switch models. Compare sends one prompt to several selected models.
 2. Select the icons beside a chat for the full model names, where they ran and how many replies each contributed.
-3. Choose Session context to include recent messages with a local model. Cloud requests use the reviewed prompt.
-4. Choose Search to jump to an earlier reply or draft. Start a query with > to show actions only.
-5. Press Enter to send or Shift+Enter for a new line. Save anything you need before you clear the session.
+3. Choose Use in… on a reply or select a passage first. Review the text and destination before creating a draft.
+4. Choose Session context to include recent messages with a local model. Cloud requests use the reviewed prompt.
+5. Choose Search to jump to an earlier reply or draft. Start a query with > to show actions only.
+6. Press Enter to send or Shift+Enter for a new line. Save anything you need before you clear the session.
 
 </details>
 

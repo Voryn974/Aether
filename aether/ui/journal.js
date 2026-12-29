@@ -298,6 +298,8 @@ function detail(ctx, entry, notes, workouts, open, tag) {
     () => ctx.go("calendar", entry.day),
     "subtle journal-date",
   );
+  const text = entry.note ? make("p", "journal-body", entry.note) : null;
+  const content = () => [entry.day, entry.name, entry.note].join("\n\n");
   const card = box(
     "card stack journal-detail",
     box(
@@ -306,15 +308,14 @@ function detail(ctx, entry, notes, workouts, open, tag) {
       spacer(),
       box(
         "journal-tools",
-        tool("Save to Obsidian", "book", () =>
-          ctx.saveNote([entry.day, entry.name, entry.note].join("\n\n"), "Journal note"),
-        ),
+        ctx.linked("Journal note", content, { node: text, compact: true }),
+        tool("Save to Obsidian", "book", () => ctx.saveNote(content(), "Journal note")),
         edit,
         remove,
       ),
     ),
     make("h2", "", entry.name),
-    entry.note ? make("p", "journal-body", entry.note) : null,
+    text,
     tags.childElementCount ? tags : null,
     box(
       "journal-line",

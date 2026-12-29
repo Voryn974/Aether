@@ -4,6 +4,8 @@ import { transcripts } from "./transcripts.js";
 import { comfyGuide, loraCatalog, publicResults } from "./adapters.js";
 import { loraFiles } from "./adapter-options.js";
 import { initStudio } from "./studio.js";
+import { initLinkedActions } from "./linked-actions.js";
+import { fillDraft } from "./linked-plan.js";
 import { initTips } from "./tips.js";
 import { answerSource, chatModels, modelMark, modelStack, sourceLabel } from "./chat-models.js";
 import { initQuickAccess } from "./quick-access.js";
@@ -257,9 +259,63 @@ async function addEvent(name, note) {
   if (screen !== active) return;
   editEvent(planner.eventTools(), { name: name.slice(0, 180), note: note.slice(0, 2000) });
 }
+const linked = initLinkedActions({
+  state,
+  active: () => screen,
+  session: () => epoch,
+  snapshot(id) {
+    if (id === "committee") return committee?.draftInfo() ?? { text: "" };
+    if (id === "market") return market?.draftInfo() ?? { text: "" };
+    if (id === "image" || id === "speech") return studio.draftInfo(id);
+    return {};
+  },
+  async place(id, text, previous, valid) {
+    if (id === "chat") return useDraft(text);
+    if (id === "vault") {
+      const target = await getVault();
+      if (valid()) target.saveNote(text);
+      return;
+    }
+    if (id === "calendar" && planner) {
+      const { editEvent } = await import("./calendar.js");
+      const firstLine = text.trim().split("\n", 1)[0];
+      if (valid())
+        editEvent(planner.eventTools(), {
+          name: screen !== "market" && firstLine.length <= 180 ? firstLine : "",
+          note: text,
+        });
+      return;
+    }
+    const [name, mode, field] = {
+      committee: ["committee", null, "cm-prompt"],
+      inbox: ["inbox", null, "in-draft"],
+      market: ["market", "research", "mr-question"],
+      image: ["studio", "image", "studio-prompt"],
+      speech: ["studio", "speech", "studio-prompt"],
+    }[id];
+    // Keep the source in the DOM while loading. Restoring its visibility after
+    // an error must not reload the same failing inventory or run other jobs.
+    const source = screen;
+    const session = epoch;
+    let placed = false;
+    try {
+      await go(name, mode, true);
+      if (!valid() || screen !== name) return;
+      if (id === "inbox") inbox.newDraft(text);
+      else fillDraft($(field), previous, text);
+      placed = true;
+    } finally {
+      if (!placed && screen === name && epoch === session) showScreen(source);
+    }
+    if (source === "projects" || Object.hasOwn(plannerPages, source)) $(source).replaceChildren();
+    closeModal();
+    $(field)?.focus();
+  },
+});
 const workspaceTools = {
   prepare: instructions.prepare,
   addEvent,
+  linked,
   get usage() {
     return usage;
   },
@@ -302,7 +358,7 @@ const projects = initProjects({
     switchChat(chat);
   },
   start: (id) => switchChat(null, id),
-  studio: (mode, text) => studio.projectPrompt(mode, text),
+  studio: (text) => linked.studio(text),
   disableHistory() {
     context = false;
     sync();
@@ -405,18 +461,22 @@ async function hardware() {
   $("ram").value = hw.ram ? Math.max(0, 1 - hw.available / hw.ram) : 0;
   tips.update();
 }
-async function go(name, mode) {
-  voice.cancel();
-  closeModal();
-  if (name !== "chat" && quick.compact()) await quick.restore();
-  const previous = screen;
+function showScreen(name, keepSource = false) {
   screen = name;
-  if (previous !== name && Object.hasOwn(plannerPages, previous)) $(previous).replaceChildren();
   if (name !== "privacy") $("privacyPage").replaceChildren();
-  if (name !== "projects") $("projects").replaceChildren();
+  if (name !== "projects" && !keepSource) $("projects").replaceChildren();
   for (const x of document.querySelectorAll(".screen"))
     x.hidden = x.id !== (name === "privacy" ? "privacyPage" : name);
   sync();
+}
+async function go(name, mode, keepReview = false) {
+  voice.cancel();
+  if (name !== "chat" && quick.compact()) await quick.restore();
+  if (!keepReview) {
+    closeModal();
+    if (screen !== name && Object.hasOwn(plannerPages, screen)) $(screen).replaceChildren();
+  }
+  showScreen(name, keepReview);
   if (Object.hasOwn(plannerPages, name)) await planner.open(name, mode);
   if (name === "chat") {
     renderChat();
@@ -433,7 +493,7 @@ async function go(name, mode) {
       getVault,
       enableMarket: () => policy({ markets: true }),
     });
-    await market.open();
+    await market.open(mode);
   }
   if (name === "vault") {
     const module = await getVault();
@@ -970,18 +1030,20 @@ function answerFrame(answer, count, out) {
   return { head, panel };
 }
 function completeAnswer(answer, count, { head, panel }, out, chat) {
-  out.replaceWith(prose(answer.text));
+  const response = prose(answer.text);
+  out.replaceWith(response);
   if (count > 1)
     panel.append(
       make("span", "answer-host", answer.source.name + (answer.source.local ? " · Local" : " · Cloud")),
     );
-  if (answer.text.length <= 4000)
-    head.append(
-      tool("Open in speech studio", "wave", () => {
-        studio.speech(answer.text);
-        go("studio", "speech");
-      }),
-    );
+  const share = (speech) =>
+    linked("Assistant response", () => answer.text, {
+      node: response,
+      speech,
+      compact: count > 1,
+    });
+  head.append(share(false));
+  if (answer.text.length <= 4000) head.append(share(true));
   head.append(projects.memoryButton(answer.text, panel, chat));
   head.append(tool("Save to Obsidian", "book", () => saveNote(answer.text, "Assistant response")));
   head.append(tool("Copy response", "copy", () => copy(answer.text)));

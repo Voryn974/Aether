@@ -32,13 +32,7 @@ import {
   referenceItems,
   referencePrefix,
 } from "./project-context.js";
-import {
-  projectEditor,
-  sourceEditor,
-  memoryEditor,
-  studioEditor,
-  contextEditor,
-} from "./project-forms.js";
+import { projectEditor, sourceEditor, memoryEditor, contextEditor } from "./project-forms.js";
 
 const empty = () => ({ revision: "", projects: [], memories: [], protected: false });
 const count = (n, noun) => n + " " + noun + (n === 1 ? "" : "s");
@@ -433,7 +427,7 @@ export function initProjects(ctx) {
   }
 
   function studio(text) {
-    studioEditor(text, ctx.studio);
+    ctx.studio(text);
   }
 
   function chatTool(scope, item) {

@@ -20,6 +20,7 @@ export const topics = {
     "Chat with your selection",
     "Use the model menu to switch models. Compare sends one prompt to several selected models.",
     "Select the icons beside a chat for the full model names, where they ran and how many replies each contributed.",
+    "Choose Use in… on a reply or select a passage first. Review the text and destination before creating a draft.",
     "Choose Session context to include recent messages with a local model. Cloud requests use the reviewed prompt.",
     "Choose Search to jump to an earlier reply or draft. Start a query with > to show actions only.",
     "Press Enter to send or Shift+Enter for a new line. Save anything you need before you clear the session.",

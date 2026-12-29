@@ -483,6 +483,9 @@ export function initCommittee(ctx) {
           row(
             icon(conceal ? "bubble" : m.local ? "cube" : "cloud", 19),
             name,
+            item.text && !busy
+              ? ctx.linked("Committee response", () => item.text, { node: text, compact: true })
+              : null,
             item.text ? tool("Copy response", "copy", () => ctx.copy(item.text)) : null,
           ),
           text,
@@ -503,20 +506,24 @@ export function initCommittee(ctx) {
         ? [hint("Shuffled · Choose to reveal identities"), reveal]
         : [count, compare, second, refine];
       area.append(box("row wrap", heading("Responses"), spacer(), ...controls));
-      if (summary)
+      if (summary) {
+        const comparison = box("cm-answer", summary);
         area.append(
           box(
             "card stack cm-analysis",
             row(
               heading("Agreements & differences"),
+              spacer(),
+              ctx.linked("Committee comparison", () => summary, { node: comparison }),
               tool("Copy comparison", "copy", () => ctx.copy(summary)),
             ),
             hint(
               "Compared by " + analysisSource + ". Shared claims still need independent verification.",
             ),
-            box("cm-answer", summary),
+            comparison,
           ),
         );
+      }
       area.append(grid);
       sync();
       if (chosen) {
@@ -524,6 +531,7 @@ export function initCommittee(ctx) {
         final.id = "cm-final";
         final.disabled = busy;
         const copy = btn("Copy", "copy", () => ctx.copy(final.value));
+        const linked = ctx.linked("Committee answer", () => final.value, { node: final });
         const draft = btn("Use in chat", "arrow", () => ctx.useDraft(final.value), "primary");
         const email = btn("Email draft", "mail", () => ctx.toEmailDraft(final.value));
         const note = ctx.saveNote
@@ -531,7 +539,11 @@ export function initCommittee(ctx) {
           : null;
         final.oninput = () => {
           finalText = final.value;
-          email.disabled = draft.disabled = copy.disabled = busy || !final.value.trim();
+          email.disabled =
+            draft.disabled =
+            copy.disabled =
+            linked.disabled =
+              busy || !final.value.trim();
           if (note) note.disabled = copy.disabled;
         };
         final.oninput();
@@ -539,7 +551,16 @@ export function initCommittee(ctx) {
           box(
             "card stack cm-result",
             field(chosen === "combined" ? "Refined answer" : "Chosen answer", final),
-            box("row wrap", hint("Editable · Session only"), spacer(), email, note, copy, draft),
+            box(
+              "row wrap",
+              hint("Editable · Session only"),
+              spacer(),
+              linked,
+              email,
+              note,
+              copy,
+              draft,
+            ),
           ),
         );
       }
@@ -710,5 +731,5 @@ export function initCommittee(ctx) {
       }
     }
   }
-  return { open, clearSession };
+  return { open, clearSession, draftInfo: () => ({ text: question, busy }) };
 }

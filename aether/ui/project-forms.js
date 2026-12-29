@@ -144,10 +144,7 @@ export function sourceEditor(project, source, save, storage) {
 
 export function memoryEditor(data, memory, save, storage, answer = "") {
   const scope = select(
-    [
-      ["", "General · available in any chat"],
-      ...data.projects.map((p) => [p.id, "Only in " + p.title]),
-    ],
+    [["", "General · available in any chat"], ...data.projects.map((p) => [p.id, "Only in " + p.title])],
     memory.project,
   );
   const text = editArea(memory.text || "", "A short detail worth remembering…", 800, 5);
@@ -197,40 +194,6 @@ export function memoryEditor(data, memory, save, storage, answer = "") {
   if (!answer) text.focus();
 }
 
-export function studioEditor(text, open) {
-  const draft = editArea(text, "Image prompt or spoken text…", 4000, 8);
-  draft.required = true;
-  const target = select([
-    ["image", "Image"],
-    ["speech", "Speech"],
-  ]);
-  const length = hint("");
-  draft.oninput = () => {
-    length.textContent = draft.value.length.toLocaleString() + " / 4,000 characters";
-    length.classList.toggle("bad", draft.value.length > 4000);
-  };
-  draft.oninput();
-  modal(
-    "Use in Studio",
-    stack(
-      field("Create", target),
-      field("Draft", draft),
-      length,
-      notice(
-        "Only this text goes into the Studio editor. This replaces its prompt. Review the engine, settings and text before generating.",
-      ),
-    ),
-    [
-      cancel(),
-      commitButton("Open draft", "shapes", async () => {
-        if (!requireValid(draft)) return;
-        if (!draft.value.trim() || draft.value.length > 4000) return toast("Use 1–4,000 characters.");
-        await open(target.value, draft.value);
-      }),
-    ],
-  );
-}
-
 export function contextEditor({ project, items, chosen, allowCloud, limit, apply, manage }) {
   const list = box("reference-list");
   const rows = items.map((item) => {
@@ -276,8 +239,7 @@ export function contextEditor({ project, items, chosen, allowCloud, limit, apply
     const selection = selected();
     const prefix = referencePrefix(selection);
     cloud.disabled = !selection.length;
-    summary.textContent =
-      "Preview exact added text · " + prefix.length.toLocaleString() + " characters";
+    summary.textContent = "Preview exact added text · " + prefix.length.toLocaleString() + " characters";
     preview.textContent = prefix;
     details.hidden = !selection.length;
     warning.hidden = prefix.length < limit;

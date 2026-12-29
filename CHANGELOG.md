@@ -6,6 +6,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Added
 
+- Select **Use in…** to review text from a reply, a project, an unsent draft or a planning entry before using it elsewhere. Protect existing drafts by appending to them or explicitly confirming a replacement. Each destination still asks for its own approvals.
 - Use local dictation, hands-free conversation or a wake phrase in Assistant. Microphone use requires a separate local recognition server and explicit consent. Voice conversations require one local model and never take pending project references.
 - Press Ctrl or Command + K to search chats, projects and local commands. Inbox and vault search are opt-in. Ctrl or Command + Shift + Space opens a floating Assistant with the current draft. Windows users can opt into a global shortcut for this session.
 - Create a project and start chats from its page or the folder next to New chat. Move any conversation with its draft to an existing or new project, or back to General. Projects support an optional default model, approved memories, notes and file snapshots. Review which references go into each typed prompt.

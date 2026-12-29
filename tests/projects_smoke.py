@@ -123,11 +123,17 @@ def run(ui):
         ui.window.resize(1380, 900)
         ui.by_text("Use in Studio")
         assert ui.js("document.querySelector('#dialogbody textarea').value") == BRIEF
-        submit("Open draft")
+        submit("Open image draft")
         ui.wait("document.querySelector('.studioform textarea')", 30)
         assert ui.js("document.querySelector('.studioform textarea').value") == BRIEF
         assert not sent
         projects()
+        ui.by_text("Use in Studio")
+        ui.wait("document.getElementById('linked-mode')?.value==='append'")
+        assert (
+            ui.js("document.getElementById('linked-output').textContent") == BRIEF + "\n\n" + BRIEF
+        )
+        submit("Cancel")
         ui.click('button[title="Review for a new chat"]')
         ui.wait("document.querySelector('#dialog[open] .reference-choice input:checked')")
         assert NOTE in ui.js("document.querySelector('.reference-text').textContent")

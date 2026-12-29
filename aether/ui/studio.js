@@ -374,19 +374,14 @@ export function initStudio(ctx) {
     if (ticket === opening && active() === "studio") draw();
   }
 
-  function speech(text) {
-    drafts.speech = { ...defaultDraft("system"), prompt: text };
-  }
-
-  async function projectPrompt(kind, text) {
-    if (mediaJob || changingSource || training?.busy())
-      return toast("Finish the current Studio job before replacing a draft.");
-    if (kind !== "speech" && kind !== "image") return;
-    if (!library()) return toast("Open Model library to check your hardware first.");
-    const engine = kind === "speech" ? "system" : suggestedProvider();
-    const draft = (drafts[kind] ??= defaultDraft(engine));
-    draft.prompt = text;
-    await ctx.go("studio", kind);
+  function draftInfo(which) {
+    const draft = drafts[which];
+    const engine = draft?.provider || (which === "image" && library() ? suggestedProvider() : "system");
+    return {
+      text: draft?.prompt || "",
+      busy: !!mediaJob || !!training?.busy() || changingSource,
+      limit: limit(engine, which),
+    };
   }
 
   function suggestedProvider() {
@@ -1247,6 +1242,7 @@ export function initStudio(ctx) {
     }
 
     const prompt = editArea(draft.prompt, examples[mode], limit(p.id, mode), mode === "speech" ? 7 : 4);
+    prompt.id = "studio-prompt";
     const scriptPreview = make("pre", "instruction-preview");
     const combined = make(
       "details",
@@ -1405,7 +1401,14 @@ export function initStudio(ctx) {
     };
   }
   return {
-    open, draw, clearSession, clearSource, speech, projectPrompt, use, useSet, tipContext,
+    open,
+    draw,
+    clearSession,
+    clearSource,
+    draftInfo,
+    use,
+    useSet,
+    tipContext,
     hardwareCheck: checks.hardware,
   };
 }

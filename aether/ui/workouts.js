@@ -457,6 +457,11 @@ function activityRow(ctx, item, inHistory = false) {
     content,
     box(
       "workout-actions",
+      ctx.linked(
+        "Workout",
+        () => [item.name, item.day, subtitle, item.note].filter(Boolean).join("\n"),
+        { node: content, compact: true },
+      ),
       repeat,
       tool("Edit " + item.name, "edit", () => editWorkout(ctx, item)),
       remove,
