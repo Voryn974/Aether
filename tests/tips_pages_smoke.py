@@ -114,6 +114,7 @@ def run():
         page(ui, "committee", "Compare and refine answers")
         page(ui, "agents", "Work with an agent")
         tab(ui, "#ag-canvas", "Organize the agent canvas")
+        tab(ui, "#ag-activity", "See what’s running")
         tab(ui, "#ag-map", "Work with an agent")
         page(ui, "inbox", "Draft a reply")
         ui.click("#tips-body .tips-actions button")

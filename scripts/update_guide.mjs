@@ -146,6 +146,7 @@ for (const key of [
   "committee",
   "agents",
   "canvas",
+  "agentActivity",
   "inbox",
   "vault",
   "graph",

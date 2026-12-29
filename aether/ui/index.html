@@ -29,6 +29,7 @@
     <link rel="stylesheet" href="research.css" />
     <link rel="stylesheet" href="scenario.css" />
     <link rel="stylesheet" href="agents.css" />
+    <link rel="stylesheet" href="activity.css" />
     <link rel="stylesheet" href="usage.css" />
     <!-- full:start -->
     <link rel="stylesheet" href="label.css" />
@@ -164,6 +165,9 @@
         <div class="spacer"></div>
         <button id="quick-open" data-icon="search" aria-haspopup="dialog" aria-label="Search and commands">
           <span>Search</span><kbd>Ctrl K</kbd>
+        </button>
+        <button id="activity-toggle" class="icon" data-icon="clock" aria-haspopup="dialog" aria-label="Activity">
+          <span id="activity-count" hidden></span>
         </button>
         <button id="quick-toggle" class="icon" data-icon="expand" aria-label="Float assistant" aria-pressed="false"></button>
         <button

@@ -6,6 +6,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Added
 
+- Agents → Activity shows the current task, model, progress, elapsed time and private notes for each role. Search across workspaces, stop a role, or check the header clock without navigating away. The session keeps up to 40 recent outcomes. Notes never enter prompts.
 - Privacy & keys lets you block cloud access by feature, examine external destinations, review edits and suggested redactions before a send, and optionally keep AI keys in your OS credential store. Saved keys require explicit loading. The app still starts with external permissions off.
 - Select **Use in…** to review text from a reply, a project, an unsent draft or a planning entry before using it elsewhere. Protect existing drafts by appending to them or explicitly confirming a replacement. Each destination still asks for its own approvals.
 - Use local dictation, hands-free conversation or a wake phrase in Assistant. Microphone use requires a separate local recognition server and explicit consent. Voice conversations require one local model and never take pending project references.
@@ -17,6 +18,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Fixed
 
+- Watching an approved agent during a delayed approval now lets the job continue. Explicit Stop still releases the unused approval. Activity distinguishes failed and partial batch results.
 - When a reviewed draft opens Inbox or another full-size destination from the floating Assistant, Aether now restores the workspace and unpins the window. A late writing approval also leaves newer dialogs alone.
 - Draft names now track edits in search results, chat rows and the accessible names of sidebar controls.
 - Protected profile backups and retention changes remove expired saved turns first. The planner restores habits before checks, including a check moved to a newer habit.

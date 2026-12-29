@@ -17,6 +17,17 @@ Each role keeps one task and its latest completed reply. A successful retry repl
 
 Use **Obsidian note** to review a single excerpt before adding it to the task. Select a passage of the answer or leave it unselected for the full text. **Use in chat** and **Email draft** open unsent drafts. **Save to Obsidian** opens a [new note for review](vault.md#save-a-new-note).
 
+## Follow tasks as they run
+
+Select **Activity** beside **Map** and **Canvas** to see agents from every workspace. Each row shows the agent’s current assignment or, when idle, its role instructions. Working agents appear first. Filter by status or workspace, or search by name, task, model or personal note. **Open agent** goes back to that role’s task, model and latest draft. Select **Stop** to request cancellation. A previous draft stays available if a new run stops.
+
+- A pencil beside **Open agent** lets you add or edit a personal note. Save an empty note to remove it. Notes are local reminders and never enter model prompts, handoffs or search outside this page.
+- **Awaiting approval** means you still need to review the request. **Task ready** means the agent has a task you can start manually. **Draft ready** means its latest draft matches the current task. Check **Stopped** and **Check task** for tasks that need attention.
+- Select the **clock** in the main window header for a quick look at active operations without leaving a page. The count is the number of started operations, including work in other tools. A batch of downloaded models can run as one operation. A comparison may start several separate operations. The summary omits model names, prompts and outputs. Choose **Show agent and workspace names** to reveal role and workspace names until you close the summary. This also protects blind comparisons.
+- **Recent activity** keeps up to 40 outcomes and elapsed times in memory. **Clear recent** only empties this list. Clearing the agent’s text removes its note and matching activity. Locking or clearing the workspace and closing Aether remove the activity list and notes.
+
+Activity follows work started in the current desktop session. Background Inbox refreshes, external programs, jobs already running in another application and developer reviews are outside its scope. Leaving a page may stop that tool's work. The header clock keeps the current page open. Cancelling a cloud call cannot recall information already sent.
+
 ## Organize the workspace
 
 - **Map** groups roles by color around the workspace name. Select a role for its profile. **Edit connections** draws or removes outgoing arrows. Arrows only show relationships and suggest a handoff destination.
@@ -26,7 +37,7 @@ Use **Obsidian note** to review a single excerpt before adding it to the task. S
 
 ## Privacy
 
-The Agents view keeps roles, prompts, links and replies in app memory. **Privacy & keys → Clear session** or closing Aether removes the workspace. To clear one task and reply, use the trash button beside generation. This leaves text you already handed to another agent in that agent's task.
+The Agents view keeps roles, personal notes, prompts, links, activity and replies in app memory. **Privacy & keys → Clear session** or closing Aether removes the workspace. To clear one task and reply, use the trash button beside generation. This leaves text you already handed to another agent in that agent's task.
 
 **Review exact prompt** shows the current role, task and any enabled custom instructions for this destination. Saving **Custom instructions** for the first time enables them for all models by default. Uncheck **Apply to cloud models too** and save to limit them to local models. Cloud requests still need approval each time. The shared instructions stay on your device after clearing a session until you delete them.
 

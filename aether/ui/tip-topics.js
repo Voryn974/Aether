@@ -187,6 +187,12 @@ export const topics = {
     "Enter a task and choose Generate draft. Review what the agent proposes.",
     "Use Hand off → Add to prompt to give another role selected text for review.",
   ],
+  agentActivity: [
+    "See what’s running",
+    "Open Activity in the Agents toolbar. Filter by workspace or status, or search for an agent, task or personal note.",
+    "Open agent returns to the role and its draft. Stop requests cancellation. The pencil adds a session-only note that never enters a model prompt.",
+    "Use the clock in the window header to check progress without leaving the current tool. Clear recent removes finished activity records only.",
+  ],
   canvas: [
     "Organize the agent canvas",
     "Choose an agent on Canvas to see its role and model. Add agent creates another role.",

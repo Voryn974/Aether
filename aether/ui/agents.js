@@ -26,6 +26,8 @@ import {
   editArea,
 } from "./kit.js";
 import { icon } from "./icons.js";
+import { agentTasks } from "./agent-tasks.js";
+import { releaseApprovals } from "./sharing.js";
 import { makeEffort } from "./effort.js";
 import { approveMembers, createRun, getMembers, promptLimit } from "./members.js";
 
@@ -149,14 +151,22 @@ function connections(space) {
 }
 
 export function initAgents(ctx) {
-  const { root } = ctx;
+  const { root, activity } = ctx;
   let serial = 0,
     downloads = [],
     spaces = [],
     space = null,
     selected = null,
     scene = null,
+    monitoring = false,
     drag = null;
+
+  activity.identify((id) => {
+    for (const group of spaces) {
+      const role = group.roles.find((entry) => entry.id === id);
+      if (role) return { name: role.name, group: group.name };
+    }
+  });
 
   const promptFor = (role) =>
     ctx.prepare(rolePrompt(role), "chat", ctx.provider(role.target?.provider)?.local === false);
@@ -181,6 +191,7 @@ export function initAgents(ctx) {
       x: 0,
       y: 0,
       task: "",
+      note: "",
       response: "",
       responseModel: "",
       submitted: "",
@@ -198,6 +209,7 @@ export function initAgents(ctx) {
     return { name: workspaceName, roles, view: "map", map: newCamera(), canvas: newCamera() };
   }
   function chooseWorkspace(next) {
+    monitoring = false;
     space = next;
     selected = null;
     paint();
@@ -210,6 +222,7 @@ export function initAgents(ctx) {
     paint();
   }
   function clearSession() {
+    monitoring = false;
     downloads = [];
     for (const group of spaces) for (const role of group.roles) if (role.job) cancel(role, true);
     drag = space = selected = scene = null;
@@ -221,11 +234,13 @@ export function initAgents(ctx) {
     return group === space && ctx.active() === "agents";
   }
   function cancel(role, forget = false) {
+    const record = role.job?.activity;
     if (role.job?.run) role.job.run.stop(forget);
     else if (role.job) ctx.stop(role.job);
     role.job = null;
     role.stopped = true;
     role.error = "";
+    record?.finish("Stopped");
   }
 
   function workspacePicker() {
@@ -263,7 +278,10 @@ export function initAgents(ctx) {
           ))
         )
           return;
-        for (const r of item.roles) if (r.job) cancel(r);
+        for (const r of item.roles) {
+          if (r.job) cancel(r);
+          activity.log.forget(r.id);
+        }
         spaces = spaces.filter((s) => s !== item);
         if (!spaces.length) spaces.push(fresh("My workspace", false));
         chooseWorkspace(space === item ? spaces[0] : space);
@@ -351,6 +369,7 @@ export function initAgents(ctx) {
             ))
           )
             return;
+          activity.log.forget(item.id);
           space.roles = space.roles.filter((r) => r !== item);
           for (const r of space.roles) r.links.delete(item.id);
           selected = null;
@@ -388,6 +407,7 @@ export function initAgents(ctx) {
           space.canvas.auto = true;
         }
         space.map.auto = true;
+        monitoring = false;
         selected = item;
         closeModal();
         paint();
@@ -702,10 +722,12 @@ export function initAgents(ctx) {
     if (!member?.ready) throw Error("Choose an installed GGUF chat model first.");
     // The shared approval flow adds the current instructions and checks the
     // selected file's memory needs. Do not prepend instructions a second time.
+    ctrl.activity.stage("Awaiting approval");
     const request = await approveMembers(ctx, [member], rolePrompt(item), "auto", valid);
     if (!request || !valid()) return null;
     if (request.prompts.get(member.key) !== text)
       throw Error("The prompt changed. Review the task and generate again.");
+    ctrl.activity.stage("Working");
     ctrl.run = createRun(ctx);
     let answer;
     await ctrl.run.execute(
@@ -731,30 +753,51 @@ export function initAgents(ctx) {
       ctrl = {};
     const p = ctx.provider(target.provider);
     item.job = ctrl;
+    ctrl.activity = activity.log.start({
+      roleId: item.id,
+      title: "Agent draft",
+      area: "Agents",
+      route: p.local ? "Local" : "Cloud",
+      state: p.local ? "Starting" : "Awaiting approval",
+    });
+    let outcome = "Cancelled",
+      unused = [];
     item.stopped = false;
     item.error = "";
     const current = () =>
       item.job === ctrl && !ctrl.stop && spaces.includes(group) && group.roles.includes(item);
     const ready = () => current() && activeWorkspace(group) && selected === item;
     try {
+      // Disable edits before asking. Once the exact request has been approved,
+      // changing views does not revoke it. Stop and workspace removal still do.
+      if (!p.local) {
+        ctrl.message = "Waiting for cloud approval…";
+        paint();
+      }
       const shared = p.local ? [] : await ctx.authorize([target], text, "chat", "agents");
       if (!shared) return;
+      unused = shared;
       if (target.localId) {
+        ctrl.activity.stage("Checking model");
         ctrl.message = "Checking local model…";
         paint();
         const items = await inventory();
-        if (!ready()) return;
+        if (!current()) return;
         downloads = items;
       }
-      if (!ready()) return;
+      if (!current()) return;
       if (!usable(target)) throw Error("Model access changed. Choose a model again.");
       let answer;
       if (target.localId && target.localId !== activeId()) {
+        // A temporary worker still needs a visible memory approval.
+        if (!ready()) return;
         answer = await temporaryRun(item, target, ctrl, text, ready);
         if (!answer) return;
       } else {
+        ctrl.activity.stage("Working");
         ctrl.message = "Writing a draft…";
-        paint();
+        if (ready()) paint();
+        unused = [];
         answer = await ctx.job(
           "generate",
           {
@@ -787,13 +830,20 @@ export function initAgents(ctx) {
         throw Error("The model returned no draft.");
       item.response = answer.text.slice(0, 64000);
       item.shortened = answer.text.length > 64000;
-      item.submitted = shared[0]?.prompt ?? text;
+      // Preserve the reviewed edit as the sent copy, without replacing the
+      // original task that determines when this response is out of date.
+      item.submitted = text;
+      item.edited = !!shared[0] && shared[0].prompt !== text;
+      outcome = "Completed";
       item.responseModel = p.name + " · " + target.label + effortLabel(target.effort);
     } catch (error) {
+      outcome = "Failed";
       if (current()) item.error = error.message || "The draft could not be generated.";
     } finally {
+      if (unused.length) await releaseApprovals(ctx, unused);
       if (current()) {
         item.job = null;
+        ctrl.activity.finish(outcome);
         if (activeWorkspace(group)) {
           if (selected === item) {
             paint();
@@ -922,7 +972,7 @@ export function initAgents(ctx) {
       content.append(
         make("hr"),
         row(title("Last draft"), copy),
-        hint(item.responseModel),
+        hint(item.responseModel + (item.edited ? " · Used edited cloud text" : "")),
         answer,
         hint(
           item.shortened
@@ -937,15 +987,18 @@ export function initAgents(ctx) {
         !(await confirmAction(
           "Clear this agent’s text?",
           para(
-            "This removes the task and reply. Any text already handed off stays in the receiving agent.",
+            "This removes the task, reply, note and activity records. Text already handed off stays in the receiving agent.",
           ),
           "Clear text",
           "danger",
         ))
       )
         return;
+      activity.log.forget(item.id);
       Object.assign(item, {
         task: "",
+        note: "",
+        edited: false,
         response: "",
         submitted: "",
         responseModel: "",
@@ -1056,7 +1109,9 @@ export function initAgents(ctx) {
     );
   }
   function chooseView(view) {
-    space.view = view;
+    monitoring = view === "activity";
+    if (monitoring) selected = null;
+    else space.view = view;
     paint();
   }
   function topBar() {
@@ -1069,10 +1124,14 @@ export function initAgents(ctx) {
     for (const [name, label, glyph] of [
       ["map", "Map", "agents"],
       ["canvas", "Canvas", "shapes"],
+      ["activity", "Activity", "clock"],
     ]) {
       const button = btn(label, glyph, () => chooseView(name), "ag-mode");
       button.id = "ag-" + name;
-      button.setAttribute("aria-pressed", String(space.view === name));
+      button.setAttribute(
+        "aria-pressed",
+        String(monitoring ? name === "activity" : space.view === name),
+      );
       button.title = label;
       views.append(button);
     }
@@ -1269,6 +1328,30 @@ export function initAgents(ctx) {
 
   function paint() {
     drag = null;
+    activity.detach();
+    if (monitoring) {
+      scene = null;
+      root.classList.remove("ag-inspecting");
+      root.dataset.view = "activity";
+      const { body, paint: refresh } = agentTasks({
+        activity,
+        spaces,
+        status,
+        badge,
+        cancel,
+        provider: ctx.provider,
+        open(group, role) {
+          space = group;
+          selected = role;
+          monitoring = false;
+          paint();
+          $("ag-task")?.focus();
+        },
+      });
+      root.replaceChildren(topBar(), body);
+      activity.attach(body, refresh);
+      return;
+    }
     const stage = box("ag-stage"),
       plane = box("ag-plane");
     stage.tabIndex = 0;

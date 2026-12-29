@@ -6,7 +6,10 @@ import { folders, tipPlan } from "./tip-plan.js";
 
 const switches = {
   market: [["#mk-explore", "paper"]],
-  agents: [["#ag-canvas", "canvas"]],
+  agents: [
+    ["#ag-canvas", "canvas"],
+    ["#ag-activity", "agentActivity"],
+  ],
   vault: [["#vault-views button:nth-child(2)", "graph"]],
   usage: [['[aria-label="Usage views"] button:nth-child(2)', "machine"]],
   insights: [

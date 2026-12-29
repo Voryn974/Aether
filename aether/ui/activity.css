@@ -1,0 +1,297 @@
+/* Compact, read-only overview in the header. The detailed roster lives in Agents. */
+#activity-toggle {
+  position: relative;
+  flex: none;
+  color: var(--muted);
+}
+#activity-count {
+  position: absolute;
+  right: -4px;
+  top: -4px;
+  min-width: 16px;
+  border: 1px solid var(--panel);
+  border-radius: 10px;
+  background: var(--button);
+  color: var(--button-ink);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 15px;
+  padding-inline: 3px;
+}
+body.quick-mini #activity-toggle {
+  display: none;
+}
+.act-board {
+  position: absolute;
+  inset: 72px 0 0;
+  padding: 0 clamp(10px, 3cqw, 44px) 36px;
+  overflow: auto;
+  scrollbar-gutter: stable both-edges;
+}
+.act-content {
+  margin: auto;
+  max-width: 1100px;
+}
+.act-heading,
+.act-title,
+.act-line,
+.act-controls {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.act-heading {
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 12px 0 6px;
+}
+.act-heading h2 {
+  margin: 0;
+  font-size: clamp(21px, 3cqw, 29px);
+  letter-spacing: -0.035em;
+}
+.act-total {
+  font-size: 13px;
+  color: var(--selected-text);
+  background: var(--selected);
+  border: 1px solid var(--selected-line);
+  padding: 4px 10px;
+  border-radius: 20px;
+}
+.act-controls {
+  margin: 24px 0 14px;
+  gap: 10px;
+}
+.act-controls input,
+.act-controls select {
+  width: auto;
+  min-width: 0;
+  flex: 1;
+}
+.act-controls input {
+  flex: 2;
+}
+.act-list {
+  display: grid;
+  gap: 10px;
+}
+.act-role,
+.act-section,
+.act-ops:not(:empty),
+.act-blank {
+  background: var(--ag-glass);
+  backdrop-filter: blur(22px);
+  border-radius: 16px;
+  border: 1px solid var(--ag-line);
+}
+.act-role {
+  display: grid;
+  grid-template-columns: minmax(0, 26%) minmax(0, 1fr) minmax(92px, auto);
+  grid-template-areas: "name task state" "name task buttons";
+  align-items: center;
+  padding: 18px 20px;
+  gap: 10px 20px;
+}
+.act-role[data-kind="active"] {
+  background: color-mix(in srgb, var(--mint) 6%, var(--ag-glass));
+  border-color: color-mix(in srgb, var(--mint) 42%, var(--ag-line));
+}
+.act-title {
+  grid-area: name;
+  gap: 12px;
+}
+.act-identity,
+.act-description,
+.act-line .grow {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.act-identity strong {
+  font-size: 15px;
+}
+.act-description {
+  grid-area: task;
+}
+.act-role .hint {
+  margin-top: 5px;
+}
+.act-task,
+.act-brief,
+.act-memo span {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: pre-line;
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 0;
+}
+.act-task {
+  color: var(--text);
+}
+.act-content > .hint {
+  color: var(--soft);
+}
+.act-brief {
+  color: var(--muted);
+}
+.act-memo {
+  display: flex;
+  gap: 7px;
+  align-items: baseline;
+  margin: 7px 0;
+  color: var(--selected-text);
+}
+.act-memo svg {
+  flex: none;
+  align-self: flex-start;
+  margin-top: 3px;
+}
+.act-memo span {
+  font-size: 13px;
+}
+.act-state {
+  grid-area: state;
+  display: flex;
+  justify-self: end;
+  align-items: center;
+  gap: 10px;
+}
+.act-phase {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--soft);
+  font-weight: 600;
+}
+.act-phase::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: currentColor;
+}
+[data-kind="active"] .act-phase {
+  color: var(--mint);
+}
+[data-kind="ready"] .act-phase {
+  color: var(--blue);
+}
+[data-kind="done"] .act-phase {
+  color: var(--selected-text);
+}
+[data-kind="review"] .act-phase {
+  color: var(--warn);
+}
+[data-kind="idle"] .act-phase {
+  color: var(--muted);
+}
+.act-time {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.act-role > .row {
+  justify-self: end;
+  grid-area: buttons;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.act-role button {
+  font-size: 12px;
+  padding: 7px 9px;
+}
+.act-role .act-note {
+  color: var(--muted);
+}
+.act-ops:not(:empty),
+.act-section {
+  margin-top: 20px;
+  padding: 16px 20px;
+}
+.act-ops h3,
+.act-section h3 {
+  margin: 0;
+}
+.act-line {
+  padding: 12px 0;
+  font-size: 13px;
+  border-bottom: 1px solid var(--edge);
+}
+.act-line:last-child {
+  border: 0;
+  padding-bottom: 0;
+}
+.act-line .hint {
+  margin-top: 4px;
+}
+.act-section > .hint {
+  margin-top: 16px;
+}
+.act-blank {
+  display: grid;
+  gap: 12px;
+  padding: 48px 14px;
+  justify-items: center;
+  text-align: center;
+}
+.act-blank h3 {
+  margin: 0;
+}
+@container ag (max-width:850px) {
+  .act-role {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "name state" "task task" "buttons buttons";
+    padding: 14px;
+  }
+  .act-role > .row {
+    justify-self: start;
+  }
+  .act-state {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+  }
+}
+@container ag (max-width:620px) {
+  .act-controls {
+    flex-wrap: wrap;
+  }
+  .act-controls input {
+    flex-basis: 100%;
+  }
+  .act-board {
+    scrollbar-gutter: auto;
+  }
+  .act-line {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .act-line .grow {
+    flex-basis: 100%;
+  }
+  .act-ops:not(:empty),
+  .act-section {
+    padding: 14px;
+  }
+}
+@container ag (max-width:395px) {
+  #agents .ag-modes button {
+    padding: 7px;
+  }
+  #agents .ag-space {
+    font-size: 0;
+    gap: 0;
+  }
+  #agents .ag-space svg:first-child {
+    display: block;
+  }
+  .act-title .ag-badge {
+    display: none;
+  }
+}

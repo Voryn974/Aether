@@ -481,6 +481,15 @@ See the [Studio walkthrough](docs/studio.md), [CPU and GPU settings](docs/render
 </details>
 
 <details>
+<summary>See what’s running</summary>
+
+1. Open Activity in the Agents toolbar. Filter by workspace or status, or search for an agent, task or personal note.
+2. Open agent returns to the role and its draft. Stop requests cancellation. The pencil adds a session-only note that never enters a model prompt.
+3. Use the clock in the window header to check progress without leaving the current tool. Clear recent removes finished activity records only.
+
+</details>
+
+<details>
 <summary>Draft a reply</summary>
 
 1. Enable Inbox connections in Privacy & keys. Choose Connect, select a service and refresh interval, then Connect & refresh.
@@ -702,7 +711,7 @@ For cloud use, enable **Cloud APIs** under [Privacy & keys](docs/privacy.md) and
 | --- | --- |
 | Assistant | Choose one model or compare replies. Local options include managed GGUF chat, Ollama and LM Studio. Cloud options include OpenAI, Anthropic Claude and Google Gemini. |
 | [Committee](docs/committee.md) | Select downloads and connected cloud models. Review local memory requirements, run together or consecutively, compare blindly, assign second-round roles, choose an answer or combine responses. [Budget controls](docs/committee-budget.md) use your rates. |
-| [Agents](docs/agents.md) | Set roles, connect them on a map or canvas and review each text handoff. |
+| [Agents](docs/agents.md) | Connect roles on a map or canvas. Use Activity to check current tasks, keep private notes and stop a role. |
 | [Inbox](docs/inbox.md) | Connect Gmail, Outlook, Slack, Discord, WhatsApp Business or SMS through supported accounts. Recent messages refresh on a schedule while Aether is open. Choose **Refine my draft** or **Generate reply** with approved context. The hub is read-only. Send the result yourself in the original service. |
 | [Market desk](docs/market.md) | Ask a question, approve the feeds and model assignments and let six roles collect and discuss the evidence. Follow up with the team or one role. Track hypothetical trades without a wallet or real orders. |
 | [Usage](docs/usage.md) | Inspect session activity, token estimates, optional provider costs and current machine resources. |

@@ -10,6 +10,8 @@ import { initTips } from "./tips.js";
 import { answerSource, chatModels, modelMark, modelStack, sourceLabel } from "./chat-models.js";
 import { initQuickAccess } from "./quick-access.js";
 import { draftTitle } from "./quick-search.js";
+import { initActivity } from "./activity.js";
+import { outcomeFor } from "./activity-log.js";
 import { initVoice } from "./voice.js";
 import { filePath, fileSets, setFor } from "./file-sets.js";
 import {
@@ -82,7 +84,23 @@ function markActivity(event) {
 for (const event of ["pointerdown", "keydown", "wheel"])
   window.addEventListener(event, markActivity, { passive: true, capture: true });
 
-async function job(action, body, control, report) {
+const activity = initActivity();
+function jobsFor(area) {
+  return async (action, body, control, report) => {
+    const record = activity.monitor(area, action, body?.mode, local(body?.provider) === false);
+    let outcome = "Failed";
+    try {
+      const answer = await runJob(action, body, control, report);
+      outcome = outcomeFor(answer);
+      return answer;
+    } finally {
+      record?.finish(control.stop ? "Stopped" : outcome);
+    }
+  };
+}
+const job = jobsFor("chat");
+
+async function runJob(action, body, control, report) {
   if (action !== "generate") return collect(action, body, control, report);
   const { prepared = false, effort, ...rest } = body;
   const prompt = prepared
@@ -201,7 +219,7 @@ let planner = null,
   market = null;
 async function getInbox() {
   const { initInbox } = await import("./inbox.js");
-  inbox ??= initInbox({ ...workspaceTools, root: $("inbox"), getVault });
+  inbox ??= initInbox({ ...toolsFor("inbox"), root: $("inbox"), getVault });
   return inbox;
 }
 async function toEmailDraft(text, origin) {
@@ -210,7 +228,7 @@ async function toEmailDraft(text, origin) {
 }
 async function getVault() {
   const { initVault } = await import("./vault.js");
-  vault ??= initVault({ ...workspaceTools, root: $("vault") });
+  vault ??= initVault({ ...toolsFor("vault"), root: $("vault") });
   return vault;
 }
 async function saveNote(text, noteTitle) {
@@ -314,7 +332,11 @@ const linked = initLinkedActions({
     $(field)?.focus();
   },
 });
+function toolsFor(area) {
+  return { ...workspaceTools, job: jobsFor(area) };
+}
 const workspaceTools = {
+  activity,
   prepare: instructions.prepare,
   addEvent,
   linked,
@@ -464,6 +486,7 @@ async function hardware() {
   tips.update();
 }
 function showScreen(name, keepSource = false) {
+  if (screen === "agents" && name !== screen) activity.detach();
   screen = name;
   if (name !== "privacy") $("privacyPage").replaceChildren();
   if (name !== "projects" && !keepSource) $("projects").replaceChildren();
@@ -490,7 +513,7 @@ async function go(name, mode, keepReview = false) {
     const { initMarket } = await import("./market.js");
     if (screen !== name) return;
     market ??= initMarket({
-      ...workspaceTools,
+      ...toolsFor("market"),
       root: $("market"),
       getVault,
       enableMarket: () => policy({ markets: true }),
@@ -508,13 +531,13 @@ async function go(name, mode, keepReview = false) {
   if (name === "committee") {
     const { initCommittee } = await import("./committee.js");
     if (screen !== name) return;
-    committee ??= initCommittee({ ...workspaceTools, root: $("committee") });
+    committee ??= initCommittee({ ...toolsFor("committee"), root: $("committee") });
     await committee.open();
   }
   if (name === "agents") {
     const { initAgents } = await import("./agents.js");
     if (screen !== name) return;
-    agents ??= initAgents({ ...workspaceTools, root: $("agents") });
+    agents ??= initAgents({ ...toolsFor("agents"), root: $("agents") });
     await agents.open();
   }
   if (name === "usage") await usage.open();
@@ -1236,6 +1259,7 @@ function clearMemory() {
   market?.clearSession();
   instructions.clearSession();
   projects.clearSession();
+  activity.clear();
   agents?.clearSession();
   usage.clearSession();
   chats = [];
@@ -1391,7 +1415,7 @@ async function showPrivacy() {
   const entries = box("stack");
   for (const event of state.events)
     entries.append(row(hint(event.time), box("grow", event.where), hint(event.event)));
-  const activity = make("details", "card", make("summary", "", "Session activity"), entries);
+  const sessionActivity = make("details", "card", make("summary", "", "Session activity"), entries);
   const clear = btn(
     "Clear session",
     "trash",
@@ -1427,7 +1451,7 @@ async function showPrivacy() {
       cloudFeatures(workspaceTools),
       keys,
       requestMonitor(workspaceTools),
-      activity,
+      sessionActivity,
       planner &&
         box(
           "card stack",
@@ -1459,7 +1483,7 @@ async function start() {
     const { initPlanner } = await import("./planner.js");
     const { dailyTopics } = await import("./daily-tips.js");
     tips.setDaily(dailyTopics);
-    planner = initPlanner(workspaceTools);
+    planner = initPlanner(toolsFor("planner"));
     if (screen === "today") await planner.open("today");
   } else {
     await go("chat");
@@ -1530,7 +1554,7 @@ async function libraryOp(action, data, destination = "browse") {
   transfer = ctrl;
   drawLibrary();
   try {
-    const answer = await job(action, data, ctrl, (res) => ctrl.update?.(res));
+    const answer = await jobsFor("library")(action, data, ctrl, (res) => ctrl.update?.(res));
     if (session !== epoch) return;
     if (action === "checkpoint-import") {
       if (answer.cancelled) return;
@@ -2068,7 +2092,7 @@ async function reviewFiles(missing) {
       missing,
       {
         state,
-        job,
+        job: jobsFor("library"),
         details,
         fitTag,
         hardware: library.hardware,
@@ -2194,7 +2218,7 @@ async function showLibrary() {
 }
 
 const studio = initStudio({
-  ...workspaceTools,
+  ...toolsFor("studio"),
   root: $("studio"),
   appearance,
   kindInfo,
@@ -2306,7 +2330,7 @@ const tips = initTips({
 $("look-close").before(tips.dialogButton("Appearance", ["appearance"], $("appearance")));
 const voice = initVoice({
   api,
-  job,
+  job: jobsFor("voice"),
   stop,
   state,
   provider,
