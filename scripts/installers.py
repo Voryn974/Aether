@@ -154,6 +154,46 @@ Exec=/opt/{name}/Aether/Aether --offline
 """
 
 
+def _check_linux_libraries(root: Path) -> None:
+    """Check ELF dependencies without running the packaged programs or plugins."""
+    env = dict(os.environ, LC_ALL="C")
+    cache = subprocess.check_output(["/sbin/ldconfig", "-p"], text=True, env=env)
+    host = {
+        name
+        for name, path in re.findall(r"^\s*(\S+) \([^)]*x86-64[^)]*\) => (.+)$", cache, re.M)
+        if Path(path).is_file()
+    }
+    # Each engine starts independently. A library present only in the desktop
+    # bundle must not hide a missing dependency in an engine or vice versa.
+    engines = {"runtime", "diffusion", "diffusion-gpu"}
+    provided = {group: set() for group in engines | {"desktop"}}
+    required = {}
+    for file in (root / "Aether").rglob("*"):
+        if not file.is_file():
+            continue
+        with file.open("rb") as stream:
+            if stream.read(4) != b"\x7fELF":
+                continue
+        group = file.parent.name if file.parent.name in engines else "desktop"
+        provided[group].add(file.name)
+        if file.is_symlink():
+            continue
+        info = subprocess.check_output(["/usr/bin/readelf", "-dW", file], text=True, env=env)
+        for name in re.findall(r"\(NEEDED\).*?\[(.*?)\]", info):
+            required.setdefault((group, name), file.relative_to(root))
+    if not required:
+        raise ValueError("No Linux runtime dependencies found in the desktop payload.")
+    missing = [
+        f"{name} required by {file}"
+        for (group, name), file in required.items()
+        if name not in provided[group] and name not in host
+    ]
+    if missing:
+        raise ValueError("Missing Linux libraries: " + ", ".join(sorted(missing)))
+    external = sorted({name for group, name in required if name not in provided[group]})
+    print("Linux libraries supplied by this host:", ", ".join(external), flush=True)
+
+
 def _debian(root, output, edition, version, work):
     name = "aether-" + edition.lower()
     stage = work / "deb"
@@ -193,6 +233,8 @@ def _debian(root, output, edition, version, work):
         "Maintainer: Aether contributors <maintainers@aether.invalid>\n"
         f"Section: utils\nPriority: optional\nInstalled-Size: {size}\n"
         "Depends: libc6 (>= 2.39), libstdc++6, libgcc-s1, libgl1, libegl1, libopengl0, "
+        "libdrm2, libwayland-client0, libwayland-cursor0, libwayland-egl1, "
+        "libxcb1, libxcb-dri3-0, libssl3t64 | libssl3, "
         "libxkbcommon-x11-0, libxcb-cursor0, libxcb-icccm4, libxcb-image0, libxcb-keysyms1, "
         "libxcb-render-util0, libxcb-shape0, libxcb-xkb1, libxcb-util1, libx11-xcb1, libxss1, "
         "libnss3, libdbus-1-3, libgomp1, libvulkan1\n"
@@ -264,6 +306,7 @@ def main():
         elif sys.platform == "darwin":
             _macos(root, output, edition, work)
         else:
+            _check_linux_libraries(root)
             _debian(root, output, edition, version, work)
             _portable(root, output, edition, work)
     for item in sorted(output.glob(root.name + "*")):
