@@ -12,7 +12,7 @@ from PySide6.QtTest import QTest
 
 from aether import generation, models
 
-from .desktop_case import desktop_case
+from .desktop_case import desktop_case, hold_reply
 
 
 def select_provider(ui, provider):
@@ -455,6 +455,41 @@ def exercise(ui, generate):
     assert not ui.app.keys
 
 
+def check_stale_library(ui):
+    """A pre-clear inventory must not revive the stopped model in Assistant."""
+    running = {"id": "d" * 64, "model": "aether-local", "port": 12346, "status": "tested"}
+
+    def check_stopped():
+        ui.click("#topmodel")
+        ui.wait("document.querySelector('#dialog[open] input[data-picker=llama]')")
+        assert ui.js("document.querySelector('#dialog input[data-picker=llama]').disabled"), (
+            "A stale library response reactivated the stopped model"
+        )
+        ui.click("#close")
+
+    with hold_reply(ui, "library") as pending:
+        with patch.object(ui.app.hub, "running", return_value=running):
+            # Observe the original navigation promise even after leaving the library.
+            ui.js("""{
+                window.libraryDone = false;
+                document.querySelector('#sidebar [data-screen=library]').onclick()
+                    .finally(() => window.libraryDone = true);
+            }""")
+            ui.wait_event(pending)
+        ui.click("#privacy")
+        ui.by_text("Clear session")
+        ui.js("window.previousPrivacy = document.querySelector('#privacyPage .switch')")
+        ui.click("#dialogactions .danger")
+        ui.wait(
+            "!window.previousPrivacy.isConnected && document.querySelector('#privacyPage .switch')"
+        )
+        ui.click("#sidebar [data-screen=chat]")
+        check_stopped()
+
+    ui.wait("window.libraryDone")
+    check_stopped()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--capture", type=Path)
@@ -472,6 +507,7 @@ def main():
     ):
         exercise(ui, gen)
         check_downloads(ui)
+        check_stale_library(ui)
     print("Agents desktop checks passed.")
 
 

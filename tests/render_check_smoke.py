@@ -2,7 +2,7 @@
 
 import threading
 import time
-from contextlib import contextmanager, nullcontext
+from contextlib import nullcontext
 from unittest.mock import patch
 
 from PySide6.QtCore import Qt
@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QFileDialog
 from aether import diffusion, models, render_devices
 from aether.genio import Call
 from tests.accessibility_smoke import key
-from tests.desktop_case import desktop_case
+from tests.desktop_case import desktop_case, hold_reply
 from tests.instructions_smoke import choose
 from tests.studio_smoke import CHECKPOINT, CPU, GPU, PNG_OUTPUT
 
@@ -26,28 +26,6 @@ NATIVE = {
 }
 CHECK_BUTTON = """[...document.querySelectorAll('#library button')]
     .find(b => b.textContent.trim() === 'Check render speed')"""
-
-
-@contextmanager
-def hold_reply(ui, action, fail=False):
-    """Delay a real bridge reply without holding the workspace lock."""
-    ready, release = threading.Event(), threading.Event()
-    dispatch = ui.app.dispatch
-
-    def delayed(name, payload):
-        result = dispatch(name, payload)
-        if name == action and not ready.is_set():
-            ready.set()
-            assert release.wait(15)
-            if fail:
-                raise ValueError("Delayed scan failure")
-        return result
-
-    with patch.object(ui.app, "dispatch", delayed):
-        try:
-            yield ready
-        finally:
-            release.set()
 
 
 def hardware_scan(ui, scan, dismiss=None):

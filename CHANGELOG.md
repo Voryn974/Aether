@@ -16,6 +16,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Fixed
 
+- Opening another page during **Clear session** could briefly show an old draft or leave a blank page. Aether now opens the last page you chose after clearing. If a reset fails, you can retry from **Privacy & keys**. A delayed device refresh can no longer make a stopped model appear ready.
 - **Check render speed** now opens on the first click even while the hardware list refreshes. You can close the device scan and retry without waiting for the previous results.
 - Saving or canceling a private Activity note now brings its button back into view, even when a task finishes during the edit. If the note stops matching your search, focus returns to the search field.
 - Linux launchers now use a single menu category to avoid duplicate entries on some desktops.

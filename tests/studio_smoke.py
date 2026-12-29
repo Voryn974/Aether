@@ -451,6 +451,66 @@ def test_library_profiles(ui):
         ui.check_size()
 
 
+def clear_and_open_studio(ui, *, fail=False):
+    pending, release = threading.Event(), threading.Event()
+    dispatch = ui.app.dispatch
+
+    def delayed(action, payload):
+        if action != "clear":
+            return dispatch(action, payload)
+        result = None if fail else dispatch(action, payload)
+        pending.set()
+        assert release.wait(15)
+        if fail:
+            raise ValueError("Synthetic clear failure")
+        return result
+
+    with patch.object(ui.app, "dispatch", delayed):
+        try:
+            ui.by_text("Clear session")
+            ui.click("#dialogactions .danger")
+            ui.wait_event(pending)
+            ui.by_text("Create studio")
+            # Lock already removed .studioform, so its absence cannot signal completion.
+            assert ui.js("document.body.dataset.page === 'privacy'"), (
+                "Studio opened before the previous session was cleared"
+            )
+            assert ui.js(
+                "document.querySelector('#privacyPage:not([hidden]) [role=status]')"
+                "?.textContent.includes('Opening Create studio')"
+            )
+            assert ui.js(
+                "document.querySelector('#studio').hidden && !document.querySelector('.studioform')"
+            )
+        finally:
+            release.set()
+
+
+def test_clear_during_navigation(ui):
+    """A single click during Clear must open only the new session's Studio."""
+    ui.write(".studioform textarea", "Private draft before clear")
+    ui.click("#privacy")
+    ui.by_text("Lock for session")
+    ui.click("#dialogactions .primary")
+    ui.wait("!document.querySelector('.studioform')")
+    ui.wait("document.querySelector('#privacyPage .switch:disabled')")
+    assert ui.app.locked
+
+    clear_and_open_studio(ui, fail=True)
+    ui.wait(
+        "document.querySelector('#toast:not([hidden])')?.textContent.includes('Synthetic clear failure')"
+    )
+    ui.wait("document.querySelector('#privacyPage:not([hidden]) .switch:disabled')")
+    assert ui.js("document.body.dataset.page === 'privacy'")
+
+    clear_and_open_studio(ui)
+    ui.wait("document.querySelector('#studio:not([hidden]) [name=device]')?.value==='cpu'")
+    assert ui.js("!document.querySelector('.display img')")
+    assert ui.js("document.querySelector('.studioform textarea').value") == ""
+    ui.click('[aria-label="Wildcards for prompt"]')
+    assert "moonlight" not in ui.js("document.querySelector('.studio-list-editor').value")
+
+
 def main():
     path = Path(sys.argv[1]) if len(sys.argv) > 1 else None
     hw = models.ModelHub.hardware
@@ -566,20 +626,7 @@ def main():
         test_pending_approval(ui, sent, navigate=False)
         test_pending_approval(ui, sent, navigate=True)
         test_library_profiles(ui)
-        ui.click("#privacy")
-        ui.by_text("Lock for session")
-        ui.click("#dialogactions .primary")
-        ui.wait("!document.querySelector('.studioform')")
-        assert ui.app.locked
-        ui.by_text("Clear session")
-        ui.click("#dialogactions .danger")
-        ui.wait("!document.querySelector('.studioform')")
-        ui.by_text("Create studio")
-        ui.wait("document.querySelector('[name=device]')?.value==='cpu'")
-        assert not ui.js("document.querySelector('.display img')")
-        assert ui.js("document.querySelector('.studioform textarea').value") == ""
-        ui.click('[aria-label="Wildcards for prompt"]')
-        assert "moonlight" not in ui.js("document.querySelector('.studio-list-editor').value")
+        test_clear_during_navigation(ui)
     print(
         "Studio wildcards, components, device selection, consent, iterations, cancellation and session cleanup passed."
     )

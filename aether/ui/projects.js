@@ -89,6 +89,19 @@ export function initProjects(ctx) {
     consume();
   }
 
+  async function recoverAfterClear() {
+    // An unsent first turn may have no conversation record yet. Keep its
+    // destination only if the service still has it. Never restore approvals.
+    const previous = active;
+    clearSession();
+    const ticket = session;
+    await load();
+    if (ticket === session && project(previous)) {
+      active = view = previous;
+      indicator();
+    }
+  }
+
   function consume() {
     contextVersion++;
     chosen = [];
@@ -938,6 +951,7 @@ export function initProjects(ctx) {
     open: draw,
     load,
     clearSession,
+    recoverAfterClear,
     prepare,
     consume,
     selectProject,

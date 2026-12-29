@@ -176,6 +176,7 @@ let chats = [],
   current = null,
   discoveries = {};
 let epoch = 0;
+let clearing = null;
 const provider = (id) => state.providers.find((p) => p.id === id);
 const local = (id) => provider(id)?.local;
 const labelModel = (target) =>
@@ -478,7 +479,13 @@ function sync() {
   tips.update();
 }
 async function refresh() {
-  Object.assign(state, await api("state"));
+  const ticket = epoch;
+  const next = await api("state");
+  if (!clearing && ticket === epoch) updateState(next);
+}
+function updateState(next) {
+  Object.assign(state, next);
+  if (library) library.running = state.running;
   selection = selection.filter((t) =>
     local(t.provider)
       ? t.provider === "llama"
@@ -491,7 +498,10 @@ async function refresh() {
   sync();
 }
 async function hardware() {
-  library = await api("library");
+  const ticket = epoch;
+  const snapshot = await api("library");
+  if (clearing || ticket !== epoch) return;
+  library = snapshot;
   state.running = library.running;
   const hw = library.hardware;
   $("memory").textContent = format(hw.available) + " of " + format(hw.ram) + " RAM free";
@@ -508,6 +518,14 @@ function showScreen(name, keepSource = false) {
   sync();
 }
 async function go(name, mode, keepReview = false) {
+  if (clearing) {
+    // Remember only a page, never a search hit, chat object or pending handoff.
+    if (!keepReview && !clearing.failed) {
+      clearing.destination = name;
+      clearing.status.textContent = "Opening " + pages[name] + " after this session clears…";
+    }
+    return;
+  }
   voice.cancel();
   if (name !== "chat" && quick.compact()) await quick.restore();
   if (!keepReview) {
@@ -548,14 +566,16 @@ async function go(name, mode, keepReview = false) {
     await committee.open();
   }
   if (name === "agents") {
-    const { initAgents } = await import("./agents.js");
-    if (screen !== name) return;
-    agents ??= initAgents({
-      ...toolsFor("agents"),
-      root: $("agents"),
-      saveProjectNote: projects.saveAgentNote,
-    });
-    await agents.open();
+    if (!agents) {
+      const { initAgents } = await import("./agents.js");
+      if (screen !== name) return;
+      agents ??= initAgents({
+        ...toolsFor("agents"),
+        root: $("agents"),
+        saveProjectNote: projects.saveAgentNote,
+      });
+    }
+    agents.open();
   }
   if (name === "usage") await usage.open();
   if (name === "library") await showLibrary();
@@ -658,10 +678,10 @@ function guide() {
 }
 $("guide").onclick = guide;
 const ports = { ollama: "Ollama · 11434", lmstudio: "LM Studio · 1234", comfy: "ComfyUI · 8188" };
-async function scan(id, current = () => true) {
+async function scan(id, stillCurrent = () => true) {
   const session = epoch;
   const { models } = await api("discover", { provider: id });
-  if (session !== epoch || !current()) return [];
+  if (clearing || session !== epoch || !stillCurrent()) return [];
   discoveries[id] = models;
   const live = selection.filter((t) => t.provider !== id || models.includes(t.model));
   if (live.length !== selection.length) {
@@ -681,8 +701,8 @@ function picker(multi = false) {
   // Discovery may finish out of order. A later choice wins in single-model
   // chat. In Compare each provider owns just its own checkbox and model.
   function supersede(id) {
-    for (const [provider, request] of scans) {
-      if (!multi || id === provider) request.select = false;
+    for (const [providerId, request] of scans) {
+      if (!multi || id === providerId) request.select = false;
     }
   }
   const apply = btn(
@@ -886,6 +906,7 @@ function showChatModels(chat, sources) {
 function sessions() {
   const s = $("sessions");
   s.replaceChildren();
+  if (clearing) return;
   if (!chats.length) s.append(hint("No conversations yet"));
   for (const chat of chats) {
     const models = chatModels(chat.turns);
@@ -997,6 +1018,7 @@ function showAttachment(file) {
 // The active composer belongs to one chat. Park an unsent first message as
 // a session-only draft so switching chats cannot attach a file to another turn.
 function switchChat(next, project = next?.project || "") {
+  if (clearing) return;
   if (current === next && next) return go("chat");
   const text = $("prompt").value;
   if (text || attachment) {
@@ -1337,10 +1359,8 @@ async function copy(text) {
   }
 }
 function clearMemory() {
-  transcripts.revokePending();
-  voice.cancel();
   epoch++;
-  quick.dismiss();
+  if (library) library.running = state.running;
   planner?.clearSession();
   committee?.clearSession();
   inbox?.clearSession();
@@ -1369,7 +1389,11 @@ function clearMemory() {
   sync();
 }
 async function policy(changes) {
-  Object.assign(state, await api("privacy", changes));
+  const ticket = epoch;
+  if (clearing) throw Error("Wait for the session to clear.");
+  const result = await api("privacy", changes);
+  if (clearing || ticket !== epoch) throw Error("The session changed. Review permissions again.");
+  Object.assign(state, result);
   if (!state.cloud) selection = selection.filter((t) => local(t.provider));
   sync();
 }
@@ -1402,8 +1426,61 @@ function permission(name, description, key) {
   sw.disabled = state.locked;
   return row(box("grow", heading(name), para(description)), sw);
 }
+async function clearSession() {
+  if (clearing || screen !== "privacy") return;
+  const status = para("Clearing this session…");
+  status.setAttribute("role", "status");
+  const request = { destination: "privacy", status };
+  clearing = request;
+  const blocked = [
+    "new",
+    "new-project-chat",
+    "activity-toggle",
+    "quick-open",
+    "quick-toggle",
+    "profiles",
+    "rail-profiles",
+  ]
+    .map($)
+    .filter((button) => button && !button.disabled);
+  let failure;
+  try {
+    for (const button of blocked) button.disabled = true;
+    transcripts.revokePending();
+    voice.cancel();
+    quick.dismiss();
+    sessions();
+    $("privacyPage").replaceChildren(box("page stack", status));
+    Object.assign(state, await api("clear"));
+    clearMemory();
+  } catch (error) {
+    failure = error;
+    request.failed = true;
+    status.textContent = "Clear did not finish. Checking the current session…";
+    // A runtime can fail to stop after the service has already cleared
+    // permissions or projects. Keep the retry view consistent with disk.
+    const [fresh] = await Promise.allSettled([api("state"), projects.recoverAfterClear()]);
+    if (fresh.status === "fulfilled") updateState(fresh.value);
+  } finally {
+    clearing = null;
+    for (const button of blocked) button.disabled = false;
+    sessions();
+  }
+  if (!failure && request.destination !== "privacy") return go(request.destination);
+  const retry = drawPrivacy();
+  if (failure) {
+    retry?.focus();
+    toast("Clear did not finish. " + failure.message);
+  } else toast("Session cleared.");
+}
+
 async function showPrivacy() {
+  const ticket = epoch;
   await refresh();
+  if (!clearing && ticket === epoch) drawPrivacy();
+}
+
+function drawPrivacy() {
   let boundary = state.isolated
     ? "Linux network isolation is active. This process and its new children can use private loopback only."
     : state.locked
@@ -1528,9 +1605,7 @@ async function showPrivacy() {
         ))
       )
         return;
-      await api("clear");
-      clearMemory();
-      await showPrivacy();
+      await clearSession();
     },
     "danger",
   );
@@ -1571,6 +1646,7 @@ async function showPrivacy() {
       row(hint("Clear session also disconnects Inbox and Obsidian."), clear),
     ),
   );
+  return clear;
 }
 async function start() {
   await Promise.all([refresh(), appearance.load(), instructions.load(), projects.load()]);

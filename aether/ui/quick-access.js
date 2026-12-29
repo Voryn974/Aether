@@ -257,7 +257,7 @@ export function initQuickAccess(ctx) {
 
   function show() {
     if (panel.open) return dismissPalette();
-    if (document.body.inert || document.querySelector("dialog[open]")) return;
+    if (launch.disabled || document.body.inert || document.querySelector("dialog[open]")) return;
     field = input(
       innerWidth < 530
         ? "Search Aether…"

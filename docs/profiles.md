@@ -18,6 +18,7 @@ Aether starts in **Standard** on a new installation. It keeps chats in memory an
 - In **Standard**, open **Profiles → Create, restore or switch** to change workspaces. The profile lock shortcut is unavailable. Use your operating system’s screen lock before stepping away.
 - A switch uses the same installed model library. External permissions start off. An existing offline or isolated lock carries over.
 - **Clear session** removes in-memory information. Standard loses its projects, saved note text, snapshots, approved memories, Studio presets and chats. A protected profile keeps its stored projects, approved memories and retained chats. Use the removal controls for each type of saved information.
+- While clearing, Aether hides the conversation list and pauses search. If you choose another page, only the last page you select opens after the reset. If clearing fails, review the current settings in **Privacy & keys** and choose **Clear session** again. Some records or permissions may already have been removed.
 
 ## Keep or delete chats
 

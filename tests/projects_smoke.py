@@ -429,6 +429,43 @@ def run(ui):
         )
         ui.wait("document.querySelector('.project-chat')")
 
+        # A rejected clear keeps a draft in its original project.
+        ui.by_text("Another project")
+        ui.by_text("New project chat")
+        ui.wait("document.querySelector('#project-context').innerText.includes('Another project')")
+        ui.write("#prompt", "A new unsent draft")
+        ui.click("#privacy")
+        ui.by_text("Clear session")
+        dispatch = ui.app.dispatch
+
+        def reject_clear(action, payload):
+            if action == "clear":
+                raise ValueError("Rejected clear")
+            return dispatch(action, payload)
+
+        with patch.object(ui.app, "dispatch", side_effect=reject_clear):
+            ui.click("#dialogactions .danger")
+            ui.wait(
+                "document.querySelector('#toast:not([hidden])')?.textContent.includes('Rejected clear')"
+            )
+        ui.click("#sidebar [data-screen=chat]")
+        assert ui.js("document.querySelector('#prompt').value") == "A new unsent draft"
+        assert "Another project" in ui.js("document.querySelector('#project-context').innerText")
+
+        # The service may fail to stop a runtime after clearing Standard projects.
+        # A retry must reflect the current storage and permission state.
+        assert records()["projects"]
+        ui.click("#privacy")
+        with patch.object(ui.app.hub, "stop", side_effect=ValueError("Test stop failure")):
+            ui.by_text("Clear session")
+            ui.click("#dialogactions .danger")
+            ui.wait("document.getElementById('toast').textContent.includes('Test stop failure')")
+        assert not records()["projects"] and not ui.app.keys
+        assert not ui.js("!!document.querySelector('#privacyPage .switch.enabled')")
+        assert ui.js("document.activeElement.textContent.trim() === 'Clear session'")
+        projects()
+        assert "Another project" not in ui.js("document.querySelector('.project-nav').innerText")
+
 
 if __name__ == "__main__":
     with desktop_case(capture_dir=Path(sys.argv[1]) if len(sys.argv) > 1 else None) as case:

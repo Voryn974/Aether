@@ -14,6 +14,28 @@ from aether.app import Workspace
 
 
 @contextmanager
+def hold_reply(ui, action, fail=False):
+    """Delay a real bridge reply without holding the workspace lock."""
+    ready, release = Event(), Event()
+    dispatch = ui.app.dispatch
+
+    def delayed(name, payload):
+        result = dispatch(name, payload)
+        if name == action and not ready.is_set():
+            ready.set()
+            assert release.wait(15)
+            if fail:
+                raise ValueError(f"Delayed {action} failure")
+        return result
+
+    with patch.object(ui.app, "dispatch", delayed):
+        try:
+            yield ready
+        finally:
+            release.set()
+
+
+@contextmanager
 def desktop_case(*, capture_dir=None, test_library=None, isolated=False):
     from PySide6.QtTest import QTest
     from PySide6.QtWebEngineCore import QWebEngineDownloadRequest

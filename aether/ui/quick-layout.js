@@ -103,7 +103,7 @@ export function initQuickLayout(ctx) {
   }
 
   async function change(active) {
-    if (changing || document.body.inert) return;
+    if (changing || toggle.disabled || document.body.inert) return;
     changing = true;
     const version = generation;
     try {

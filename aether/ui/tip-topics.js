@@ -278,6 +278,7 @@ export const topics = {
     "In Cloud access by feature, choose Block to keep a feature local. Ask first still requires your approval.",
     "Add key connects for this session. Where available, expand the OS store under a provider to save, load or delete a key for this profile.",
     "Open Request monitor to see which hosts Aether tried to contact. Lock for session blocks new external requests until restart. Use OS isolation to restrict separate services too.",
+    "Save your work before choosing Clear session. Standard loses its projects and chats. The last page you choose while clearing opens when the reset finishes.",
   ],
   appearance: [
     "Customize your workspace",
