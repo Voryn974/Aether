@@ -681,6 +681,24 @@ body:has(#appearance[open]) {
   }
 }
 
+/* A little more room for chat titles beside the model stack. */
+@media (min-width: 1240px) {
+  :root {
+    --sidebar: 278px;
+  }
+}
+@media (max-height: 975px) {
+  #sidebar:has(.session-entry:nth-child(2)) nav:not(.bottom) button {
+    padding-block: 6px;
+  }
+  #sidebar:has(.session-entry:nth-child(2)) #device {
+    padding-block: 6px;
+  }
+  #sidebar:has(.session-entry:nth-child(2)) #device :is(#memory, #ram) {
+    display: none;
+  }
+}
+
 /* Keep settings and a session visible together on typical laptop screens. */
 #sidebar .recents {
   margin-top: 14px;

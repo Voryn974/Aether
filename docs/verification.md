@@ -1,4 +1,4 @@
-# Aether 0.3.0 verification
+# Aether 0.3.1 verification
 
 The edition checks ran on Debian 13 x86-64 with a 16 GiB memory limit, Python 3.12, Node 24 and Qt’s offscreen renderer. Native packages use separate Windows, Intel Mac and Linux runners. Run the [verification commands](build.md#verification) from a developer checkout to repeat the offline checks. You do not need a subscription or account data.
 
@@ -6,19 +6,26 @@ The edition checks ran on Debian 13 x86-64 with a 16 GiB memory limit, Python 3.
 
 | Source package | Python checks passed | JavaScript checks passed | Desktop suites |
 | --- | ---: | ---: | ---: |
-| Base | 404 | 71 | 23 |
-| Full | 450 | 80 | 29 |
+| Base | 432 | 74 | 26 |
+| Full | 478 | 83 | 32 |
 
-These counts describe the release candidate built from the 0.3.0 source. Later development checks may add more tests. Each source ZIP was checked for excluded files before extracting it. The matching developer tests were copied into separate working directories after extraction. Neither the desktop packages nor the named source ZIPs include these test cases.
+These counts describe the release candidate built from the 0.3.1 source. Later development checks may add more tests. Each source ZIP was checked for excluded files before extracting it. The matching developer tests were copied into separate working directories after extraction. Neither the desktop packages nor the named source ZIPs include these test cases.
 
 Python counts exclude a Windows-only drive test skipped on Linux. The Windows build runs that check separately. The Linux tests include a real network isolation check. Both packages have overlapping coverage. The desktop tests drive the actual Qt interface, mainly with temporary profiles, synthetic examples and simulated service responses. The JavaScript counts refer to individual test cases.
+
+## Checks added for 0.3.1
+
+- Verified single-model chat, switching models and explicit comparisons through the desktop with synthetic replies. Checked duplicate names across providers, repeat answers, error handling, drafts, the model list and light mode.
+- Paused the public Qwen 2.5 0.5B Q4_K_M download at 4 MiB. Opened a fresh library instance, confirmed the pinned revision, resumed the remaining bytes and independently checked the SHA-256 of all 491,400,032 bytes. Desktop transfer checks also cover servers refusing a range and discarding a partial file offline.
+- Ran two isolated [local render checks](render-devices.md#check-render-speed) with SD 1.5 on CPU at 256 × 256, seed 42 and two Euler steps. Both produced the same PNG digest. The jobs took 41.08 and 37.92 seconds including checkpoint verification. No physical GPU was available for these checks.
+- Tested the release workflow’s checks for a mismatched tag, unapproved revision, altered or missing asset and the [GitHub attestation input](attestations.md). The workflow runs only on manual dispatch.
 
 ## Installation checks
 
 | Environment | What the checks cover |
 | --- | --- |
 | Windows x64 | Verify Sandbox profile creation on a local drive without starting a guest, compile Setup, install to an empty per-user folder, compare staged and installed files, start the desktop with external access locked, uninstall and check removal. |
-| Intel Mac | Inspect both architectures in the universal desktop, verify ad-hoc signatures, mount the DMG read-only, copy the app, compare the copied files and links and start the copy. The runner’s IconServices process sometimes stalled on focus. When that specific stack was detected, the startup check retried with a visible, unfocused window. This fallback only applies to verification. |
+| Intel Mac | Inspect both architectures in the universal desktop, verify ad-hoc signatures, mount the DMG read-only, copy the app, compare the copied files and links and start the copy. The runner’s IconServices process sometimes stalled on focus. The check now retries in the foreground with Qt Fusion on detecting this specific stack. Only a second matching stall allows a visible, unfocused check. These fallbacks only apply to verification. |
 | Linux x86-64 | Inspect dynamic library dependencies, open Qt through X11 on a virtual display, extract the Debian package and portable archive, compare files and links and start the extracted applications. No system package installation as root was performed. |
 | All | Check for development files, test modules in the Python bundle, private data formats and generative weights. Verify packaging and source checksums. The startup check loads the actual desktop interface with a temporary profile. It cannot test all hardware or third-party services. |
 

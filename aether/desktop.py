@@ -40,6 +40,7 @@ ASSETS = {
     "/appearance.css": ("appearance.css", "text/css"),
     "/appearance.js": ("appearance.js", "text/javascript"),
     "/kit.js": ("kit.js", "text/javascript"),
+    "/chat-models.js": ("chat-models.js", "text/javascript"),
     "/studio-raster.js": ("studio-raster.js", "text/javascript"),
     "/studio-source.js": ("studio-source.js", "text/javascript"),
     "/studio-families.js": ("studio-families.js", "text/javascript"),

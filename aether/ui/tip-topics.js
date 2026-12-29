@@ -17,6 +17,7 @@ export const topics = {
   chatReady: [
     "Chat with your selection",
     "Use the model menu to switch models. Compare sends one prompt to several selected models.",
+    "Select the icons beside a chat for the full model names, where they ran and how many replies each contributed.",
     "Choose Session context to include recent messages with a local model. Cloud requests use the reviewed prompt.",
     "Press Enter to send or Shift+Enter for a new line. Save anything you need before you clear the session.",
   ],

@@ -6,6 +6,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Added
 
+- Assistant stacks model icons beside each chat. Select the stack to see the provider, exact model name, local or cloud status and reply count. Drafts and failed requests receive no model credit.
 - GitHub release staging now requests signed attestations for the eight desktop downloads, two edition-specific source ZIPs and the checksum list. The installation guide explains how to verify the signer and source commit. Windows and Mac publisher checks are unchanged.
 - Model library → Installed lists paused downloads. Review the original revision and remaining size to resume a supported file. Discard works offline. File sets reuse saved progress after review.
 - Model library → Hardware and Create studio can run a local image check with an installed checkpoint. Compare timings for the same model and size on available CPUs and GPUs, then apply a device and resolution in Studio. The check discards its image.

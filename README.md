@@ -30,6 +30,14 @@ Optional iOS and Android companion source projects in the Full source ZIP can ex
 
 For contributors, the [build guide](docs/build.md) explains how to run from source and build the two editions. A Git checkout defaults to Full.
 
+## See which model replied
+
+In **Assistant**, choose one model and send a message. Switching models for the next message keeps earlier replies labeled. Select the icons beside a chat to see the full names, local or cloud status and reply counts. Drafts and failed requests add no icons.
+
+Use **Compare** for separate replies to one prompt. **Committee** lets selected models review and combine answers.
+
+![Three separate messages answered by three different models in a fictional chat](docs/screenshots/stacked-chat.png)
+
 ## Follow along in the app
 
 Choose **Tips** in the top bar or press **F1**. Keep the panel open as you move between pages. The steps change with the active tab, model and generation mode. In Assistant, **Select model → Tips** shows how to connect a model without closing the menu. Press **Escape** to dismiss the panel. The instructions work offline and never read your prompts or drafts.
@@ -52,8 +60,9 @@ Keep **Model downloads** off after installation if you want to stay local. The [
 <summary>Chat with your selection</summary>
 
 1. Use the model menu to switch models. Compare sends one prompt to several selected models.
-2. Choose Session context to include recent messages with a local model. Cloud requests use the reviewed prompt.
-3. Press Enter to send or Shift+Enter for a new line. Save anything you need before you clear the session.
+2. Select the icons beside a chat for the full model names, where they ran and how many replies each contributed.
+3. Choose Session context to include recent messages with a local model. Cloud requests use the reviewed prompt.
+4. Press Enter to send or Shift+Enter for a new line. Save anything you need before you clear the session.
 
 </details>
 

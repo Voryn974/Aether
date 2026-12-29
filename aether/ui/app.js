@@ -2,6 +2,7 @@ import { comfyGuide, loraCatalog, publicResults } from "./adapters.js";
 import { loraFiles } from "./adapter-options.js";
 import { initStudio } from "./studio.js";
 import { initTips } from "./tips.js";
+import { answerSource, chatModels, modelMark, modelStack, sourceLabel } from "./chat-models.js";
 import { filePath, fileSets, setFor } from "./file-sets.js";
 import {
   setupPanel,
@@ -684,21 +685,36 @@ function prose(text) {
   );
   return outer;
 }
+function showChatModels(chat, sources) {
+  const list = stack(heading(chat.name));
+  for (const source of sources) {
+    list.append(
+      box(
+        "model-detail",
+        modelMark(source),
+        box(
+          "grow",
+          make("strong", "", source.model),
+          hint(source.name + " · " + (source.local ? "Local" : "Cloud")),
+        ),
+        chip(source.replies + (source.replies === 1 ? " reply" : " replies")),
+      ),
+    );
+  }
+  modal("Models used", list, [btn("Done", null, closeModal)]);
+}
 function sessions() {
   const s = $("sessions");
   s.replaceChildren();
   if (!chats.length) s.append(hint("No conversations yet"));
   for (const chat of chats) {
-    const open = btn(
-      null,
-      "chat",
-      () => {
-        switchChat(chat);
-      },
-      chat === current ? "current" : "",
-    );
-    const del = make("span", "delete", icon("close", 14));
-    del.title = "Delete chat";
+    const models = chatModels(chat.turns);
+    const item = box("session-entry" + (chat === current ? " current" : ""));
+    const open = btn(null, null, () => switchChat(chat), "session-open");
+    open.setAttribute("aria-current", chat === current ? "true" : "false");
+    const del = tool("Delete chat", "close");
+    del.className = "delete";
+    del.setAttribute("aria-label", "Delete chat · " + chat.name);
     del.onclick = async (e) => {
       e.stopPropagation();
       if (
@@ -718,9 +734,13 @@ function sessions() {
       }
       renderChat();
     };
-    open.append(make("span", "truncate", chat.name), del);
-    open.title = chat.name;
-    s.append(open);
+    open.append(make("span", "truncate", chat.name));
+    open.title = [chat.name, ...models.map(sourceLabel)].join("\n");
+    item.append(open);
+    if (models.length) item.append(modelStack(models, () => showChatModels(chat, models)));
+    else if (chat.turns.length) open.prepend(icon(chat.pending.length ? "clock" : "chat", 16));
+    item.append(del);
+    s.append(item);
   }
 }
 function renderChat() {
@@ -789,11 +809,7 @@ function newChat() {
 }
 $("new").onclick = newChat;
 document.addEventListener("keydown", (e) => {
-  if (
-    (e.ctrlKey || e.metaKey) &&
-    e.key.toLowerCase() === "n" &&
-    !document.querySelector("dialog[open]")
-  ) {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "n" && !document.querySelector("dialog[open]")) {
     e.preventDefault();
     newChat();
   }
@@ -923,12 +939,14 @@ async function send() {
   };
   for (const [index, target] of targets.entries()) {
     const control = {},
-      answer = { target },
+      answer = { target, source: answerSource(target, provider(target.provider), labelModel(target)) },
       out = box("waiting", "Thinking…");
-    const head = row(
-      icon(local(target.provider) ? "cube" : "cloud", 17),
-      box("grow truncate", provider(target.provider).name + " · " + labelModel(target)),
+    const model = box(
+      "grow truncate",
+      targets.length > 1 ? answer.source.model : answer.source.name + " · " + answer.source.model,
     );
+    model.title = sourceLabel(answer.source);
+    const head = row(modelMark(answer.source), model);
     const panel = box("answer", head, out);
     answers.append(panel);
     chat.pending.push(control);
@@ -958,6 +976,14 @@ async function send() {
       .then((result) => {
         answer.text = result.text;
         out.replaceWith(prose(answer.text));
+        if (targets.length > 1)
+          panel.append(
+            make(
+              "span",
+              "answer-host",
+              answer.source.name + (answer.source.local ? " · Local" : " · Cloud"),
+            ),
+          );
         if (answer.text.length <= 4000)
           head.append(
             tool("Open in speech studio", "wave", () => {
@@ -994,7 +1020,7 @@ async function send() {
           const scroll = $("messages").scrollTop;
           renderChat();
           $("messages").scrollTop = scroll;
-        }
+        } else if (chats.includes(chat)) sessions();
       });
   }
   chat.turns.push(turn);
