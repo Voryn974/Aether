@@ -1,0 +1,113 @@
+"""Packaging checks use tiny, inert fixtures. No network access or native build is needed."""
+
+import hashlib
+import io
+import re
+import tarfile
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from scripts import build
+
+
+class BuildTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.inside = self.root / "runtime"
+
+    def test_offline_archive_must_match_pinned_checksum(self):
+        filename = self.root / "example.zip"
+        filename.write_bytes(b"verified fixture")
+        url = "https://example.invalid/example.zip"
+        digest = hashlib.sha256(filename.read_bytes()).hexdigest()
+        with patch.object(build.urllib.request, "urlopen") as download:
+            self.assertEqual(build._archive(self.root, url, digest, False), filename)
+            filename.write_bytes(b"other file")
+            with self.assertRaisesRegex(ValueError, "mismatch"):
+                build._archive(self.root, url, digest, False)
+            download.assert_not_called()
+
+    def test_unexpected_engine_download_is_discarded(self):
+        data = io.BytesIO(b"different")
+        data.geturl = lambda: "https://example.invalid/example.zip"
+        with patch.object(build.urllib.request, "urlopen", return_value=data):
+            with self.assertRaisesRegex(ValueError, "Unexpected download"):
+                build._archive(self.root, data.geturl(), "0" * 64, True)
+        self.assertFalse(list(self.root.iterdir()))
+
+    def test_engine_installation_preserves_notices_and_limits_executables(self):
+        filename = self.root / "windows.zip"
+        with zipfile.ZipFile(filename, "w") as bundle:
+            for name in (
+                "llama-server.exe",
+                "llama-cli.exe",
+                "license/ggml.txt",
+                "llama-server-impl.dll",
+                "llama-bench-impl.dll",
+                "ggml-rpc.dll",
+                "ggml-cpu.dll",
+                "LICENSE",
+            ):
+                bundle.writestr("folder/" + name, b"inert fixture")
+        build._unpack(filename, self.inside, "llama-server")
+        self.assertEqual(
+            {f.name for f in self.inside.iterdir()},
+            {"llama-server.exe", "ggml.txt", "llama-server-impl.dll", "ggml-cpu.dll", "LICENSE"},
+        )
+
+    def test_posix_library_alias_is_materialized(self):
+        filename = self.root / "unix.tar.gz"
+        with tarfile.open(filename, "w:gz") as package:
+            for name in ("llama-server", "libllama.so.1.0"):
+                file = tarfile.TarInfo("release/" + name)
+                file.size = 4
+                package.addfile(file, io.BytesIO(b"test"))
+            alias = tarfile.TarInfo("release/libllama.so")
+            alias.type = tarfile.SYMTYPE
+            alias.linkname = "libllama.so.1.0"
+            package.addfile(alias)
+        build._unpack(filename, self.inside, "llama-server")
+        self.assertEqual((self.inside / "libllama.so").read_bytes(), b"test")
+        self.assertFalse((self.inside / "libllama.so").is_symlink())
+
+    def test_never_overwrites_a_previous_build(self):
+        marker = self.root / "existing"
+        marker.write_bytes(b"keep")
+        args = SimpleNamespace(output=self.root)
+        for command in (build.build, build.bootstrap):
+            with self.assertRaisesRegex(SystemExit, "preserved"):
+                command(args)
+            self.assertEqual(marker.read_bytes(), b"keep")
+
+    def test_mac_ocr_wheel_requires_macos_15_before_downloading(self):
+        with (
+            patch.object(build.platform, "system", return_value="Darwin"),
+            patch.object(
+                build.platform, "mac_ver", return_value=("14.7.1", (), "arm64")
+            ) as release,
+            patch.object(build.urllib.request, "urlopen") as download,
+            patch.object(build, "OCR", True),
+        ):
+            for command in (build.bootstrap, build.build):
+                with self.assertRaisesRegex(SystemExit, "macOS 15"):
+                    command(SimpleNamespace(output=self.root / "new"))
+            download.assert_not_called()
+            with patch.object(build, "OCR", False):
+                build._check_ocr_target()
+            release.return_value = ("15.0", (), "arm64")
+            build._check_ocr_target()
+
+    def test_target_archives_are_explicitly_versioned(self):
+        self.assertEqual(
+            set(build.ARCHIVES), {("Linux", "x86_64"), ("Windows", "amd64"), ("Darwin", "arm64")}
+        )
+        for target in build.ARCHIVES.values():
+            self.assertEqual(len(target), 2)
+            for name, digest in target:
+                self.assertNotIn("latest", name)
+                self.assertIsNotNone(re.fullmatch("[a-f0-9]{64}", digest))
+                self.assertEqual(name, Path(name).name)

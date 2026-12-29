@@ -1,0 +1,613 @@
+"""Local application boundary. Network permission is checked before each submission."""
+
+from __future__ import annotations
+
+import threading
+import time
+from collections import deque
+from pathlib import Path
+
+from . import __version__, generation, models
+from .appearance import DEFAULTS, AppearanceStore
+from .committee import Committee
+from .edition import FULL
+from .groups import ModelGroups
+from .inbox import SERVICES, Inbox
+from .instructions import Instructions
+from .jobs import Jobs
+from .paper import PaperJournal
+from .validation import field, flag
+from .vault import Vault
+
+
+class Workspace:
+    """A single session. Model files, saved preferences and planner entries are local."""
+
+    def __init__(self, root: Path, *, isolated=False, offline=False, data_root: Path | None = None):
+        self.appearance = AppearanceStore(data_root)
+        self.vault = Vault()
+        self.paper = PaperJournal(data_root)
+        self.instructions = Instructions(data_root)
+        if FULL:
+            from .planner import Planner
+
+            self.planner = Planner(data_root)
+        self.hub = models.ModelHub(root)
+        self.committee = Committee(self.hub)
+        self.isolated = isolated
+        self.locked = isolated or offline
+        self.cloud = self.downloads = self.inbox_enabled = self.markets = False
+        self.keys = {}
+        self.providers = {
+            "diffusion": {
+                "id": "diffusion",
+                "name": "On-device image",
+                "local": True,
+                "modes": {"image": []},
+                "voices": [],
+            }
+        }
+        self.providers.update({p["id"]: p for p in generation.providers()})
+        self.groups = ModelGroups(data_root, self.providers)
+        self._defaults = {
+            uid: p["modes"]["chat"].copy()
+            for uid, p in self.providers.items()
+            if not p["local"] and "chat" in p["modes"]
+        }
+        self._refresh_effort()
+        self.lock = threading.RLock()
+        self.jobs = Jobs(self.lock)
+        self.inbox = Inbox(self.jobs)
+        self.events = deque(maxlen=50)
+        self.closed = False
+        self._audit("Aether", "Started with external access off")
+
+    def _refresh_effort(self):
+        for uid in self._defaults:
+            p = self.providers[uid]
+            p["effort"] = {
+                model: generation.effort_levels(uid, model) for model in p["modes"]["chat"]
+            }
+
+    def _reset_models(self, uid):
+        if uid in self._defaults:
+            self.providers[uid]["modes"]["chat"] = self._defaults[uid].copy()
+        self._refresh_effort()
+
+    def _models(self, action, p):
+        uid = field(p, "provider")
+        if not self.cloud or uid not in self._defaults or uid not in self.keys:
+            raise ValueError("Connect a cloud API key first.")
+        provider = self.providers[uid]
+        if action == "cloud-model-add":
+            model = field(p, "model", 128)
+            generation.validate_chat_model(uid, model)
+            options = provider["modes"]["chat"]
+            if model not in options:
+                if len(options) >= 600:
+                    raise ValueError("The model list is full. Reset the list before adding more.")
+                options.append(model)
+            self._refresh_effort()
+            return self._state()
+        if action == "cloud-model-reset":
+            self._reset_models(uid)
+            return self._state()
+        if p.get("confirm") != uid:
+            raise ValueError("Confirm the provider lookup first.")
+        key = self.keys[uid]
+
+        def lookup(report, cancelled):
+            report(0, "Checking available chat models…")
+            names = generation.cloud_models(uid, key, cancelled)
+            with self.lock:
+                if cancelled() or self.closed or not self.cloud or self.keys.get(uid) != key:
+                    raise ValueError("Permission changed. Refresh the list again.")
+                provider["modes"]["chat"] = list(
+                    dict.fromkeys([*provider["modes"]["chat"], *names])
+                )[:600]
+                self._refresh_effort()
+            return {"found": len(names)}
+
+        ticket = self.jobs.submit("models", "cloud", lookup)
+        self._audit(provider["name"], "Chat model list requested")
+        return {"id": ticket}
+
+    def _audit(self, where, event):
+        self.events.appendleft({"time": time.strftime("%H:%M:%S"), "where": where, "event": event})
+
+    def _state(self):
+        return {
+            "version": __version__,
+            "full": FULL,
+            "isolated": self.isolated,
+            "locked": self.locked,
+            "cloud": self.cloud,
+            "downloads": self.downloads,
+            "inbox": self.inbox_enabled,
+            "markets": self.markets,
+            "keys": list(self.keys),
+            "providers": list(self.providers.values()),
+            "running": self.hub.running(),
+            "events": list(self.events),
+        }
+
+    def _policy(self, p):
+        if not p or set(p).difference({"cloud", "downloads", "inbox", "markets"}):
+            raise ValueError("Choose a network permission.")
+        cloud = flag(p, "cloud") if "cloud" in p else self.cloud
+        downloads = flag(p, "downloads") if "downloads" in p else self.downloads
+        inbox = flag(p, "inbox") if "inbox" in p else self.inbox_enabled
+        markets = flag(p, "markets") if "markets" in p else self.markets
+        if self.locked and (cloud or downloads or inbox or markets):
+            raise ValueError("External access is locked for this launch.")
+        if not cloud:
+            self.keys.clear()
+            for uid in self._defaults:
+                self._reset_models(uid)
+            self.jobs.revoke("cloud")
+        if not downloads:
+            self.jobs.revoke("downloads")
+        if not inbox:
+            self.inbox.close()
+        if not markets:
+            self.jobs.revoke("markets")
+        self.markets = markets
+        self.cloud, self.downloads, self.inbox_enabled = cloud, downloads, inbox
+        self._audit(
+            "Aether",
+            f"Cloud {'on' if cloud else 'off'} · Downloads {'on' if downloads else 'off'} · Inbox {'on' if inbox else 'off'} · Markets {'on' if markets else 'off'}",
+        )
+        return self._state()
+
+    def _key(self, p):
+        provider = field(p, "provider")
+        if not self.cloud or provider not in self.providers or self.providers[provider]["local"]:
+            raise ValueError("Enable cloud access and choose a cloud provider first.")
+        key = p.get("key")
+        if key == "":
+            self.keys.pop(provider, None)
+        else:
+            key = field(p, "key", 2048)
+            if not key.isascii() or not key.isprintable() or " " in key:
+                raise ValueError("Please check the API key.")
+            self.keys[provider] = key
+        self._reset_models(provider)
+        self._audit(
+            self.providers[provider]["name"], "Session key set" if key else "Session key removed"
+        )
+        return self._state()
+
+    def _generate(self, p):
+        provider = field(p, "provider")
+        info = self.providers.get(provider)
+        mode = field(p, "mode")
+        if not info or mode not in info["modes"]:
+            raise ValueError("Choose a supported provider and format.")
+        model = field(p, "model")
+        limit = 32768
+        if mode in ("speech", "video"):
+            limit = 4000
+        elif provider == "diffusion":
+            limit = 4096
+        elif provider == "llama":
+            limit = 6000
+        prompt = field(p, "prompt", limit)
+        local = info["local"]
+        key = ""
+        opts = p.get("options", {})
+        if not isinstance(opts, dict):
+            raise ValueError("Invalid settings.")
+        request = {
+            "provider": provider,
+            "mode": mode,
+            "model": model,
+            "prompt": prompt,
+            "options": {},
+        }
+        if provider in ("llama", "diffusion") and self.jobs.active("committee"):
+            raise ValueError("Wait for the local committee to finish first.")
+        if provider == "comfy":
+            request["options"] = {
+                k: v
+                for k, v in opts.items()
+                if k in {"width", "height", "steps", "seed", "cfg", "negative", "workflow"}
+            }
+        if provider == "diffusion":
+            if p.get("confirm") != model:
+                raise ValueError("Confirm the local image model before rendering.")
+            request["options"] = {
+                k: v
+                for k, v in opts.items()
+                if k in {"width", "height", "steps", "seed", "cfg", "negative"}
+            }
+        if mode == "speech" and "voice" in opts:
+            request["options"]["voice"] = opts["voice"]
+        if not local:
+            if not self.cloud:
+                raise ValueError("Cloud access is off.")
+            if model not in info["modes"][mode]:
+                raise ValueError("Choose a listed cloud model.")
+            if p.get("confirm") != provider:
+                raise ValueError("Confirm this cloud request before sending.")
+            if provider not in self.keys:
+                raise ValueError("Add a session key in Privacy before continuing.")
+            if mode == "chat" and opts.get("effort", "default") != "default":
+                effort = opts.get("effort")
+                if not isinstance(effort, str) or effort not in info.get("effort", {}).get(
+                    model, []
+                ):
+                    raise ValueError("Unsupported effort level. Choose Default for this model.")
+                request["options"]["effort"] = effort
+            key = self.keys[provider]
+        elif provider == "llama":
+            if not self.hub.running() or self.jobs.active("runtime"):
+                raise ValueError("Start a downloaded GGUF in Model library first.")
+            key = self.hub.local_key()
+        if local and mode == "chat":
+            if p.get("structured") is True:
+                request["structured"] = True
+            if FULL and p.get("structured") == "meal":
+                request["structured"] = "meal"
+            history = p.get("history", [])
+            if not isinstance(history, list) or len(history) > 12:
+                raise ValueError("Too many messages.")
+            request["history"] = [
+                {"role": h["role"], "content": field(h, "content", 32768)}
+                for h in history
+                if isinstance(h, dict) and h.get("role") in ("user", "assistant")
+            ]
+
+        def generate(report, cancelled):
+            if provider == "diffusion":
+                from . import diffusion
+
+                report(0, "Verifying the checkpoint…")
+
+                def verified(percent):
+                    report(percent * 0.0015, f"Verifying checkpoint · {percent}%")
+
+                with self.hub.image_model(model, cancelled, verified) as (executable, checkpoint):
+                    return diffusion.generate(
+                        executable, checkpoint, prompt, request["options"], report, cancelled
+                    )
+            return generation.generate(request, api_key=key, progress=report, cancelled=cancelled)
+
+        uid = self.jobs.submit(
+            "chat" if mode == "chat" else "media", "" if local else "cloud", generate
+        )
+        self._audit(info["name"], f"{'Local' if local else 'Cloud'} · {mode} request")
+        return {"id": uid}
+
+    def _transfer(self, action, p):
+        if not self.downloads:
+            raise ValueError("Model downloads are off. Enable them in Privacy.")
+        if action == "lookup":
+            repo = field(p, "repo")
+
+            def lookup(report, cancelled):
+                report(0, "Checking Hugging Face…")
+                return {"files": self.hub.lookup(repo, cancelled)}
+
+            uid = self.jobs.submit(action, "downloads", lookup)
+        else:
+            model_id = field(p, "id")
+            if p.get("confirm") != model_id:
+                raise ValueError("Review the file before downloading.")
+
+            def download(report, cancelled):
+                def update(current, total):
+                    report(current / total if total else 0, f"{current / 1048576:.1f} MiB received")
+
+                return self.hub.download(model_id, update, cancelled)
+
+            uid = self.jobs.submit(action, "downloads", download)
+        self._audit("Hugging Face", "Repository lookup" if action == "lookup" else "Model download")
+        return {"id": uid}
+
+    def _committee(self, p):
+        if any(
+            self.jobs.active(channel) for channel in ("runtime", "committee", "media", "download")
+        ):
+            raise ValueError("Finish the current model, download or media task first.")
+        # Cloud jobs do not hold a managed local model.
+        if any(job.outbound != "cloud" for job in self.jobs.active("chat")):
+            raise ValueError("Wait for the local chat to finish.")
+        ids = p.get("ids")
+        strategy = field(p, "strategy")
+        prompt = field(p, "prompt", 6000)
+        release = p.get("release", "")
+        if not ids or p.get("confirm") != ids:
+            raise ValueError("Confirm the local committee members before running them.")
+        structured = p.get("structured", False)
+        if structured is not False and (
+            not FULL
+            or not isinstance(ids, list)
+            or len(ids) != 1
+            or "memberPrompts" in p
+            or (structured is not True and structured != "meal")
+        ):
+            raise ValueError("Structured drafts require one local planner model.")
+        self.committee.validate(ids, strategy, release)
+        if "memberPrompts" in p:
+            prompts = p["memberPrompts"]
+            if not isinstance(prompts, dict) or set(prompts) != set(ids):
+                raise ValueError("Review the prompt and role for each local member.")
+            prompt = {uid: field(prompts, uid, 6000) for uid in ids}
+
+        # Only a planner draft needs an output schema. Normal Committee
+        # rounds and other writing tasks use free-form chat.
+        options = {"structured": structured} if structured else {}
+
+        def run(report, cancelled):
+            return self.committee.run(ids, strategy, release, prompt, report, cancelled, **options)
+
+        uid = self.jobs.submit("committee", "", run)
+        self._audit("Committee", f"{len(ids)} local models · {strategy}")
+        return {"id": uid}
+
+    def _runtime(self, action, p):
+        if self.jobs.active("committee"):
+            raise ValueError("Wait for the local committee to finish first.")
+        if self.jobs.active("runtime") or self.jobs.active("chat"):
+            raise ValueError("Wait for the current model or chat to finish.")
+        if action == "stop":
+            if "expected" in p and p["expected"] != (self.hub.running() or {}).get("id"):
+                raise ValueError("The active model changed. Review your selection.")
+            self.hub.stop()
+            self._audit("llama.cpp", "Stopped")
+            return self._state()
+        uid = field(p, "id")
+        if p.get("confirm") != uid:
+            raise ValueError("Review this model first.")
+        if action == "remove":
+            if self.jobs.active("download"):
+                raise ValueError("Wait for the current download to finish.")
+            result = self.hub.remove(uid)
+            self._audit("Library", "Model removed")
+            return result
+
+        def start(report, cancelled):
+            def verified(percent):
+                if percent < 100:
+                    report(percent * 0.005, f"Verifying chat model · {percent}%")
+                else:
+                    report(0.5, "Loading and testing this model…")
+
+            report(0, "Verifying chat model…")
+            return self.hub.start(uid, cancelled, verified)
+
+        job = self.jobs.submit("runtime", "", start)
+        self._audit("llama.cpp", "Local model test")
+        return {"id": job}
+
+    def _market_news(self, p):
+        from . import headlines
+
+        if self.locked or not self.markets:
+            raise ValueError("Market data is off. Enable it in Privacy & keys.")
+        if set(p) - {"confirm", "proxy"} or p.get("confirm") is not True:
+            raise ValueError("Confirm the public headline source first.")
+        route = {"proxy": True} if "proxy" in p and flag(p, "proxy") else {}
+
+        def read(report, cancelled):
+            report(0, "Reading the latest headlines…")
+            return headlines.read_headlines(cancelled, **route)
+
+        uid = self.jobs.submit("headlines", "markets", read)
+        self._audit("Markets", "Public headlines requested")
+        return {"id": uid}
+
+    def _market_fetch(self, p):
+        from . import market
+
+        if not self.markets or self.locked:
+            raise ValueError("Market data is off. Enable it in Privacy & keys.")
+        if p.get("confirm") is not True:
+            raise ValueError("Confirm the public data sources and symbols first.")
+        if set(p) - {"symbols", "interval", "sentiment", "confirm", "proxy"}:
+            raise ValueError("Unexpected market request options.")
+        route = {"proxy": True} if "proxy" in p and flag(p, "proxy") else {}
+        symbols, interval, sentiment = p.get("symbols"), p.get("interval"), p.get("sentiment")
+        market.validate_request(symbols, interval, sentiment)
+
+        def fetch(report, cancelled):
+            report(0, "Reading public market data…")
+            return market.fetch(symbols, interval, sentiment, cancelled, **route)
+
+        uid = self.jobs.submit("markets", "markets", fetch)
+        self._audit("Markets", "Public market data requested")
+        return {"id": uid}
+
+    def dispatch(self, action, p):
+        if not isinstance(p, dict):
+            raise ValueError("Expected an object.")
+        if self.closed:
+            raise ValueError("Session ended.")
+        if action == "paper" or action.startswith("paper-"):
+            return self.paper.handle(action, p)
+        if action == "vault-sync":
+            return self.vault.sync()
+        if action == "vault-disconnect":
+            return self.vault.close()
+        if action == "vault-note":
+            return self.vault.read(field(p, "id", 32), inline=True)
+        if action == "vault-search":
+            return self.vault.search(p.get("query", ""))
+        if action in ("vault-link-preview", "vault-link"):
+            source, target = field(p, "source", 32), field(p, "target", 32)
+            if action == "vault-link-preview":
+                if set(p) != {"source", "target"}:
+                    raise ValueError("Choose two indexed notes to review the link.")
+                return self.vault.link_preview(source, target)
+            if set(p) != {"source", "target", "version", "confirm"} or p["confirm"] is not True:
+                raise ValueError("Review and confirm the note link first.")
+            return self.vault.add_link(source, target, field(p, "version", 32))
+        if action in ("market-symbols", "market-sample", "market-csv"):
+            from . import market
+
+            if action == "market-symbols":
+                return {"symbols": list(market.SYMBOLS)}
+            symbol, interval = field(p, "symbol", 12), field(p, "interval", 4)
+            if action == "market-csv":
+                return market.parse_csv(symbol, interval, field(p, "text", 65536))
+            return market.sample(symbol, interval)
+        if action == "instructions":
+            return self.instructions.read()
+        if action == "instructions-save":
+            return self.instructions.save(p)
+        if action == "instructions-reset":
+            if p.get("confirm") is not True:
+                raise ValueError("Confirm deleting the saved instructions.")
+            return self.instructions.reset()
+        if action == "appearance":
+            return {"preferences": self.appearance.read(), "defaults": DEFAULTS.copy()}
+        if action == "appearance-save":
+            self.appearance.save(p)
+            return {}
+        if action == "appearance-reset":
+            if p.get("confirm") is not True:
+                raise ValueError("Confirm resetting appearance.")
+            return self.appearance.reset()
+        if FULL and (action.startswith("planner") or action.startswith("nutrition")):
+            from .planner_api import handle
+
+            return handle(self.planner, action, p)
+        if FULL and action == "label-parse":
+            from .label_parser import parse_label
+
+            return parse_label(field(p, "text", 16000))
+        if FULL and action == "label-scan":
+            from .label_scan import scan_label
+
+            return scan_label(p)
+        if action == "committee-groups":
+            return self.groups.read()
+        if action == "committee-groups-save":
+            return self.groups.save(p)
+        if action == "committee-plan":
+            return self.committee.plan(p.get("ids"))
+        if action == "library":
+            return {
+                "hardware": self.hub.hardware(),
+                "catalog": self.hub.catalog(),
+                "inventory": self.hub.inventory(),
+                "running": self.hub.running(),
+            }
+        if action == "discover":
+            provider = field(p, "provider")
+            if provider not in self.providers or not self.providers[provider]["local"]:
+                raise ValueError("Only local runtimes support discovery.")
+            if provider == "diffusion":
+                return {
+                    "models": [
+                        i["id"]
+                        for i in self.hub.inventory()
+                        if i["kind"] == "image" and i["category"] == "checkpoints"
+                    ]
+                }
+            if provider == "llama":
+                return {"models": ["aether-local"] if self.hub.running() else []}
+            return {"models": generation.discover(provider)}
+        if action == "templates":
+            return generation.templates(self.hub.inventory())
+        with self.lock:
+            if self.closed:
+                raise ValueError("Session ended.")
+            if action == "state":
+                return self._state()
+            if action == "lock":
+                if p.get("confirm") is not True:
+                    raise ValueError("Confirm the session lock.")
+                self.locked = True
+                return self._policy(
+                    {"cloud": False, "downloads": False, "inbox": False, "markets": False}
+                )
+            if action == "privacy":
+                return self._policy(p)
+            if action == "key":
+                return self._key(p)
+            if action in ("cloud-model-add", "cloud-model-reset", "cloud-model-list"):
+                return self._models(action, p)
+            if action == "market-news":
+                return self._market_news(p)
+            if action == "market-fetch":
+                return self._market_fetch(p)
+            if action.startswith("inbox-"):
+                if not self.inbox_enabled or self.locked:
+                    raise ValueError("Inbox connections are off.")
+                if action == "inbox-connect":
+                    result = self.inbox.connect(p)
+                    self._audit(SERVICES[result["service"]], "Read-only Inbox connection created")
+                    return result
+                if action == "inbox-disconnect":
+                    return self.inbox.disconnect(p)
+                if action == "inbox-poll":
+                    return self.inbox.poll(p)
+                if action == "inbox-status":
+                    return self.inbox.status(p)
+            if action == "committee-run":
+                return self._committee(p)
+            if action == "generate":
+                return self._generate(p)
+            if action == "download" and self.jobs.active("committee"):
+                raise ValueError("Wait for the local committee to finish first.")
+            if action in ("lookup", "download"):
+                return self._transfer(action, p)
+            if action in ("start", "stop", "remove"):
+                return self._runtime(action, p)
+            if action == "market-status":
+                uid = field(p, "id")
+                if self.jobs.get(uid).channel != "markets":
+                    raise ValueError("Choose a market data request.")
+                return self.jobs.status(uid)
+            if action == "status":
+                uid = field(p, "id")
+                if self.jobs.get(uid).channel == "inbox":
+                    raise ValueError("Use the Inbox connection to collect this result.")
+                return self.jobs.status(uid)
+            if action == "media":
+                return self.jobs.media(field(p, "id"))
+            if action == "cancel":
+                self.jobs.cancel(field(p, "id"))
+                return {}
+            if action == "clear":
+                self.vault.close()
+                self.jobs.revoke("")
+                self._policy({"cloud": False, "downloads": False, "inbox": False, "markets": False})
+                for uid in list(self.jobs.tasks):
+                    self.jobs.cancel(uid)
+                self.hub.stop()
+                self.events.clear()
+                return self._state()
+        raise ValueError("Unknown action.")
+
+    def reset_permissions(self):
+        with self.lock:
+            if not self.closed and (
+                self.cloud or self.downloads or self.inbox_enabled or self.markets
+            ):
+                self._policy({"cloud": False, "downloads": False, "inbox": False, "markets": False})
+                return True
+        return False
+
+    def expire(self):
+        with self.lock:
+            self.jobs.prune()
+
+    def close(self):
+        with self.lock:
+            self.closed = True
+            self.vault.close()
+            self.inbox.close()
+            self.keys.clear()
+            threads = []
+            for job in self.jobs.tasks.values():
+                job.stop.set()
+                if job.thread:
+                    threads.append(job.thread)
+        self.committee.stop()
+        for thread in threads:
+            thread.join(timeout=1)
+        self.hub.stop()
+        if FULL:
+            self.planner.close()

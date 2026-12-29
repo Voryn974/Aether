@@ -1,0 +1,14 @@
+* text=auto
+*.py text eol=lf
+*.js text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+*.md text eol=lf
+*.png binary
+*.ico binary
+*.icns binary
+*.woff2 binary
+# Keep upstream notices exactly as distributed.
+notices/*.txt -text -whitespace
+aether/ui/Manrope-LICENSE.txt -text -whitespace
+*.traineddata binary

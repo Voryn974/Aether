@@ -1,0 +1,141 @@
+// Run with node --test tests/schedule_parser.test.mjs (Node 22.7 or newer).
+import test from "node:test";
+import assert from "node:assert/strict";
+import { parseEvents, parseEvent, relativeDate } from "../aether/ui/schedule-parser.js";
+
+const base = "2026-12-29"; // Tuesday
+const quick = (text, day = base) =>
+  parseEvents(text, day).map((item) => [item.name, item.day, item.time, item.end]);
+
+test("the reviewed event has the same shape as manually entered tasks", () => {
+  assert.deepEqual(parseEvent("Please remind me to call the dentist tomorrow at 10am", base), {
+    kind: "event",
+    name: "call the dentist",
+    day: "2026-12-30",
+    time: "10:00",
+    end: "",
+    done: false,
+    note: "",
+  });
+});
+test("multiple actions with separate times, including independent clauses", () => {
+  assert.deepEqual(quick("Call a friend at 10am and go to gym at 3pm"), [
+    ["Call a friend", base, "10:00", ""],
+    ["go to gym", base, "15:00", ""],
+  ]);
+  assert.deepEqual(quick("Call at 6 p.m., gym at 8, and submit proposal at 9:30pm"), [
+    ["Call", base, "18:00", ""],
+    ["gym", base, "08:00", ""],
+    ["submit proposal", base, "21:30", ""],
+  ]);
+  assert.deepEqual(quick("Visit the museum at noon, 4pm return books"), [
+    ["Visit the museum", base, "12:00", ""],
+    ["return books", base, "16:00", ""],
+  ]);
+});
+test("dates carry forward but each relative term uses the selected day", () => {
+  assert.deepEqual(quick("Pay rent tomorrow, then buy fruit; dinner in 3 days at 7pm"), [
+    ["Pay rent", "2026-12-30", "", ""],
+    ["buy fruit", "2026-12-30", "", ""],
+    ["dinner", "2027-01-01", "19:00", ""],
+  ]);
+  assert.deepEqual(quick("Tomorrow, call at 3 then go out at 6pm and rest on Thursday"), [
+    ["call", "2026-12-30", "03:00", ""],
+    ["go out", "2026-12-30", "18:00", ""],
+    ["rest", "2026-12-31", "", ""],
+  ]);
+  assert.deepEqual(quick("Submit today and check tomorrow"), [
+    ["Submit", base, "", ""],
+    ["check", "2026-12-30", "", ""],
+  ]);
+  assert.deepEqual(quick("Friday, review at 14:30 and file at 16:00"), [
+    ["review", "2027-01-01", "14:30", ""],
+    ["file", "2027-01-01", "16:00", ""],
+  ]);
+});
+test("single relative anchors are safe to apply to a model suggestion", () => {
+  assert.equal(relativeDate("walk tomorrow", base), "2026-12-30");
+  assert.equal(relativeDate("Go the day after tomorrow", base), "2026-12-31");
+  assert.equal(relativeDate("Call yesterday and today", base), "");
+  assert.equal(relativeDate("Call tomorrow and on Friday", base), "");
+  assert.equal(relativeDate("Next month", base), "");
+});
+test("relative weekdays and explicit dates cross month and year boundaries", () => {
+  for (const [when, expected] of [
+    ["today", base],
+    ["yesterday", "2026-12-28"],
+    ["in 4 days", "2027-01-02"],
+    ["this Tuesday", base],
+    ["next Tuesday", "2027-01-05"],
+    ["last Tuesday", "2026-12-22"],
+    ["on Friday", "2027-01-01"],
+    ["on Thu", "2026-12-31"],
+    ["on 2027-04-30", "2027-04-30"],
+    ["March 15", "2027-03-15"],
+    ["15th Mar", "2027-03-15"],
+    ["March 15th, 2026", "2026-03-15"],
+    ["on Friday, March 12, 2027", "2027-03-12"],
+    ["Feb 29", "2028-02-29"],
+  ])
+    assert.deepEqual(quick("Lunch " + when + " at noon"), [["Lunch", expected, "12:00", ""]], when);
+});
+test("noon, midnight and short ranges", () => {
+  for (const [when, start, end] of [
+    ["at noon", "12:00", ""],
+    ["at midnight", "00:00", ""],
+    ["at 12am", "00:00", ""],
+    ["at 12pm", "12:00", ""],
+    ["tonight at 7", "19:00", ""],
+    ["at 7 pm", "19:00", ""],
+    ["at 7 p.m.", "19:00", ""],
+    ["from 8 to 9:30", "08:00", "09:30"],
+    ["11-1pm", "11:00", "13:00"],
+    ["11am to 1", "11:00", "13:00"],
+    ["3:15–5pm", "15:15", "17:00"],
+    ["12-1 pm", "12:00", "13:00"],
+    ["noon until 2:30pm", "12:00", "14:30"],
+    ["from 9:30 a.m. to noon", "09:30", "12:00"],
+    ["07:00—08:00", "07:00", "08:00"],
+  ])
+    assert.deepEqual(quick("Meeting " + when), [["Meeting", base, start, end]], when);
+});
+test("preserve unrelated numbers and conjunctions in titles", () => {
+  for (const title of [
+    "Review sections 1-3",
+    "Buy milk and eggs",
+    "Buy 2 tickets",
+    "Collect 1/2 day pass",
+    "Review version 12",
+  ]) {
+    assert.deepEqual(quick(title), [[title, base, "", ""]], title);
+  }
+  assert.deepEqual(quick("Pick up bread and milk at 8am"), [
+    ["Pick up bread and milk", base, "08:00", ""],
+  ]);
+});
+test("request a correction for impossible or conflicting inputs", () => {
+  for (const invalid of [
+    "Feb 30",
+    "April 31",
+    "on 2026-12-99",
+    "on 15/04/2027",
+    "Thursday 2027-01-01",
+    "today tomorrow",
+    "at 0pm",
+    "at 13pm",
+    "at 24:10",
+    "at 12:72",
+    "at 29",
+    "at 9:5",
+    "from 11pm to 1am",
+    "at noon at 2pm",
+  ]) {
+    assert.throws(() => quick("Meet " + invalid), Error, invalid);
+  }
+});
+test("civil dates have the same result across daylight saving changes", () => {
+  assert.deepEqual(quick("Breakfast tomorrow at 8am", "2026-03-08"), [
+    ["Breakfast", "2026-03-09", "08:00", ""],
+  ]);
+  assert.deepEqual(quick("Meet tomorrow at 10am", "2026-11-01"), [["Meet", "2026-11-02", "10:00", ""]]);
+});

@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="1600" height="1000">
+  <title>Silk</title>
+  <defs>
+    <linearGradient id="ground" x1=".07" x2=".94" y2=".7">
+      <stop stop-color="#8294eb"/>
+      <stop offset=".21" stop-color="#bfd3fe"/>
+      <stop offset=".56" stop-color="#f8eaff"/>
+      <stop offset="1" stop-color="#c79bec"/>
+    </linearGradient>
+    <radialGradient id="cyan">
+      <stop stop-color="#a2ffff"/>
+      <stop offset=".43" stop-color="#a0efff" stop-opacity=".79"/>
+      <stop offset="1" stop-color="#8ddaef" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="pearl">
+      <stop stop-color="#fff"/>
+      <stop offset=".39" stop-color="#fff6fe" stop-opacity=".92"/>
+      <stop offset=".77" stop-color="#fbddff" stop-opacity=".4"/>
+      <stop offset="1" stop-color="#f7ceff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="upper" x1=".35" y1=".21" x2=".68" y2=".6">
+      <stop stop-color="#6682de"/>
+      <stop offset=".3" stop-color="#91befb"/>
+      <stop offset=".64" stop-color="#c2e8ff"/>
+      <stop offset="1" stop-color="#f7efff" stop-opacity=".18"/>
+    </linearGradient>
+    <linearGradient id="sweep" x1=".19" y1=".1" x2=".27" y2=".98">
+      <stop stop-color="#7150bd"/>
+      <stop offset=".21" stop-color="#a789e7"/>
+      <stop offset=".46" stop-color="#c5bcff"/>
+      <stop offset=".81" stop-color="#d8f0ff"/>
+      <stop offset="1" stop-color="#f6dbff"/>
+    </linearGradient>
+    <linearGradient id="fold" x1=".29" y1=".86" x2=".7" y2=".18">
+      <stop stop-color="#867fe9"/>
+      <stop offset=".3" stop-color="#b2a4ff"/>
+      <stop offset=".51" stop-color="#ced3ff"/>
+      <stop offset=".75" stop-color="#deefff"/>
+      <stop offset=".95" stop-color="#fffbff"/>
+    </linearGradient>
+    <linearGradient id="under" x1=".4" y1=".2" x2=".6" y2=".8">
+      <stop stop-color="#808ddf"/>
+      <stop offset=".49" stop-color="#9887ea"/>
+      <stop offset=".8" stop-color="#a7a5f3"/>
+      <stop offset="1" stop-color="#badaff"/>
+    </linearGradient>
+    <linearGradient id="rose" x1=".42" y1=".27" x2=".65" y2=".83">
+      <stop stop-color="#fff"/>
+      <stop offset=".27" stop-color="#edeaff"/>
+      <stop offset=".55" stop-color="#e8c5ff"/>
+      <stop offset=".8" stop-color="#cc9eed"/>
+      <stop offset="1" stop-color="#8f91e8"/>
+    </linearGradient>
+    <linearGradient id="tide" x1=".28" y1=".29" x2=".55" y2=".89">
+      <stop stop-color="#80b9f9"/>
+      <stop offset=".22" stop-color="#b8e3ff"/>
+      <stop offset=".52" stop-color="#e7e7ff"/>
+      <stop offset=".79" stop-color="#d9c4ff"/>
+      <stop offset="1" stop-color="#a29aea"/>
+    </linearGradient>
+    <linearGradient id="gleam" x1=".12" y1=".74" x2=".84" y2=".12">
+      <stop stop-color="#fff" stop-opacity="0"/>
+      <stop offset=".2" stop-color="#fdfaff"/>
+      <stop offset=".48" stop-color="#eee5ff" stop-opacity=".62"/>
+      <stop offset=".67" stop-color="#fff"/>
+      <stop offset="1" stop-color="#c1e8fc" stop-opacity=".4"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1=".34" y1=".2" x2=".59" y2=".82">
+      <stop stop-color="#f9d2ff"/>
+      <stop offset=".31" stop-color="#bec4ff"/>
+      <stop offset=".54" stop-color="#a4e4ff"/>
+      <stop offset=".85" stop-color="#ecf4ff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#ground)" d="M0 0H1600V1000H0Z"/>
+  <ellipse fill="url(#cyan)" cx="343" cy="614" rx="871" ry="658"/>
+  <ellipse fill="url(#pearl)" cx="1110" cy="108" rx="698" ry="611"/>
+
+  <!-- A loop turning in and out of the upper corner. -->
+  <path fill="url(#upper)" d="M-95 -96H995C498 -60 710 414 224 537Q18 582 -95 673Z"/>
+  <path fill="url(#sweep)" opacity=".61" d="M-104 -16H660C364 53 424 220 245 320S-13 456 -104 547Z"/>
+  <path fill="url(#fold)" opacity=".76" d="M774 -63C564 40 698 262 432 460S163 524 -48 763V907C-1 532 306 683 525 397S559 92 774 -63"/>
+  <g stroke="url(#gleam)" stroke-width="1.4" fill="none">
+    <path d="M-16 652C232 468 319 586 511 360S585 75 774 -64"/>
+    <path d="M-16 617C231 453 307 571 501 348S582 69 770 -64"/>
+    <path d="M-16 585C228 443 301 553 491 339S579 63 766 -64"/>
+    <path d="M-16 555C225 429 278 540 475 329S573 55 762 -64"/>
+    <path d="M-16 533C223 409 259 526 461 322S567 46 758 -64"/>
+    <path d="M-16 516C220 394 247 513 448 316S562 38 754 -64"/>
+    <path d="M-16 502C217 381 237 501 437 311S555 31 750 -64"/>
+  </g>
+
+  <!-- The first crest catches cool sky light. -->
+  <path fill="url(#sweep)" d="M-62 591C269 9 660 1034 1150 342C1325 95 1449 -68 1683 -86V1084H-62Z"/>
+  <path fill="url(#under)" d="M-55 638C322 5 690 1133 1220 353C1382 112 1539 -26 1682 25V1052H-55Z"/>
+  <path fill="url(#fold)" d="M-84 806C396 15 680 1162 1203 382C1372 129 1509 7 1636 18V1029H-84Z"/>
+  <path fill="url(#cyan)" opacity=".69" d="M-98 832C493 222 795 1135 1181 417Q1337 72 1642 95V1061H-98Z"/>
+  <path fill="url(#sheen)" opacity=".79" d="M-66 606C268 -7 660 1034 1150 342C1325 95 1449 -68 1683 -86C1263 -14 1232 671 777 619C483 583 212 187 -66 606Z"/>
+  <path fill="url(#pearl)" opacity=".64" d="M442 452C859 600 937 586 1136 314S1496 -68 1683 -66L1683 148C1369 120 1300 443 1063 584C843 714 575 583 442 452Z"/>
+
+  <g stroke="url(#gleam)" stroke-width="1.55" fill="none" opacity=".88">
+    <path d="M-62 591C269 9 660 1034 1150 342C1325 95 1449 -68 1683 -86"/>
+    <path d="M-62 603C272 12 657 1057 1155 344C1325 100 1454 -63 1683 -76"/>
+    <path d="M-62 619C275 14 655 1082 1161 347C1327 108 1459 -57 1683 -65"/>
+    <path d="M-62 638C280 17 651 1105 1168 351C1328 117 1462 -50 1683 -53"/>
+    <path d="M-62 661C286 20 648 1134 1176 357C1329 127 1465 -40 1683 -41"/>
+    <path d="M-62 688C292 23 643 1165 1185 364C1330 137 1469 -30 1683 -27"/>
+    <path d="M-62 719C301 27 638 1196 1195 372C1331 148 1474 -18 1683 -12"/>
+    <path d="M-62 754C311 32 631 1231 1206 381C1333 160 1480 -6 1683 5"/>
+    <path d="M-62 793C322 37 625 1269 1219 391C1336 174 1487 8 1683 23"/>
+  </g>
+
+  <!-- The second crest folds over the first. -->
+  <path fill="url(#rose)" d="M-88 756C345 896 380 255 916 625C1267 866 1263 142 1672 220V1198H-88Z"/>
+  <path fill="url(#tide)" d="M-53 746C369 905 463 322 967 680S1414 297 1718 239V1054H-53Z"/>
+  <path fill="url(#sweep)" opacity=".78" d="M-134 660C303 1011 557 403 952 792S1514 544 1654 438V1083H-134Z"/>
+  <path fill="url(#sheen)" d="M-133 640C328 1082 589 354 991 859S1487 678 1673 444V1074H-133Z"/>
+  <path fill="url(#fold)" opacity=".68" d="M-70 720C211 1078 783 389 1001 1057H-70Z"/>
+  <path fill="url(#ground)" d="M-33 1003C155 1028 385 649 784 1044Z"/>
+  <path fill="url(#cyan)" opacity=".64" d="M-90 692C394 976 577 221 905 611C600 501 369 1016 -90 872Z"/>
+  <path fill="url(#pearl)" opacity=".6" d="M745 554C1176 716 1083 302 1641 216L1641 323C1334 434 1387 1021 745 554Z"/>
+
+  <g fill="none" stroke="url(#gleam)" stroke-width="1.6">
+    <path d="M-105 738C365 922 436 288 913 630C1259 878 1282 125 1676 226"/>
+    <path d="M-105 735C366 927 456 307 925 653C1273 909 1297 124 1676 231"/>
+    <path d="M-105 733C368 935 479 326 938 679C1288 948 1315 123 1676 238"/>
+    <path d="M-105 732C372 945 506 346 953 708C1303 990 1334 122 1676 245"/>
+    <path d="M-105 732C377 958 536 370 969 740C1319 1034 1354 122 1676 253"/>
+    <path d="M-105 733C385 973 569 396 986 775C1336 1081 1375 122 1676 262"/>
+  </g>
+  <path fill="none" stroke="#fff" opacity=".76" stroke-width="3" d="M-88 756C345 896 380 255 916 625C1267 866 1263 142 1672 220"/>
+</svg>

@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="1600" height="1000">
+  <title>Dusk</title>
+  <defs>
+    <linearGradient id="sky" x1=".26" x2=".58" y2=".82">
+      <stop stop-color="#5b4e82"/>
+      <stop offset=".26" stop-color="#b87596"/>
+      <stop offset=".53" stop-color="#ef848a"/>
+      <stop offset=".77" stop-color="#ffac82"/>
+      <stop offset="1" stop-color="#ffd5a2"/>
+    </linearGradient>
+    <radialGradient id="afterglow">
+      <stop stop-color="#fff9be"/>
+      <stop offset=".19" stop-color="#ffed9d" stop-opacity=".93"/>
+      <stop offset=".4" stop-color="#ffa870" stop-opacity=".78"/>
+      <stop offset=".73" stop-color="#ff7973" stop-opacity=".27"/>
+      <stop offset="1" stop-color="#d47fa3" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#fff4d0"/>
+      <stop offset=".54" stop-color="#fff8b7"/>
+      <stop offset="1" stop-color="#ffdc85"/>
+    </linearGradient>
+    <linearGradient id="cloud" x2="0" y2="1">
+      <stop stop-color="#ffd9b3" stop-opacity="0"/>
+      <stop offset="1" stop-color="#ffd9b3" stop-opacity=".58"/>
+    </linearGradient>
+    <linearGradient id="far" x2="0" y2="1">
+      <stop stop-color="#cc7292"/>
+      <stop offset=".39" stop-color="#eb8492"/>
+      <stop offset="1" stop-color="#ffb893"/>
+    </linearGradient>
+    <linearGradient id="highland" x1=".07" x2=".75" y2=".45">
+      <stop stop-color="#9b5783"/>
+      <stop offset=".6" stop-color="#d66482"/>
+      <stop offset="1" stop-color="#fc9c81"/>
+    </linearGradient>
+    <linearGradient id="valley" x1=".78" y1=".2" x2=".3" y2=".67">
+      <stop stop-color="#aa4873"/>
+      <stop offset=".55" stop-color="#ce5b7c"/>
+      <stop offset="1" stop-color="#ff9c81"/>
+    </linearGradient>
+    <linearGradient id="bluffs" x1=".15" x2=".77" y2=".54">
+      <stop stop-color="#66376a"/>
+      <stop offset=".68" stop-color="#ad466b"/>
+      <stop offset="1" stop-color="#e67974"/>
+    </linearGradient>
+    <linearGradient id="rise" x1=".91" y1=".15" x2=".38" y2=".84">
+      <stop stop-color="#603364"/>
+      <stop offset=".64" stop-color="#a63e60"/>
+      <stop offset="1" stop-color="#e56d6d"/>
+    </linearGradient>
+    <linearGradient id="woods" x1=".29" x2=".76" y2=".49">
+      <stop stop-color="#40294e"/>
+      <stop offset=".73" stop-color="#742645"/>
+      <stop offset="1" stop-color="#bf5362"/>
+    </linearGradient>
+    <linearGradient id="near" x1=".83" x2=".38" y2=".69">
+      <stop stop-color="#281f42"/>
+      <stop offset="1" stop-color="#682846"/>
+    </linearGradient>
+    <linearGradient id="foreground" x1=".27" x2=".73" y2=".43">
+      <stop stop-color="#251c37"/>
+      <stop offset="1" stop-color="#3d203d"/>
+    </linearGradient>
+  </defs>
+
+  <path fill="url(#sky)" d="M0 0H1600V880H0Z"/>
+  <ellipse fill="url(#afterglow)" cx="1180" cy="404" rx="830" ry="677"/>
+  <g fill="url(#cloud)" opacity=".34">
+    <path d="M-87 179C75 143 149 206 297 211S556 271 796 267C653 290 556 290 410 254S92 229 -87 179"/>
+    <path d="M-81 210C172 257 186 215 404 261S701 290 755 291C519 333 474 290 368 285S-44 282 -81 210"/>
+    <path d="M829 230C1081 220 1162 151 1267 121S1488 49 1705 67C1237 106 1195 229 829 230"/>
+    <path d="M923 243C1156 231 1367 94 1521 123C1361 120 1268 202 923 243"/>
+    <path d="M1108 253C1279 207 1441 212 1660 146L1668 196C1507 182 1341 215 1108 253"/>
+  </g>
+  <circle fill="url(#sun)" cx="1180" cy="404" r="145"/>
+  <path fill="#ffce8a" opacity=".45" d="M911 448Q1072 432 1167 446Q1265 452 1391 430L1600 432V451Z"/>
+  <path fill="#ffca85" opacity=".41" d="M1289 398Q1439 362 1600 363V380ZM841 462Q1027 446 1153 464L1249 467Z"/>
+  <path fill="url(#far)" d="M0 375C140 377 209 436 325 413S474 398 624 457S745 519 913 517C988 516 1066 458 1134 469S1238 508 1307 458S1486 399 1600 334V745H0Z"/>
+  <path fill="url(#highland)" d="M0 313C110 318 141 390 293 393S464 442 544 476C608 503 713 513 791 548S1006 548 1112 576S1466 589 1600 565V825H0Z"/>
+  <path fill="url(#valley)" d="M1600 420C1467 441 1447 496 1348 491S1214 533 1119 542S1035 577 905 594C665 623 472 610 271 725L252 902H1600Z"/>
+  <path fill="url(#bluffs)" d="M0 415C127 462 193 416 344 521C406 566 498 536 594 579C686 622 730 644 861 647S1110 690 1284 777L1137 923H0Z"/>
+  <path fill="url(#rise)" d="M1600 503C1481 480 1384 548 1278 577S1150 574 1036 638S890 670 742 698C650 714 507 784 376 790L306 1000H1600Z"/>
+
+  <!-- Passing swifts. -->
+  <g fill="#583051">
+    <path d="M370 288Q381 279 392 290Q393 276 414 270Q397 279 396 300Q382 284 370 288Z"/>
+    <path d="M438 312Q445 305 457 311Q465 301 480 302Q463 306 458 318Q445 307 438 312Z"/>
+    <path d="M356 342Q365 336 375 344Q378 334 387 332Q378 340 377 349Q364 340 356 342Z"/>
+    <path d="M511 270Q517 268 525 271Q528 265 535 264Q529 268 526 275Q517 270 511 270Z"/>
+    <path d="M287 321Q290 317 297 318Q300 311 306 309Q299 315 299 324Q291 318 287 321Z"/>
+  </g>
+
+  <!-- Low ridges, pines silhouetted against the last warm strip of sky. -->
+  <path fill="url(#woods)" d="M0 491C91 505 172 589 278 595S408 705 603 708S833 778 993 798S1332 854 1600 968V1000H0Z"/>
+  <path fill="url(#near)" d="M1600 588C1482 617 1437 598 1281 685S1071 739 949 817S677 895 510 875S128 957 0 971V1000H1600Z"/>
+  <path fill="url(#foreground)" d="M0 645C62 668 87 697 183 714S341 761 444 793S599 816 700 897S975 995 1135 1000H0Z"/>
+  <g fill="#251c37">
+    <path d="M47 445L40 493 33 510 40 509 24 546 34 542 15 580 36 571 12 607 24 603 3 639 16 638 0 661 42 650V717H53V648L87 657 75 635 91 637 67 598 84 606 58 563 75 570 57 537 68 543 54 511 60 511 52 490Z"/>
+    <path d="M131 552L124 588 116 604 121 603 108 628 115 626 99 653 111 650 91 681 99 681 84 704 127 697V744H135V694L166 703 155 683 168 687 151 655 161 657 144 628 151 632 140 602 144 605 137 586Z"/>
+    <path d="M187 610L180 646 173 651 178 652 163 674 172 672 157 696 167 694 150 718 182 709V738H192V708L222 718 206 694 216 697 200 669 208 670 194 650 198 651Z"/>
+    <path d="M257 680L252 693 254 697 246 710 249 710 241 725 246 724 235 743 276 743 267 724 271 726 262 707 265 708Z"/>
+  </g>
+  <path fill="#291d39" d="M1600 707C1453 735 1389 804 1257 828S1082 944 857 1000H1600Z"/>
+  <g fill="#291d39">
+    <path d="M1538 474L1527 543 1515 560 1524 560 1507 601 1521 594 1490 646 1509 642 1480 691 1502 683 1468 732 1481 730 1467 760 1533 736V796H1547V730L1600 754V741L1576 708 1596 719 1564 665 1587 673 1556 617 1574 625 1553 580 1561 585 1547 547Z"/>
+    <path d="M1439 606L1432 637 1424 656 1430 654 1415 683 1424 683 1403 716 1419 707 1390 748 1402 745 1389 773 1431 763V800H1443V766L1471 776 1456 750 1475 761 1454 722 1465 725 1451 698 1459 700 1447 668 1453 669Z"/>
+    <path d="M1343 698L1338 718 1333 729 1337 728 1324 750 1332 747 1314 771 1322 769 1308 793 1338 787V827H1347V785L1376 796 1361 771 1369 774 1354 749 1361 751 1350 729 1353 730Z"/>
+    <path d="M1280 763L1273 781 1276 781 1266 796 1272 795 1256 820 1265 818 1255 836 1303 833 1291 810 1295 812 1286 792 1290 794Z"/>
+  </g>
+</svg>

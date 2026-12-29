@@ -1,0 +1,337 @@
+"""Exercise the Full planner in Qt with temporary data and simulated local AI."""
+
+import argparse
+import json
+import threading
+from datetime import date, timedelta
+from pathlib import Path
+from unittest.mock import patch
+
+from aether import generation
+from tests.desktop_case import desktop_case
+
+
+def exercise(ui):
+    from PySide6.QtTest import QTest
+
+    click, wait, js, write = ui.click, ui.wait, ui.js, ui.write
+    day = date.today()
+    today = day.isoformat()
+    tomorrow = (day + timedelta(days=1)).isoformat()
+
+    def records(kind):
+        entries = ui.app.planner.read(today, tomorrow, today)["entries"]
+        return [item for item in entries if item["kind"] == kind]
+
+    def quick(text):
+        wait("document.querySelector('#day-entry') && !document.querySelector('#dialog').open")
+        write("#day-entry", text)
+        click("#day-submit")
+
+    def close():
+        click("#close")
+        wait("!document.querySelector('#dialog').open")
+
+    def select(selector, value):
+        js(
+            "{const el=document.querySelector(" + json.dumps(selector) + ");"
+            "el.value=" + json.dumps(value) + ";"
+            "el.dispatchEvent(new Event('change',{bubbles:true}))}"
+        )
+
+    def dialog(name):
+        wait(
+            "document.querySelector('#dialog[open] #dialogtitle')?.textContent==="
+            + json.dumps(name)
+        )
+
+    def save():
+        click("#dialogactions .primary")
+        wait("!document.querySelector('#dialog').open")
+
+    def undo():
+        click(".undo-action")
+        wait("!document.querySelector('.undo-action')")
+
+    def dashboard():
+        click("#sidebar [data-screen=today]")
+        wait("document.querySelector('#day-entry')")
+
+    def status(text):
+        wait("document.querySelector('.water-block')?.innerText.includes(" + json.dumps(text) + ")")
+
+    # Parse fractions, words, bare verbs and an unmeasured drink.
+    quick("I drank two bottles of water")
+    dialog("Add water")
+    assert js("document.querySelector('#water-quantity').value === ''")
+    click("#dialogactions .primary")
+    assert js("document.querySelector('#dialog').open")
+    assert not records("water")
+    close()
+    quick("250ml water")
+    dialog("Add water")
+    select("#dialogbody select", "ml")
+    assert js("document.querySelector('#water-quantity').valueAsNumber") == 250
+    select("#dialogbody select", "oz")
+    save()
+    assert [w["ml"] for w in records("water")] == [250]
+    undo()
+    quick("1/2 cup of water")
+    dialog("Add water")
+    assert js("document.querySelector('#water-quantity').valueAsNumber") == 4
+    save()
+    assert [w["ml"] for w in records("water")] == [118]
+    undo()
+    assert not records("water")
+    quick("I drank two cups of water")
+    dialog("Add water")
+    assert js("document.querySelector('#water-quantity').valueAsNumber") == 16
+    save()
+    status("25% of goal")
+    write("#day-entry", "Help me plan a garden")
+    for expected in ("50% of goal", "75% of goal", "Target reached"):
+        click(".water-block button[aria-label='Add 16 fl oz of water']")
+        status(expected)
+    assert [w["ml"] for w in records("water")] == [473] * 4
+    assert js("document.querySelector('#day-entry').value") == "Help me plan a garden"
+    ui.by_text("Ask Aether")
+    wait("document.querySelector('#prompt').value==='Help me plan a garden'")
+    assert not ui.app.jobs.tasks
+    dashboard()
+
+    # A single batch creates and undoes the food and water entries together.
+    quick("Call a friend at 10am and go to gym at 3pm")
+    wait("document.querySelectorAll('.event-form').length===2")
+    assert (
+        js(
+            "[...document.querySelectorAll('.event-form')].map(x=>x.querySelector('[type=time]').value)"
+            ".join(',')"
+        )
+        == "10:00,15:00"
+    )
+    save()
+    assert len(records("event")) == 2
+    undo()
+    assert not records("event")
+    quick("6 oz of chicken breast and 8 oz of water")
+    dialog("Review food and water")
+    assert js("document.querySelectorAll('.food-item').length") == 1
+    assert js("document.querySelector('.food-item [data-nutrient=kcal]').valueAsNumber") == 281
+    assert js("document.querySelector('.food-item [data-nutrient=protein]').valueAsNumber") == 52.8
+    assert js("document.querySelector('#water-quantity').valueAsNumber") == 8
+    ui.capture("planner-intake")
+    save()
+    assert len(records("food")) == 1
+    assert [w["ml"] for w in records("water")] == [473] * 4 + [237]
+    undo()
+    assert not records("food")
+    assert len(records("water")) == 4
+
+    # The manual path remains usable offline, with no automatic estimate.
+    click(".energy-block .tiny-add")
+    ui.by_text("Manual entry")
+    dialog("Review food")
+    write(".food-item [placeholder='Food or meal']", "Bean soup")
+    write(".food-item [placeholder=Portion]", "1 bowl")
+    write(".food-item [data-nutrient=kcal]", "155")
+    write(".food-item [data-nutrient=protein]", "8.5")
+    save()
+    [meal] = records("food")
+    assert (meal["source"], meal["kcal"], meal["protein"]) == ("Manual entry", 155, 8.5)
+    undo()
+    quick("Ate 3 oz salmon")
+    dialog("Review food")
+    save()
+    assert "salmon" in records("food")[0]["name"].lower()
+    quick("Team meeting 11-1pm")
+    dialog("Review event")
+    assert (
+        js("[...document.querySelectorAll('.event-form [type=time]')].map(x=>x.value).join(',')")
+        == "11:00,13:00"
+    )
+    close()
+    quick("Pay rent tomorrow, then buy fruit")
+    wait("document.querySelectorAll('.event-form').length===2")
+    assert (
+        js("[...document.querySelectorAll('.event-form [type=date]')].map(x=>x.value).join(',')")
+        == tomorrow + "," + tomorrow
+    )
+    save()
+    assert [r["day"] for r in records("event")] == [tomorrow, tomorrow]
+
+    # A new habit, a running timer and the Meal plan shortcut on Today.
+    ui.by_text("New habit")
+    write("#dialogbody input", "Read a chapter")
+    save()
+    click(".habit-block .round-check")
+    wait("document.querySelector('.habit-block .checked')")
+    assert len(records("check")) == 1
+    click(".focus-start")
+    click(".focus-block [aria-label=Pause]")
+    click(".focus-block [aria-label=Resume]")
+    click(".focus-block [aria-label='Cancel timer']")
+    assert not records("focus")
+    ui.check_size()
+    ui.capture("planner-today")
+    click(".energy-block .inline-more")
+    wait("!!document.querySelector('.meal-layout')")
+    assert len(records("food")) == 1
+
+    # Future hydration and workout completion must be blocked in all entry points.
+    ui.app.planner.save(
+        [
+            dict(
+                kind="workout",
+                day=tomorrow,
+                name="Cycling",
+                type="cardio",
+                minutes=30,
+                sets=0,
+                reps=0,
+                weight=0,
+                weightUnit="kg",
+                distance=10,
+                distanceUnit="km",
+                note="",
+                done=False,
+            ),
+            dict(kind="recovery", day=today, sleep=480, hr=60, hrv=30, energy=3, stress=2, note=""),
+        ]
+    )
+    dashboard()
+    click(f".ribbon-date[aria-label='{tomorrow}']")
+    wait("document.querySelector('.schedule-block [aria-label=Cycling]')?.disabled")
+    assert js("document.querySelectorAll('.sip:disabled').length") == 3
+    quick("250 ml water")
+    dialog("Add water")
+    assert js("document.querySelector('#dialogbody [type=date]').value") == ""
+    assert js("document.querySelector('#dialogbody [type=date]').max") == today
+    close()
+    click("#rail [data-screen=food]")
+    wait("document.querySelector('#food [aria-label^=\"Add 16 fl oz\"]')?.disabled")
+    click("#rail [data-screen=calendar]")
+    wait("document.querySelector('.agenda [aria-label=\"Complete Cycling\"]')?.disabled")
+    click(".calendar-panel .secondary")
+    wait("document.querySelector('.agenda')?.innerText.includes('Recovery recorded')")
+    ui.by_text("Recovery recorded")
+    wait("!!document.querySelector('.iv-stage[data-view=recovery]')")
+    click("#rail [data-screen=calendar]")
+    ui.by_text("Plan with AI")
+    dialog("Plan with AI")
+    close()
+    ui.by_text("New event")
+    write(".event-form input", "Design review")
+    select("#dialogbody select", "7")
+    save()
+    assert [e["name"] for e in records("event")].count("Design review") == 1
+    next_week = (day + timedelta(days=7)).isoformat()
+    entries = ui.app.planner.read(today, next_week)["entries"]
+    assert sorted(
+        e["day"] for e in entries if e["kind"] == "event" and e["name"] == "Design review"
+    ) == [today, next_week]
+    ui.check_size()
+
+    # A local lookup finishing after navigation or Stop must leave the new UI alone.
+    dashboard()
+    started = threading.Event()
+    release = threading.Event()
+    finished = threading.Event()
+    dispatch = ui.app.dispatch
+    calls = []
+
+    def delayed(action, payload):
+        if action == "nutrition":
+            calls.append(payload["text"])
+            if payload["text"] in {"1 cup rice", "Unknown test meal"}:
+                started.set()
+                if not release.wait(timeout=10):
+                    raise AssertionError("Timed out waiting for the UI to cancel")
+                finished.set()
+        return dispatch(action, payload)
+
+    def await_local_lookup():
+        for _ in range(200):
+            if started.is_set():
+                return
+            QTest.qWait(30)
+        raise AssertionError("No local lookup")
+
+    def release_lookup():
+        release.set()
+        ui.wait_event(finished)
+        QTest.qWait(300)
+        started.clear()
+        release.clear()
+        finished.clear()
+
+    # Fake model output is never sent over the network.
+    fake = {
+        "text": json.dumps(
+            {
+                "items": [
+                    {
+                        "name": "apple",
+                        "serving": "1",
+                        "kcal": 999,
+                        "protein": 0,
+                        "carbs": 0,
+                        "fat": 0,
+                    }
+                ]
+                * 12
+            }
+        )
+    }
+    with (
+        patch.object(ui.app, "dispatch", side_effect=delayed),
+        patch.object(
+            ui.app.hub,
+            "running",
+            return_value={"status": "tested", "id": "a" * 64, "model": "aether-local"},
+        ),
+        patch.object(ui.app.hub, "local_key", return_value="simulated"),
+        patch.object(generation, "generate", return_value=fake) as simulate,
+    ):
+        quick("1 cup rice")
+        await_local_lookup()
+        click("#rail [data-screen=calendar]")
+        wait("document.querySelector('.agenda')")
+        release_lookup()
+        assert not js("document.querySelector('#dialog').open")
+        click("#privacy")
+        wait("document.querySelector('#privacyPage .switch')")
+        dashboard()
+        click(".energy-block .tiny-add")
+        wait("document.querySelector('#food-text')")
+        write("#food-text", "Unknown test meal")
+        ui.by_text("Use AI")
+        click("#draft-go")
+        await_local_lookup()
+        close()
+        ui.by_text("New habit")
+        release_lookup()
+        dialog("New habit")
+        close()
+        assert "1 apple" not in calls
+        click(".energy-block .tiny-add")
+        wait("document.querySelector('#food-text')")
+        write("#food-text", "Twelve small snacks")
+        ui.by_text("Use AI")
+        click("#draft-go")
+        wait("document.querySelectorAll('.food-item').length===12", 10)
+        assert calls.count("1 apple") == 12
+        assert js(
+            "[...document.querySelectorAll('[data-nutrient=kcal]')].every(x=>x.valueAsNumber===95)"
+        )
+        close()
+        assert simulate.call_count == 2
+        assert len(records("food")) == 1
+    print("Planner smoke passed")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--capture", type=Path)
+    args = parser.parse_args()
+    with desktop_case(capture_dir=args.capture, isolated=True) as window:
+        exercise(window)

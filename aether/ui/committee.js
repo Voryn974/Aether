@@ -1,0 +1,714 @@
+import { makeEffort } from "./effort.js";
+import {
+  make,
+  box,
+  row,
+  stack,
+  title,
+  heading,
+  para,
+  hint,
+  spacer,
+  btn,
+  tool,
+  input,
+  select,
+  field,
+  section,
+  editArea,
+  toast,
+  problem,
+  modal,
+  closeModal,
+} from "./kit.js";
+import { icon } from "./icons.js";
+import { getMembers, planText, approveMembers, createRun, promptLimit } from "./members.js";
+
+import { initBudget } from "./budget.js";
+import {
+  blindOrder,
+  groupEditor,
+  analysisInstruction,
+  synthesisInstruction,
+  evidenceRule,
+  excerpts,
+  secondRound,
+} from "./rounds.js";
+
+export function initCommittee(ctx) {
+  const budget = initBudget(ctx);
+  const efforts = new Map();
+  let blind = false,
+    conceal = false,
+    summary = "",
+    analysisSource = "";
+  const page = ctx.root;
+  let generation = 0,
+    revision = 0,
+    picks = null,
+    members = [],
+    cards = [],
+    question = "",
+    asked = "",
+    finalText = "",
+    chosen = "",
+    mode = "auto",
+    run = null,
+    busy = false;
+  const selected = () => members.filter((m) => picks?.has(m.key));
+  function clearSession() {
+    generation++;
+    revision++;
+    budget.clearSession();
+    efforts.clear();
+    blind = conceal = false;
+    summary = analysisSource = "";
+    run?.stop(true);
+    run = null;
+    busy = false;
+    mode = "auto";
+    picks = null;
+    members = [];
+    cards = [];
+    question = asked = chosen = finalText = "";
+    page.replaceChildren();
+  }
+  async function open() {
+    if (busy) return;
+    const id = ++generation;
+    const models = await getMembers(ctx);
+    if (id !== generation || ctx.active() !== "committee") return;
+    members = models;
+    for (const m of members) m.effort = efforts.get(m.key) || "default";
+    if (picks === null || (!picks.size && !cards.length)) {
+      picks = new Set();
+      const providers = new Set();
+      for (const member of members) {
+        if (member.ready && (member.local || !providers.has(member.provider))) picks.add(member.key);
+        providers.add(member.provider);
+      }
+    } else picks = new Set(selected().map((m) => m.key));
+    draw();
+  }
+  function modelMenu(update) {
+    const drop = box("cm-menu stack");
+    drop.id = "cm-menu";
+    drop.popover = "auto";
+    drop.setAttribute("role", "group");
+    drop.setAttribute("aria-label", "Committee membership");
+    const search = input("Search models and providers…");
+    search.type = "search";
+    search.setAttribute("aria-label", "Search models and providers");
+    const list = box("cm-options");
+    const setAll = (filter) => {
+      picks = new Set(members.filter((m) => m.ready && filter(m)).map((m) => m.key));
+      drawRows();
+      update();
+    };
+    function drawRows() {
+      list.replaceChildren();
+      const phrase = search.value.toLowerCase().trim();
+      const hits = members.filter((m) => (m.title + " " + m.detail).toLowerCase().includes(phrase));
+      for (const local of [true, false]) {
+        const choices = hits.filter((m) => m.local === local);
+        if (!choices.length) continue;
+        list.append(title(local ? "Downloaded chat models" : "Connected cloud models"));
+        for (const m of choices) {
+          const check = Object.assign(make("input"), {
+            type: "checkbox",
+            checked: picks.has(m.key),
+            disabled: !m.ready,
+          });
+          check.onchange = () => {
+            check.checked ? picks.add(m.key) : picks.delete(m.key);
+            update();
+          };
+          list.append(
+            make(
+              "label",
+              "cm-choice",
+              check,
+              icon(m.local ? "cube" : "cloud", 17),
+              box(
+                "grow",
+                make("strong", "", m.name),
+                hint(m.ready ? m.detail : "Install llama-server first"),
+              ),
+            ),
+          );
+        }
+      }
+      if (!hits.length)
+        list.append(
+          hint(
+            members.length
+              ? "No matching models."
+              : "Download a chat model or add a cloud provider first.",
+          ),
+        );
+    }
+    search.oninput = drawRows;
+    drop.append(
+      search,
+      box(
+        "row wrap",
+        btn("Select all", null, () => setAll(() => true), "subtle"),
+        btn("Local only", null, () => setAll((m) => m.local), "subtle"),
+        btn("Clear", null, () => setAll(() => false), "subtle"),
+      ),
+      list,
+      row(
+        btn(
+          "Model library",
+          "cube",
+          () => {
+            drop.hidePopover();
+            ctx.go("library");
+          },
+          "subtle",
+        ),
+        btn(
+          "Privacy & keys",
+          "shield",
+          () => {
+            drop.hidePopover();
+            ctx.go("privacy");
+          },
+          "subtle",
+        ),
+        btn("Done", "check", () => drop.hidePopover(), "primary"),
+      ),
+    );
+    const toggle = btn("Models", "down", () => {
+      search.value = "";
+      drawRows();
+      const r = toggle.getBoundingClientRect();
+      drop.style.left = Math.max(12, Math.min(r.left, window.innerWidth - 458)) + "px";
+      drop.style.top = Math.max(12, Math.min(r.bottom + 7, window.innerHeight - 402)) + "px";
+      drop.style.maxHeight = window.innerHeight - parseFloat(drop.style.top) - 14 + "px";
+      drop.showPopover();
+      search.focus();
+    });
+    toggle.id = "cm-select";
+    toggle.setAttribute("aria-controls", drop.id);
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.disabled = busy;
+    drop.ontoggle = () => toggle.setAttribute("aria-expanded", String(drop.matches(":popover-open")));
+    return { toggle, drop };
+  }
+  function draw() {
+    const chips = box("cm-chips");
+    const details = box("cm-plan hint");
+    const prompt = editArea(question, "Ask the same question across models…", 32768, 4);
+    prompt.id = "cm-prompt";
+    prompt.setAttribute("aria-label", "Committee prompt");
+    prompt.disabled = busy;
+    const strategy = select(
+      [
+        ["auto", "Together if possible"],
+        ["sequential", "Consecutively"],
+      ],
+      mode,
+    );
+    strategy.setAttribute("aria-label", "Local model scheduling");
+    strategy.disabled = busy;
+    strategy.onchange = () => {
+      mode = strategy.value;
+      update();
+    };
+    const runBtn = btn("Ask committee", "send", () => launch(selected(), question.trim()), "primary");
+    runBtn.id = "cm-start";
+    const stop = btn(
+      "Stop",
+      "stop",
+      () => {
+        if (!run) return;
+        run.stop();
+        stop.disabled = true;
+        stop.textContent = "Stopping…";
+      },
+      "danger",
+    );
+    const { toggle, drop } = modelMenu(update);
+    const effortPanel = make("details", "cm-effort");
+    const effortTitle = make("summary", "", "Reasoning effort by model");
+    const levels = box("cm-efforts");
+    effortPanel.append(effortTitle, levels);
+    const lengthWarning = hint("");
+    lengthWarning.classList.add("warn");
+    function enable() {
+      const targets = selected(),
+        text = question.trim();
+      // A round has just two prompt variants, even with many cloud members.
+      const sample = [targets.find((m) => m.local), targets.find((m) => !m.local)];
+      const over = sample.find(
+        (m) => m && ctx.prepare(text, "chat", !m.local).length > promptLimit(m.provider),
+      );
+      lengthWarning.hidden = !over;
+      lengthWarning.textContent = over
+        ? "Shorten the question or custom instructions to fit " +
+          promptLimit(over.provider).toLocaleString() +
+          " characters."
+        : "";
+      runBtn.disabled = busy || !text || !targets.length || !!over;
+    }
+    prompt.oninput = () => {
+      question = prompt.value;
+      enable();
+    };
+    prompt.onkeydown = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+        e.preventDefault();
+        runBtn.click();
+      }
+    };
+    async function update() {
+      const id = ++revision;
+      const targets = selected();
+      const ids = targets.filter((m) => m.local).map((m) => m.id);
+      strategy.hidden = ids.length < 2;
+      toggle.replaceChildren(
+        icon("committee", 17),
+        targets.length + " model" + (targets.length === 1 ? "" : "s"),
+        icon("down", 16),
+      );
+      const cloud = targets.length - ids.length;
+      effortPanel.hidden = !cloud;
+      levels.replaceChildren(
+        ...targets
+          .filter((m) => !m.local)
+          .map((m) => {
+            const control = makeEffort(ctx, {
+              provider: m.provider,
+              model: m.model,
+              initial: m.effort,
+              onChange: (value) => {
+                m.effort = value;
+                efforts.set(m.key, value);
+              },
+            });
+            if (busy) control.root.querySelector("input").disabled = true;
+            return stack(hint(m.title), control.root);
+          }),
+      );
+      const accessNote = cloud ? cloud + " cloud · Approval required" : "Local only";
+      chips.replaceChildren(
+        ...targets.map((m) => {
+          const button = btn(
+            "",
+            null,
+            () => {
+              picks.delete(m.key);
+              update();
+            },
+            "cm-chip",
+          );
+          button.append(
+            icon(m.local ? "cube" : "cloud", 14),
+            make("span", "truncate", m.name),
+            icon("close", 13),
+          );
+          button.title = "Remove " + m.title;
+          button.disabled = busy;
+          return button;
+        }),
+      );
+      chips.hidden = !targets.length;
+      details.classList.remove("warn");
+      details.textContent = targets.length ? accessNote : "Choose at least one model.";
+      enable();
+      if (!ids.length || busy) return;
+      try {
+        const plan = await ctx.api("committee-plan", { ids });
+        if (id !== revision) return;
+        details.textContent = planText(plan, mode) + " · " + accessNote;
+        details.classList.toggle("warn", !plan.parallel);
+      } catch (e) {
+        if (id === revision) details.textContent = e.message;
+      }
+    }
+    const reset = btn(
+      "New round",
+      "plus",
+      () => {
+        if (busy) return;
+        cards = [];
+        question = asked = chosen = finalText = summary = analysisSource = "";
+        conceal = false;
+        draw();
+        page.querySelector("#cm-prompt")?.focus();
+      },
+      "secondary",
+    );
+    reset.disabled = busy;
+    const group = btn("Groups", "stack", () =>
+      groupEditor(ctx, members, picks, (ids) => {
+        picks = ids;
+        draw();
+      }),
+    );
+    group.id = "cm-groups";
+    const cap = budget.button(draw);
+    group.disabled = cap.disabled = busy;
+    const hide = Object.assign(make("input"), {
+      id: "cm-blind",
+      type: "checkbox",
+      checked: blind,
+      disabled: busy || !!cards.length,
+    });
+    hide.onchange = () => {
+      blind = hide.checked;
+    };
+    const blindLabel = make("label", "cm-include", hide, "Blind comparison");
+    const noteButton = btn("Obsidian note", "crystal", () => ctx.addNote(prompt), "subtle");
+    noteButton.id = "cm-note";
+    noteButton.disabled = busy;
+    blindLabel.title = "Shuffle and hide model identities until you choose a response or reveal them.";
+    const panel = box(
+      "card stack cm-compose",
+      box("row wrap", toggle, group, cap, spacer(), strategy),
+      drop,
+      chips,
+      effortPanel,
+      prompt,
+      lengthWarning,
+      box("row wrap", blindLabel, noteButton, spacer(), hint(budget.summary())),
+      box("row wrap", details, busy ? stop : runBtn),
+    );
+    const content = box(
+      "page stack cm-page",
+      section(
+        "Committee",
+        "Compare independent answers and refine the strongest ideas.",
+        cards.length ? reset : null,
+      ),
+      panel,
+    );
+    if (!members.some((m) => m.ready)) {
+      content.append(
+        box(
+          "cm-setup",
+          box(
+            "card stack",
+            icon("cube", 22),
+            heading("Run on this device"),
+            para("Add a GGUF chat model. Aether checks your available memory before each round."),
+            btn("Model library", "arrow", () => ctx.go("library")),
+          ),
+          box(
+            "card stack",
+            icon("cloud", 22),
+            heading("Invite cloud models"),
+            para(
+              "Connect accounts in Privacy & keys. You review the prompt and recipients before every request.",
+            ),
+            btn("Privacy & keys", "arrow", () => ctx.go("privacy")),
+          ),
+        ),
+      );
+    }
+    const area = box("stack");
+    content.append(area);
+    page.replaceChildren(content);
+    function answers() {
+      area.replaceChildren();
+      if (!cards.length) return;
+      const included = () => cards.filter((c) => c.text && c.include);
+      const refine = btn("Combine & refine", "sparkle", () => combine(included(), false), "primary");
+      refine.id = "cm-combine";
+      const compare = btn("Agreements & differences", "compare", () => combine(included(), true));
+      compare.id = "cm-analyze";
+      const second = btn("Second round", "committee", () =>
+        secondRound(ctx, members, picks, asked, included(), finalText, launch),
+      );
+      second.id = "cm-second";
+      const reveal = btn("Reveal models", "stack", () => {
+        conceal = false;
+        answers();
+      });
+      reveal.disabled = busy;
+      const count = hint("");
+      function sync() {
+        count.textContent = included().length + " included";
+        refine.disabled = busy || !included().length || !members.some((m) => m.ready);
+        compare.disabled = refine.disabled || included().length < 2;
+        second.disabled = refine.disabled || cards.some((item) => item.role);
+      }
+      const grid = box("cm-grid");
+      for (const [index, item] of cards.entries()) {
+        const { m } = item;
+        const check = Object.assign(make("input"), {
+          type: "checkbox",
+          checked: !!item.include,
+          disabled: busy,
+        });
+        check.onchange = () => {
+          item.include = check.checked;
+          sync();
+        };
+        const use = btn(
+          chosen === item.key ? "Chosen" : "Choose",
+          "check",
+          () => {
+            finalText = item.text;
+            chosen = item.key;
+            conceal = false;
+            answers();
+            page.querySelector("#cm-final").focus();
+          },
+          chosen === item.key ? "primary" : "secondary",
+        );
+        use.disabled = busy;
+        const name = conceal
+          ? box("grow", heading("Response " + (index + 1)), hint("Identity hidden"))
+          : box(
+              "grow",
+              heading(m.name),
+              hint(
+                item.role
+                  ? "Round 2 · " + item.role
+                  : m.local
+                    ? "Downloaded · Local"
+                    : m.detail + " · Cloud",
+              ),
+            );
+        if (!conceal) name.title = m.title;
+        const text = item.error
+          ? box("bad", conceal ? "No response. Reveal models for details." : item.error)
+          : item.text
+            ? box("cm-answer", item.text)
+            : box("waiting", item.status || "Waiting…");
+        const card = box(
+          "card stack cm-card",
+          row(
+            icon(conceal ? "bubble" : m.local ? "cube" : "cloud", 19),
+            name,
+            item.text ? tool("Copy response", "copy", () => ctx.copy(item.text)) : null,
+          ),
+          text,
+          item.text ? row(make("label", "cm-include", check, "Include"), use) : null,
+        );
+        card.classList.toggle("cm-selected", chosen === item.key);
+        grid.append(card);
+        item.node = text;
+      }
+      const promptDetail = make(
+        "details",
+        "cm-question",
+        make("summary", "", "Last question"),
+        make("pre", "", asked),
+      );
+      if (asked !== question.trim()) area.append(promptDetail);
+      const controls = conceal
+        ? [hint("Shuffled · Choose to reveal identities"), reveal]
+        : [count, compare, second, refine];
+      area.append(box("row wrap", heading("Responses"), spacer(), ...controls));
+      if (summary)
+        area.append(
+          box(
+            "card stack cm-analysis",
+            row(
+              heading("Agreements & differences"),
+              tool("Copy comparison", "copy", () => ctx.copy(summary)),
+            ),
+            hint(
+              "Compared by " + analysisSource + ". Shared claims still need independent verification.",
+            ),
+            box("cm-answer", summary),
+          ),
+        );
+      area.append(grid);
+      sync();
+      if (chosen) {
+        const final = editArea(finalText, "Your answer…", 65536, 7);
+        final.id = "cm-final";
+        final.disabled = busy;
+        const copy = btn("Copy", "copy", () => ctx.copy(final.value));
+        const draft = btn("Use in chat", "arrow", () => ctx.useDraft(final.value), "primary");
+        const email = btn("Email draft", "mail", () => ctx.toEmailDraft(final.value));
+        const note = ctx.saveNote
+          ? btn("Save to Obsidian", "book", () => ctx.saveNote(final.value, "Committee answer"))
+          : null;
+        final.oninput = () => {
+          finalText = final.value;
+          email.disabled = draft.disabled = copy.disabled = busy || !final.value.trim();
+          if (note) note.disabled = copy.disabled;
+        };
+        final.oninput();
+        area.append(
+          box(
+            "card stack cm-result",
+            field(chosen === "combined" ? "Refined answer" : "Chosen answer", final),
+            box("row wrap", hint("Editable · Session only"), spacer(), email, note, copy, draft),
+          ),
+        );
+      }
+    }
+    answers();
+    update();
+  }
+
+  function combine(selection, analysis) {
+    const text = [
+      analysis ? analysisInstruction : synthesisInstruction,
+      evidenceRule,
+      excerpts(asked, selection),
+    ].join("\n\n");
+    const editor = editArea(text, "Refinement prompt", Math.max(text.length, 32768), 10);
+    const ready = members.filter((m) => m.ready);
+    const choice = select(
+      ready.map((m) => [m.key, m.title]),
+      ready.find((m) => m.local)?.key,
+    );
+    const meta = hint("");
+    const effort = makeEffort(ctx, {});
+    const chosenModel = () => ready.find((m) => m.key === choice.value);
+    const go = btn(
+      analysis ? "Compare answers" : "Refine answer",
+      "sparkle",
+      () => {
+        const target = chosenModel();
+        closeModal();
+        launch(
+          [{ ...target, effort: effort.value() }],
+          editor.value.trim(),
+          analysis ? "analysis" : "refine",
+          present,
+        );
+      },
+      "primary",
+    );
+    const update = () => {
+      const m = chosenModel();
+      const max = promptLimit(m.provider);
+      const size = ctx.prepare(editor.value, "chat", !m.local).length;
+      go.disabled = !editor.value.trim() || size > max;
+      meta.textContent =
+        size.toLocaleString() +
+        " / " +
+        max.toLocaleString() +
+        " characters including any custom instructions. " +
+        (size > max
+          ? "Shorten the text first."
+          : m.local
+            ? "Local model."
+            : "You’ll confirm before sending.");
+      meta.classList.toggle("warn", go.disabled);
+    };
+    choice.onchange = () => {
+      const m = chosenModel();
+      effort.set(m.provider, m.model, m.effort);
+      effort.root.hidden = m.local;
+      update();
+    };
+    choice.onchange();
+    editor.oninput = update;
+    function present() {
+      modal(
+        analysis ? "Agreements & differences" : "Combine & refine",
+        stack(
+          field(analysis ? "Compare with" : "Refine with", choice),
+          effort.root,
+          field("Edit context", editor),
+          meta,
+        ),
+        [btn("Cancel", null, closeModal), go],
+        "wide",
+      );
+      update();
+      choice.focus();
+    }
+    present();
+  }
+
+  async function launch(targets, prompt, action = "first", back = null, prompts = null, roles = null) {
+    const start = action === "first",
+      refining = action === "refine" || action === "analysis";
+    if (busy) return;
+    busy = true;
+    const mine = ++generation;
+    const valid = () => mine === generation && ctx.active() === "committee";
+    let approved = false;
+    try {
+      const costs = targets.map((member) => ({
+        member,
+        prompt: ctx.prepare(prompts?.get(member.key) || prompt, "chat", !member.local),
+      }));
+      if (!(await budget.approve(costs, start)) || !valid()) return;
+      const request = await approveMembers(ctx, targets, prompt, mode, valid, prompts, {
+        allowRemoval: start,
+      });
+      if (!request || !valid()) return;
+      if (request.remove) {
+        request.remove.forEach((id) => picks.delete(id));
+        return;
+      }
+      budget.commit(start);
+      approved = true;
+      const next = targets.map((m) => ({
+        m,
+        include: false,
+        key: action + "/" + m.key,
+        role: roles?.get(m.key),
+      }));
+      if (start) {
+        conceal = blind;
+        cards = conceal ? blindOrder(next.slice()) : next;
+        asked = prompt;
+        chosen = finalText = summary = analysisSource = "";
+      } else if (action === "second") {
+        cards.push(...next);
+      }
+      run = createRun(ctx);
+      draw();
+      await run.execute(
+        request,
+        (m, res) => {
+          if (mine !== generation) return;
+          if (refining) {
+            if (res.error || !res.text) return toast(res.error || "No text returned.");
+            if (action === "analysis") {
+              summary = res.text;
+              analysisSource = m.title;
+            } else {
+              chosen = "combined";
+              finalText = res.text;
+            }
+          } else {
+            const item = next.find((c) => c.m.key === m.key);
+            item.text = res.text;
+            item.include = !!item.text;
+            item.error = res.error || (!item.text ? "No text returned." : "");
+            if (item.node && !conceal) {
+              item.node.textContent = item.text || item.error;
+              item.node.className = item.error ? "bad" : "cm-answer";
+            }
+          }
+        },
+        (group, message) => {
+          if (refining || conceal || mine !== generation) return;
+          for (const m of group) {
+            const item = next.find((c) => c.m.key === m.key);
+            if (item?.node && !item.text) item.node.textContent = message;
+          }
+        },
+      );
+    } catch (e) {
+      if (mine === generation) problem(e);
+    } finally {
+      if (mine === generation) {
+        if (run?.stopped)
+          for (const item of cards) if (!item.text && !item.error) item.error = "Stopped.";
+        run = null;
+        busy = false;
+        draw();
+        if (!approved && valid()) back?.();
+        if (refining && approved && valid())
+          page
+            .querySelector(action === "analysis" ? ".cm-analysis" : "#cm-final")
+            ?.scrollIntoView({ block: "nearest" });
+      }
+    }
+  }
+  return { open, clearSession };
+}

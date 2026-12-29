@@ -1,0 +1,141 @@
+/* The paper journal is usable at the desktop's minimum window width. */
+.pp-page {
+  display: flex;
+  flex-direction: column;
+  container: paper / inline-size;
+  gap: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.pp-page h3 {
+  font-size: 18px;
+}
+.pp-bar,
+.pp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.pp-bar {
+  justify-content: space-between;
+}
+.pp-actions select {
+  width: auto;
+  font-size: 12px;
+}
+.pp-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: start;
+  gap: 12px;
+  background: var(--field);
+  padding: 15px;
+  border-radius: 12px;
+}
+.pp-summary,
+.pp-item {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+.pp-summary strong {
+  font-size: 18px;
+  font-weight: 670;
+  letter-spacing: -0.025em;
+}
+.pp-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px;
+  align-items: start;
+  border-top: 1px solid var(--edge);
+  gap: 12px;
+}
+.pp-row:last-child {
+  border-bottom: 1px solid var(--edge);
+}
+.pp-overview {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 11px repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  padding: 11px 0;
+  font-size: 13px;
+}
+.pp-overview::before {
+  content: "";
+  display: block;
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  width: 6px;
+  height: 6px;
+  transform: rotate(-45deg);
+  margin-left: 3px;
+}
+.pp-row details[open] .pp-overview::before {
+  transform: rotate(45deg);
+}
+.pp-row .pp-actions {
+  justify-content: flex-end;
+  margin-top: 14px;
+  gap: 4px;
+}
+.pp-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px 12px;
+  align-items: baseline;
+  justify-content: space-between;
+  font-weight: 620;
+  font-size: 13px;
+}
+.pp-details {
+  padding: 0 5px 15px 23px;
+  display: grid;
+  gap: 6px;
+}
+.pp-details .pp-note,
+.pp-preview {
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--field);
+  white-space: pre-wrap;
+  font-size: 13px;
+}
+.pp-preview strong {
+  font-size: 17px;
+}
+#pp-entry:read-only,
+#pp-exit:read-only {
+  color: var(--muted);
+}
+@container paper (width < 730px) {
+  .pp-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pp-overview {
+    grid-template-columns: 11px repeat(2, minmax(0, 1fr));
+    gap: 6px 12px;
+  }
+  .pp-overview::before {
+    grid-row: 1 / 3;
+  }
+  .pp-row .pp-actions {
+    margin-top: 32px;
+  }
+}
+@container paper (width < 480px) {
+  .pp-summary strong {
+    font-size: 16px;
+  }
+  .pp-row {
+    grid-template-columns: minmax(0, 1fr) 65px;
+    gap: 8px;
+  }
+  .pp-row .pp-actions {
+    margin-top: 15px;
+  }
+  .pp-mode button {
+    padding-inline: 9px;
+    font-size: 12px;
+  }
+}

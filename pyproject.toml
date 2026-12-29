@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aether-local-studio"
+version = "0.2.0"
+description = "A local-first assistant, media workspace and hardware-aware model library."
+requires-python = ">=3.11"
+dependencies = ["psutil==7.2.2", "PySide6-WebEngine==6.12.1.140"]
+readme = "README.md"
+
+[project.optional-dependencies]
+ocr = ["tesserocr==2.13.0"]
+build = ["pyinstaller==6.22.3", "pyinstaller-hooks-contrib==2026.11", "setuptools==84.2.1"]
+
+[project.gui-scripts]
+aether = "aether.__main__:main"
+
+[tool.setuptools]
+packages = ["aether"]
+
+[tool.setuptools.package-data]
+aether = ["ui/*","tessdata/*"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E9", "F", "I", "UP"]

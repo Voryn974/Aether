@@ -1,0 +1,379 @@
+"""Desktop UI. A private URL scheme connects bundled assets to the application.
+
+No listening UI port, general-purpose JS/Python bridge, or browser profile.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import threading
+import time
+from pathlib import Path
+
+from PySide6.QtCore import QBuffer, QIODevice, Qt, QTimer, QUrl, Signal, Slot
+from PySide6.QtGui import QIcon
+from PySide6.QtWebEngineCore import (
+    QWebEnginePage,
+    QWebEngineProfile,
+    QWebEngineSettings,
+    QWebEngineUrlRequestInterceptor,
+    QWebEngineUrlRequestJob,
+    QWebEngineUrlScheme,
+    QWebEngineUrlSchemeHandler,
+)
+from PySide6.QtWebEngineWidgets import QWebEngineView
+from PySide6.QtWidgets import QApplication, QFileDialog
+from shiboken6 import isValid
+
+from .appearance import MAX_APPEARANCE_BODY
+from .edition import FULL, NAME
+from .native_glass import configure_glass, frame_for
+from .vault import write_note
+
+UI = Path(__file__).parent / "ui"
+ASSETS = {
+    "/": ("index.html", "text/html"),
+    "/style.css": ("style.css", "text/css"),
+    "/appearance.css": ("appearance.css", "text/css"),
+    "/appearance.js": ("appearance.js", "text/javascript"),
+    "/kit.js": ("kit.js", "text/javascript"),
+    **{"/" + name: (name, "image/svg+xml") for name in ("aurora.svg", "dusk.svg", "silk.svg")},
+    "/alpine.png": ("alpine.png", "image/png"),
+    "/app.js": ("app.js", "text/javascript"),
+    "/writing.js": ("writing.js", "text/javascript"),
+    "/graph-layout.js": ("graph-layout.js", "text/javascript"),
+    "/research-plan.js": ("research-plan.js", "text/javascript"),
+    "/research-run.js": ("research-run.js", "text/javascript"),
+    "/research-review.js": ("research-review.js", "text/javascript"),
+    "/research-data.js": ("research-data.js", "text/javascript"),
+    "/inbox-sources.js": ("inbox-sources.js", "text/javascript"),
+    "/rounds.js": ("rounds.js", "text/javascript"),
+    "/effort.js": ("effort.js", "text/javascript"),
+    "/instructions.js": ("instructions.js", "text/javascript"),
+    "/cloud-options.js": ("cloud-options.js", "text/javascript"),
+    "/budget.js": ("budget.js", "text/javascript"),
+    "/members.js": ("members.js", "text/javascript"),
+    "/orb.js": ("orb.js", "text/javascript"),
+    "/icons.js": ("icons.js", "text/javascript"),
+    "/mark.svg": ("mark.svg", "image/svg+xml"),
+    "/manrope.woff2": ("manrope.woff2", "font/woff2"),
+}
+for stem in (
+    "agents",
+    "usage",
+    "committee",
+    "inbox",
+    "vault",
+    "graph",
+    "market",
+    "desk",
+    "paper",
+    "research",
+    "scenario",
+):
+    ASSETS[f"/{stem}.js"] = (f"{stem}.js", "text/javascript")
+    ASSETS[f"/{stem}.css"] = (f"{stem}.css", "text/css")
+if FULL:
+    from .label_scan import MAX_LABEL_BODY
+
+    for stem in ("label", "meals", "workouts", "planner", "insights", "journal"):
+        ASSETS[f"/{stem}.css"] = (f"{stem}.css", "text/css")
+    for stem in (
+        "label",
+        "schedule-parser",
+        "dates",
+        "planner",
+        "planner-ai",
+        "meals",
+        "food",
+        "calendar",
+        "quick",
+        "workouts",
+        "insights",
+        "journal",
+    ):
+        ASSETS[f"/{stem}.js"] = (f"{stem}.js", "text/javascript")
+
+MEDIA = {
+    "image/png": "png",
+    "image/jpeg": "jpg",
+    "image/webp": "webp",
+    "audio/wav": "wav",
+    "audio/mpeg": "mp3",
+    "audio/flac": "flac",
+    "video/mp4": "mp4",
+    "video/webm": "webm",
+}
+MAX_BODY = 512 * 1024
+START = QUrl("aether://app/")
+
+
+def register():
+    scheme = QWebEngineUrlScheme(b"aether")
+    scheme.setSyntax(QWebEngineUrlScheme.Syntax.Host)
+    flags = QWebEngineUrlScheme.Flag
+    scheme.setFlags(flags.SecureScheme | flags.FetchApiAllowed | flags.CorsEnabled)
+    QWebEngineUrlScheme.registerScheme(scheme)
+
+
+def _local(url):
+    return (
+        url.scheme() == "aether"
+        and url.authority() == "app"
+        and not url.hasQuery()
+        and not url.hasFragment()
+    )
+
+
+class Gate(QWebEngineUrlRequestInterceptor):
+    def interceptRequest(self, info):
+        url = info.requestUrl()
+        if not _local(url) and not url.toString().startswith("blob:aether://app/"):
+            info.block(True)
+
+
+class Page(QWebEnginePage):
+    def acceptNavigationRequest(self, url, kind, main):
+        return main and url == START
+
+    def javaScriptConsoleMessage(self, level, message, line, source):
+        # Neither model content nor prompts go to application logs.
+        pass
+
+
+def call(app, action, body, chosen: Path | None = None):
+    try:
+        payload = json.loads(body.decode("utf-8"))
+        if chosen is not None:
+            # Paths enter only from our native picker, never from the renderer.
+            if app.closed or not isinstance(payload, dict) or payload.get("confirm") is not True:
+                raise ValueError("Choose a local folder or new note first.")
+            if action == "vault-connect":
+                result = app.vault.connect(chosen)
+            elif action == "vault-save":
+                write_note(chosen, payload.get("text"))
+                result = {"saved": True}
+            else:
+                raise ValueError("Unknown file action.")
+        else:
+            result = app.dispatch(action, payload)
+        if action == "media":
+            mime, data = result
+            if mime not in MEDIA or not isinstance(data, bytes):
+                raise ValueError("Unsupported output.")
+            return mime, data
+        return "application/json", json.dumps(result, allow_nan=False).encode()
+    except (json.JSONDecodeError, UnicodeError, RecursionError):
+        error = "Invalid request."
+    except (ValueError, RuntimeError) as exc:
+        error = str(exc)[:400]
+    except Exception:
+        error = "Request failed. Check your local setup."
+    return "application/json", json.dumps({"error": error}).encode()
+
+
+class Protocol(QWebEngineUrlSchemeHandler):
+    completed = Signal(object, str, object)
+    expired = Signal()
+
+    def __init__(self, app, parent):
+        super().__init__(parent)
+        self.app = app
+        self.last_activity = time.monotonic()
+        self.completed.connect(self.reply)
+        self.slots = threading.BoundedSemaphore(8)
+        self.picking = False
+
+    @Slot(object, str, object)
+    def reply(self, request, mime, data):
+        if not isValid(request):
+            return
+        buf = QBuffer(request)
+        buf.setData(data)
+        buf.open(QIODevice.OpenModeFlag.ReadOnly)
+        request.reply(mime.encode("ascii"), buf)
+
+    def requestStarted(self, request):
+        url, method = request.requestUrl(), bytes(request.requestMethod())
+        if not _local(url):
+            return request.fail(QWebEngineUrlRequestJob.Error.RequestDenied)
+        path = url.path()
+        if method == b"GET" and path in ASSETS:
+            name, mime = ASSETS[path]
+            try:
+                asset = (UI / name).read_bytes()
+            except OSError:
+                return request.fail(QWebEngineUrlRequestJob.Error.UrlNotFound)
+            return self.reply(request, mime, asset)
+        if (
+            method != b"POST"
+            or request.initiator().toString() != "aether://app"
+            or not path.startswith("/api/")
+        ):
+            return request.fail(QWebEngineUrlRequestJob.Error.RequestDenied)
+        device = request.requestBody()
+        if device is None or not device.open(QIODevice.OpenModeFlag.ReadOnly):
+            return request.fail(QWebEngineUrlRequestJob.Error.RequestFailed)
+        limit = MAX_APPEARANCE_BODY if path == "/api/appearance-save" else MAX_BODY
+        if FULL and path == "/api/label-scan":
+            limit = MAX_LABEL_BODY
+        body = bytes(device.read(limit + 1))
+        device.close()
+        if len(body) > limit or not self.slots.acquire(blocking=False):
+            return self.reply(
+                request, "application/json", b'{"error":"Too much data or too many requests."}'
+            )
+        # Only active user interactions may extend a session. Job-status
+        # polling, periodic market reads and vault syncs are not activity.
+        if path == "/api/activity":
+            self.slots.release()
+            self.maintain()
+            if body == b"{}":
+                self.last_activity = time.monotonic()
+            return self.reply(request, "application/json", b"{}")
+        chosen = None
+        if path in ("/api/vault-connect", "/api/vault-save"):
+            if self.picking:
+                self.slots.release()
+                return self.reply(
+                    request, "application/json", b'{"error":"Finish the open file dialog first."}'
+                )
+            self.picking = True
+            try:
+                if path == "/api/vault-connect":
+                    selection = QFileDialog.getExistingDirectory(
+                        self.parent().parent(),
+                        "Choose a local Obsidian vault or notes folder",
+                        "",
+                        QFileDialog.Option.ShowDirsOnly | QFileDialog.Option.DontResolveSymlinks,
+                    )
+                else:
+                    selection, _ = QFileDialog.getSaveFileName(
+                        self.parent().parent(),
+                        "Save a new Markdown note",
+                        "Aether note.md",
+                        "Markdown (*.md)",
+                        options=QFileDialog.Option.DontConfirmOverwrite
+                        | QFileDialog.Option.DontResolveSymlinks,
+                    )
+            except Exception:
+                selection = ""
+            finally:
+                self.picking = False
+            if not selection or not isValid(request):
+                self.slots.release()
+                return self.reply(request, "application/json", b'{"cancelled":true}')
+            chosen = Path(selection)
+
+        def execute():
+            try:
+                answer = call(self.app, path[5:], body, chosen)
+                if isValid(self):
+                    self.completed.emit(request, *answer)
+            finally:
+                self.slots.release()
+
+        threading.Thread(target=execute, name="aether-api", daemon=True).start()
+
+    def maintain(self):
+        self.app.expire()
+        if time.monotonic() - self.last_activity > 1800:
+            self.last_activity = time.monotonic()
+            if self.app.reset_permissions():
+                self.expired.emit()
+
+
+class Window(QWebEngineView):
+    def __init__(self, app):
+        super().__init__()
+        self.setWindowTitle(NAME)
+        self.setWindowIcon(QIcon(str(UI / "mark.svg")))
+        self.setMinimumSize(720, 580)
+        area = self.screen().availableGeometry()
+        self.resize(min(1380, int(area.width() * 0.92)), min(910, int(area.height() * 0.9)))
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
+        self.setAcceptDrops(False)
+        self.profile = QWebEngineProfile(self)  # unnamed = off the record
+        self.profile.setHttpCacheType(QWebEngineProfile.HttpCacheType.NoCache)
+        self.profile.setSpellCheckEnabled(False)
+        self.profile.setPushServiceEnabled(False)
+        self.gate = Gate(self.profile)
+        self.profile.setUrlRequestInterceptor(self.gate)
+        self.handler = Protocol(app, self.profile)
+        self.profile.installUrlSchemeHandler(b"aether", self.handler)
+        self.profile.downloadRequested.connect(self.save_media)
+        page = Page(self.profile, self)
+        configure_glass(self, page)
+        self.setPage(page)
+        self.handler.expired.connect(
+            lambda: page.runJavaScript("window.dispatchEvent(new Event('aether-expired'))")
+        )
+        attributes = QWebEngineSettings.WebAttribute
+        for key in (
+            "JavascriptCanOpenWindows",
+            "LocalStorageEnabled",
+            "LocalContentCanAccessRemoteUrls",
+            "LocalContentCanAccessFileUrls",
+            "HyperlinkAuditingEnabled",
+            "PluginsEnabled",
+            "ScreenCaptureEnabled",
+            "WebGLEnabled",
+            "JavascriptCanPaste",
+            "DnsPrefetchEnabled",
+            "PdfViewerEnabled",
+            "NavigateOnDropEnabled",
+            "BackForwardCacheEnabled",
+        ):
+            page.settings().setAttribute(getattr(attributes, key), False)
+        page.permissionRequested.connect(lambda permission: permission.deny())
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.handler.maintain)
+        self.timer.start(15000)
+        self.load(START)
+
+    def save_media(self, request):
+        ext = MEDIA.get(request.mimeType())
+        if not ext or not request.url().toString().startswith("blob:aether://app/"):
+            request.cancel()
+            return
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Save output", f"Aether.{ext}", f"Media (*.{ext})"
+        )
+        if not path or Path(path).suffix.lower() != "." + ext:
+            request.cancel()
+            return
+        request.setDownloadDirectory(str(Path(path).parent))
+        request.setDownloadFileName(Path(path).name)
+        request.accept()
+
+
+def run(workspace, *, check=False):
+    register()
+    qt = QApplication(["Aether"])
+    qt.setApplicationName(NAME)
+    window = Window(workspace)
+    frame = frame_for(window)
+    frame.show()
+    if check:
+        # Verify required native dependencies as well as the desktop bridge.
+        if FULL and getattr(sys, "frozen", False):
+            from .label_scan import _recognize
+
+            _recognize(bytes([255]) * (256 * 128), 256, 128)
+        # Exercise the real bundled assets, scheme, permissions and hardware API.
+        timer = QTimer(window)
+
+        def probe():
+            def finish(ready):
+                if ready:
+                    timer.stop()
+                    qt.exit(0)
+
+            window.page().runJavaScript("document.documentElement?.dataset.ready === 'yes'", finish)
+
+        timer.timeout.connect(probe)
+        timer.start(250)
+        QTimer.singleShot(45000, lambda: qt.exit(2))
+    qt.aboutToQuit.connect(window.page().deleteLater)
+    return qt.exec()

@@ -1,0 +1,31 @@
+# Components and notices
+
+Aether's desktop shell, interface, artwork, provider adapters, job manager, hardware estimates, model library and isolation code were written for this project. Aether does not include another assistant’s interface, a copy of ComfyUI or SwarmUI, or any chat or image generation weights. External engines and libraries are separate third-party dependencies.
+
+| Component | Use | Terms and source |
+| --- | --- | --- |
+| CPython | Application runtime | [PSF terms](notices/Python.txt), [source](https://www.python.org/downloads/source/) |
+| PySide6, Shiboken6 and Qt | Desktop widgets, private WebEngine renderer | [Qt for Python](https://doc.qt.io/qtforpython-6/licenses.html), [Qt sources](https://download.qt.io/official_releases/qt/6.12/6.12.1/), [Qt for Python sources](https://download.qt.io/official_releases/QtForPython/pyside6/), [LGPL 3](notices/LGPL-3.txt) and [GPL 3](notices/GPL-3.txt) |
+| Qt WebEngine and Chromium | Displaying bundled assets | [Qt WebEngine licensing and Chromium third-party notices](https://doc.qt.io/qt-6/qtwebengine-licensing.html) |
+| psutil | Local system readings | [BSD 3-Clause](notices/psutil.txt), [source](https://github.com/giampaolo/psutil) |
+| Manrope, Latin variable font | Local typography | [SIL OFL 1.1](notices/Manrope.txt), from @fontsource-variable/manrope 6.0.0 |
+| PyInstaller | Native desktop packaging | [Terms and bootloader exception](notices/PyInstaller.txt) |
+| llama.cpp b13743 | Optional local chat executable | [MIT](notices/llama.cpp.txt), [release](https://github.com/ggml-org/llama.cpp/releases/tag/b13743) |
+| stable-diffusion.cpp 400a530 | Optional local image executable | [MIT and associated component notices in the engine archive](https://github.com/leejet/stable-diffusion.cpp/releases/tag/master-1352-400a530) |
+
+<!-- full:start -->
+## English OCR and nutrition in Full
+
+- [Tesseract](https://github.com/tesseract-ocr/tesseract) and its [English tessdata_fast file](https://github.com/tesseract-ocr/tessdata_fast/blob/main/eng.traineddata) use the [Apache 2.0 license](notices/OCR-Apache-2.0.txt). Tesseract copyright includes Hewlett-Packard 1988–1995 and Google 2006–2022. The Linux OCR wheel includes Tesseract 5.5.4. The bundled language file has SHA-256 `7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2`.
+- [tesserocr 2.13.0](https://pypi.org/project/tesserocr/2.13.0/) provides Python bindings under the [MIT license](notices/OCR-tesserocr.txt). The Linux wheel includes [Leptonica](https://github.com/DanBloomberg/leptonica) and its [license notice](notices/OCR-Leptonica.txt). Native dependency sets vary between systems.
+- The Linux OCR wheel also links to image codecs. Supplementary Debian copyright files are provided for [JPEG](notices/OCR-libjpeg62-turbo.txt), [PNG](notices/OCR-libpng16-16t64.txt), [WebP](notices/OCR-libwebp7.txt), [TIFF](notices/OCR-libtiff6.txt) and [JBIG-KIT](notices/OCR-libjbig0.txt), including [GPL 2](notices/OCR-GPL-2.txt). These inventories can cover different versions from those in the wheel. Review the exact platform libraries and corresponding source obligations before redistributing the desktop package.
+- Selected public-domain numbers from [USDA FoodData Central](https://fdc.nal.usda.gov/) support offline portion estimates. See [sources and calculations](docs/nutrition.md). Apple HealthKit and Android Health Connect have separate platform and distribution terms.
+<!-- full:end -->
+
+## Desktop distribution
+
+Desktop builds include the upstream Qt for Python component inventories where available under `notices/`. Debian-based Linux packages also include copyright notices and source-package versions for matched system libraries in `notices/debian/`. The corresponding source is available through the [Debian source archive](https://sources.debian.org/) for Debian builds. These inventories describe the upstream packages, which can contain additional components.
+
+The desktop build uses dynamically loaded, replaceable Qt libraries. You may replace those libraries with compatible modified versions and reverse engineer as necessary to debug your modifications. The source and build recipe are included separately. The desktop archive places notices inside the application’s internal files, alongside the engines and bundled font. For a platform release, retain the associated notices and make the corresponding library sources available as their licenses require. Check license and signing requirements on each target before redistributing binaries. Do not add model weights to a release without reviewing the model's own terms.
+
+Ollama, LM Studio, ComfyUI, eSpeak NG and platform speech engines are optional user-managed installations. Cloud provider services and model licenses have independent terms. Aether is unaffiliated with the providers.

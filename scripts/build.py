@@ -1,0 +1,385 @@
+"""Build a private desktop distribution for the current system. Never publishes."""
+
+from __future__ import annotations
+
+import argparse
+import filecmp
+import hashlib
+import importlib.metadata
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import sysconfig
+import tarfile
+import tempfile
+import urllib.request
+import venv
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+OCR = (ROOT / "requirements-ocr.txt").is_file()
+CHAT = "https://github.com/ggml-org/llama.cpp/releases/download/b13743/"
+IMAGE = "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1352-400a530/"
+# Digests from the named upstream releases. Never follow a floating latest tag.
+ARCHIVES = {
+    ("Linux", "x86_64"): (
+        (
+            "llama-b13743-bin-ubuntu-x64.tar.gz",
+            "910db3430bca5f117d9e559f05e361923911def07921426b2fb33f7c6d02b568",
+        ),
+        (
+            "sd-master-400a530-bin-Linux-Ubuntu-24.04-x86_64.zip",
+            "d4ea6a1a1e3d98ae55efb136ea62c1e86406547896766fc14dd75cc75e9393dd",
+        ),
+    ),
+    ("Windows", "amd64"): (
+        (
+            "llama-b13743-bin-win-cpu-x64.zip",
+            "d354478ffd7e390a97d56469e6d039cb6a3f83fee4152f612cd6c8afb0f153cb",
+        ),
+        (
+            "sd-master-400a530-bin-win-cpu-x64.zip",
+            "3e33a8c40f7527dcf2a9e0942f44df200529badc1ba7e747c3bc023dcd7e4be0",
+        ),
+    ),
+    ("Darwin", "arm64"): (
+        (
+            "llama-b13743-bin-macos-arm64.tar.gz",
+            "fb427cec41ab9f33b0be11c321cf532b4e469b486a2db37fcaff3ae5c09f313d",
+        ),
+        (
+            "sd-master-400a530-bin-Darwin-macOS-26.7.3-arm64.zip",
+            "102e391f5a3cebfba1c31aa78d00bf3f26a6f5fcb013e5100797234af396a904",
+        ),
+    ),
+}
+
+
+def _archive(folder, url, digest, download):
+    path = folder / url.split("/")[-1]
+    if not path.exists() and download:
+        with urllib.request.urlopen(url, timeout=90) as source:
+            if not source.geturl().startswith("https://"):
+                raise ValueError("Expected a secure runtime download.")
+            data = source.read(65 * 1024**2)
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise ValueError(f"Unexpected download for {path.name}")
+        with path.open("xb") as dest:
+            dest.write(data)
+    with path.open("rb") as source:
+        if hashlib.file_digest(source, "sha256").hexdigest() != digest:
+            raise ValueError(f"Runtime checksum mismatch: {path.name}")
+    return path
+
+
+def _unpack(archive: Path, folder: Path, program: str):
+    """Only install required executable, shared libraries and notices."""
+    folder.mkdir()
+
+    def save(filename, stream):
+        name = filename.rsplit("/", 1)[-1]
+        if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", name):
+            return
+        binary = name in (program, program + ".exe")
+        library = name.endswith((".dll", ".dylib", ".so")) or ".so." in name
+        if "ggml-rpc" in name or ("-impl." in name and "server-impl." not in name):
+            return
+        if binary or library or name.startswith("LICENSE") or name.endswith(".txt"):
+            with (folder / name).open("xb") as out:
+                shutil.copyfileobj(stream, out)
+            if binary or library:
+                (folder / name).chmod(0o755)
+
+    if archive.suffix == ".zip":
+        with zipfile.ZipFile(archive) as z:
+            for entry in z.infolist():
+                if not entry.is_dir():
+                    with z.open(entry) as stream:
+                        save(entry.filename, stream)
+    else:
+        with tarfile.open(archive) as tar:
+            for entry in tar:
+                if entry.isfile() or entry.issym():
+                    with tar.extractfile(entry) as stream:
+                        save(entry.name, stream)
+    if not any((folder / n).is_file() for n in (program, program + ".exe")):
+        raise ValueError(f"Missing {program}")
+
+
+def _notices(release: Path, inside: Path):
+    """Keep upstream inventories and matching Debian library notices with the desktop."""
+    folder = release / "notices"
+    shutil.copytree(ROOT / "notices", folder)
+    for component in ("pyside6-essentials", "pyside6-addons", "pyside6-webengine", "shiboken6"):
+        for item in importlib.metadata.files(component) or []:
+            if item.name.endswith(".cdx.json") and item.parent.name == "sboms":
+                shutil.copyfile(item.locate(), folder / item.name)
+    query = Path("/usr/bin/dpkg-query")
+    arch = sysconfig.get_config_var("MULTIARCH")
+    if sys.platform != "linux" or not arch or not query.is_file():
+        return
+    original = Path("/usr/lib") / arch
+    paths = []
+    for library in inside.glob("lib*"):
+        if library.is_symlink() or not library.is_file():
+            continue
+        source = original / library.name
+        if source.is_file() and filecmp.cmp(source, library, shallow=False):
+            paths.append(str(source.resolve()))
+    if not paths:
+        return
+    result = subprocess.run(
+        [str(query), "-S", *sorted(set(paths))], capture_output=True, text=True, check=False
+    )
+    names = {line.partition(":")[0] for line in result.stdout.splitlines()}
+    debian = folder / "debian"
+    debian.mkdir()
+    packages = []
+    for name in sorted(names):
+        if not re.fullmatch("[a-z0-9][a-z0-9+.-]*", name):
+            continue
+        source = Path("/usr/share/doc") / name / "copyright"
+        if source.is_file():
+            shutil.copyfile(source, debian / (name + ".txt"))
+            packages.append(name)
+    if packages:
+        versions = subprocess.run(
+            [str(query), "-W", "-f=${Package} ${source:Package} ${source:Version}\\n", *packages],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        (debian / "packages.txt").write_text(
+            "Binary package / Source package / Source version\n" + versions.stdout, encoding="utf-8"
+        )
+        for name in ("GPL-2", "LGPL-2", "LGPL-2.1", "Apache-2.0", "BSD", "MPL-2.0"):
+            license_file = Path("/usr/share/common-licenses") / name
+            if license_file.is_file():
+                shutil.copyfile(license_file, folder / (name + ".txt"))
+
+
+def _check_ocr_target():
+    """Fail before fetching dependencies when a pinned wheel cannot be used."""
+    if not OCR or platform.system() != "Darwin":
+        return
+    major = platform.mac_ver()[0].split(".")[0]
+    if major.isdecimal() and int(major) < 15:
+        raise SystemExit(
+            "The Full build needs macOS 15 or later for the pinned OCR wheel. "
+            "On macOS 14, build Base or run Full from source without OCR. See docs/build.md."
+        )
+
+
+def bootstrap(args):
+    """Use an ephemeral build environment so the desktop never needs a system pip install."""
+    if args.output.exists():
+        raise SystemExit("Choose a fresh --output directory. Existing builds are preserved.")
+    _check_ocr_target()
+    if sys.version_info[:2] != (3, 12) or sys.maxsize < 2**32:
+        raise SystemExit("Use 64-bit Python 3.12 for the one-command build.")
+    if not args.ui_only and (platform.system(), platform.machine().lower()) not in ARCHIVES:
+        raise SystemExit("No pinned runtime for this architecture. Try --ui-only.")
+    if args.wheels and not args.wheels.is_dir():
+        raise SystemExit("The offline wheel folder does not exist.")
+    with tempfile.TemporaryDirectory(prefix="aether-build-") as tmp:
+        print("Preparing a temporary build environment…", flush=True)
+        venv.EnvBuilder(with_pip=True).create(tmp)
+        python = Path(tmp) / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
+        pip = [
+            str(python),
+            "-I",
+            "-m",
+            "pip",
+            "--isolated",
+            "--disable-pip-version-check",
+            "install",
+            "--only-binary=:all:",
+            "--require-hashes",
+            "--timeout",
+            "90",
+            "-r",
+            str(ROOT / "build-requirements.txt"),
+        ]
+        if OCR:
+            pip.extend(["-r", str(ROOT / "requirements-ocr.txt")])
+        if args.wheels:
+            pip.extend(["--no-index", "--find-links", str(args.wheels.absolute())])
+        subprocess.run(pip, check=True, cwd=ROOT)
+        cmd = [
+            str(python),
+            "-I",
+            str(Path(__file__).resolve()),
+            "--output",
+            str(args.output.absolute()),
+        ]
+        if args.archives:
+            cmd.extend(["--archives", str(args.archives.absolute())])
+        else:
+            cmd.append("--ui-only" if args.ui_only else "--fetch-engines")
+        subprocess.run(cmd, check=True, cwd=ROOT)
+
+
+def build(args):
+    system = platform.system()
+    arch = platform.machine().lower()
+    dist = args.output.absolute()
+    if dist.exists():
+        raise SystemExit("Choose a fresh --output directory. Existing builds are preserved.")
+    _check_ocr_target()
+    dist.parent.mkdir(exist_ok=True, parents=True)
+    with tempfile.TemporaryDirectory(dir=dist.parent) as tmp:
+        work = Path(tmp)
+        cache = args.archives.absolute() if args.archives else work
+        engines = []
+        if not args.ui_only:
+            if (system, arch) not in ARCHIVES:
+                raise SystemExit("No pinned runtime for this architecture. Try --ui-only.")
+            for (filename, digest), url in zip(ARCHIVES[system, arch], (CHAT, IMAGE), strict=True):
+                engines.append(_archive(cache, url + filename, digest, args.fetch_engines))
+        base = [
+            sys.executable,
+            "-m",
+            "PyInstaller",
+            "--noupx",
+            "--log-level",
+            "WARN",
+            "--distpath",
+            str(work / "out"),
+            "--workpath",
+            str(work / "pyi"),
+            "--specpath",
+            str(work),
+        ]
+        cmd = [
+            *base,
+            "--additional-hooks-dir",
+            str(ROOT / "scripts" / "hooks"),
+            "--name",
+            "Aether",
+            "--onedir",
+            "--windowed",
+            "--paths",
+            str(ROOT),
+            "--add-data",
+            str(ROOT / "aether" / "ui") + ":aether/ui",
+            "--add-data",
+            str(ROOT / "notices") + ":notices",
+        ]
+        if OCR:
+            if importlib.metadata.version("tesserocr") != "2.13.0":
+                raise SystemExit("Use the OCR version pinned in requirements-ocr.txt.")
+            cmd.extend(
+                [
+                    "--collect-all",
+                    "tesserocr",
+                    "--add-data",
+                    str(ROOT / "aether" / "tessdata") + ":aether/tessdata",
+                ]
+            )
+        if system == "Windows":
+            cmd.extend(["--icon", str(ROOT / "assets/aether.ico")])
+        elif system == "Darwin":
+            cmd.extend(
+                [
+                    "--icon",
+                    str(ROOT / "assets/aether.icns"),
+                    "--osx-bundle-identifier",
+                    "local.aether.studio",
+                ]
+            )
+        subprocess.run([*cmd, str(ROOT / "launch.py")], check=True, cwd=ROOT)
+        release = work / "release"
+        release.mkdir()
+        name = "Aether.app" if system == "Darwin" else "Aether"
+        application = release / name
+        shutil.move(work / "out" / name, application)
+        inside = application / ("Contents/Frameworks" if system == "Darwin" else "_internal")
+        # Drop unrelated input and QML tooling plugins from this fresh staging tree.
+        if system == "Linux":
+            for file in inside.rglob("*"):
+                part = file.name.lower()
+                if (
+                    "virtualkeyboard" in part or "quick3d" in part or "qmltooling" in file.parts
+                ) and (file.is_file() or file.is_symlink()):
+                    file.unlink()
+        if engines:
+            _unpack(engines[0], inside / "runtime", "llama-server")
+            _unpack(engines[1], inside / "diffusion", "sd-cli")
+        if system == "Windows" and engines:
+            subprocess.run(
+                [
+                    *base,
+                    "--name",
+                    "AetherSandbox",
+                    "--onefile",
+                    "--console",
+                    str(ROOT / "scripts" / "windows_sandbox.py"),
+                ],
+                check=True,
+                cwd=ROOT,
+            )
+            shutil.move(work / "out" / "AetherSandbox.exe", release)
+        if system == "Darwin":
+            subprocess.run(
+                ["/usr/bin/codesign", "--force", "--deep", "--sign", "-", str(application)],
+                check=True,
+            )
+        if system == "Linux":
+            shutil.copyfile(ROOT / "assets/aether.png", release / "aether.png")
+            isolated = release / "Aether-Isolated"
+            isolated.write_text(
+                '#!/bin/sh\nset -eu\ncd -P -- "$(dirname -- "$0")"\n'
+                'exec ./Aether/Aether --isolated "$@"\n',
+                encoding="utf-8",
+            )
+            isolated.chmod(0o755)
+        for filename in ("README.md", "SECURITY.md", "THIRD_PARTY.md"):
+            if (ROOT / filename).is_file():
+                shutil.copyfile(ROOT / filename, release / filename)
+        shutil.copytree(ROOT / "docs", release / "docs")
+        # Keep the build guide's links usable in the Full desktop archive.
+        for platform_name in ("android", "ios"):
+            guide = Path("companions") / platform_name / "README.md"
+            if (ROOT / guide).is_file():
+                (release / guide).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / guide, release / guide)
+        _notices(release, inside)
+
+        release.rename(dist)
+    print(f"Ready: {dist / name}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--bootstrap",
+        action="store_true",
+        help="Build in a clean, temporary Python 3.12 environment with pinned wheels",
+    )
+    parser.add_argument(
+        "--wheels", type=Path, help="With --bootstrap, only install Python wheels from this folder"
+    )
+    parser.add_argument("--output", type=Path, default=ROOT / "dist" / "Aether-desktop")
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument(
+        "--fetch-engines",
+        action="store_true",
+        help="Download pinned, verified chat and image engines",
+    )
+    group.add_argument("--archives", type=Path, help="Offline folder of verified upstream archives")
+    group.add_argument(
+        "--ui-only", action="store_true", help="Use runtimes from PATH instead of bundling engines"
+    )
+    options = parser.parse_args()
+    if options.wheels and not options.bootstrap:
+        parser.error("--wheels requires --bootstrap.")
+    try:
+        if options.bootstrap:
+            bootstrap(options)
+        else:
+            build(options)
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        raise SystemExit(f"Build failed: {exc}") from None

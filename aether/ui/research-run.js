@@ -1,0 +1,176 @@
+// A user approves a single frozen plan. Only its fixed list of roles can run.
+// Feed content and AI output never choose a route, invoke tools or start a new round.
+import { createRun, promptLimit } from "./members.js";
+import { chooseHeadlines } from "./research-plan.js";
+import {
+  observations,
+  evidenceText,
+  roleFacts,
+  rolePrompt,
+  responseRoom,
+  late,
+  checkReadings,
+} from "./research-data.js";
+import { paperScenario } from "./scenario.js";
+
+export async function localReview(ctx, assignments) {
+  const downloads = new Map();
+  for (const { model } of assignments) if (model.id) downloads.set(model.id, model);
+  if (!downloads.size) return null;
+  const plan = await ctx.api("committee-plan", { ids: [...downloads.keys()] });
+  const tooLarge = plan.tooLarge.map((id) => downloads.get(id).name);
+  if (tooLarge.length)
+    throw Error(
+      "Over the available RAM budget: " +
+        tooLarge.join(", ") +
+        ". Stop any active model, free memory or select smaller models.",
+    );
+  return {
+    release: plan.release,
+    reuse: plan.reuse,
+    downloads: [...downloads.values()],
+    peak: Math.max(...Object.values(plan.needs)),
+    budget: plan.budget,
+  };
+}
+
+export function researchJob(ctx, round, current, repaint) {
+  const plan = round.plan;
+  const runner = createRun(ctx);
+  const reads = new Set();
+  const cloud = plan.assignments.filter((a) => !a.model.local);
+  const allowed = () =>
+    (plan.demo || ctx.state.markets) &&
+    cloud.every(({ model }) => ctx.state.cloud && ctx.state.keys.includes(model.provider));
+  const ensure = () => {
+    if (!current() || runner.stopped) throw Error("Stopped.");
+    if (!allowed()) throw Error("Permissions changed. Review a new round to continue.");
+  };
+  function stop(forget = false) {
+    runner.stop(forget);
+    for (const control of reads) ctx.stop(control);
+  }
+  async function read(action, options) {
+    ensure();
+    const control = {};
+    reads.add(control);
+    try {
+      const result = await ctx.job(action, options, control);
+      ensure();
+      return result;
+    } finally {
+      reads.delete(control);
+    }
+  }
+  async function gather() {
+    const { symbols, interval, sentiment, proxy } = plan;
+    if (plan.demo) {
+      const snapshots = [];
+      for (const symbol of symbols) {
+        ensure();
+        const sample = await ctx.api("market-sample", { symbol, interval });
+        snapshots.push(...sample.snapshots);
+      }
+      return observations({ snapshots, errors: [], warnings: [] }, plan, []);
+    }
+    const options = { symbols, interval, sentiment, confirm: true, proxy };
+    const data = await read("market-fetch", options);
+    let titles = [];
+    const usable = data.snapshots.filter((q) => !q.synthetic && !late(q));
+    if (plan.news && usable.length) {
+      round.status = "Checking dated CoinDesk headlines…";
+      repaint();
+      try {
+        const feed = await read("market-news", { confirm: true, proxy });
+        titles = chooseHeadlines(
+          feed.items,
+          usable.map((q) => q.symbol),
+        );
+      } catch (error) {
+        ensure();
+        data.warnings.push(error.message);
+      }
+    }
+    return observations(data, plan, titles);
+  }
+  // Recheck a downloaded model just before each launch. Never stop a different
+  // foreground worker if the selection changed after the review.
+  async function ticket(model, prompt) {
+    if (!model.id) return undefined;
+    const ids = [model.id];
+    const check = await ctx.api("committee-plan", { ids });
+    ensure();
+    if (check.release && check.release !== plan.memory?.release)
+      throw Error("The running model changed. Review the team again.");
+    if (!check.sequential) throw Error("Free memory dropped. Select a smaller model or try again.");
+    return { ids, prompt, confirm: ids, release: check.release, strategy: "sequential" };
+  }
+  async function start() {
+    ensure();
+    round.evidence = await gather();
+    ensure();
+    const anchor = round.evidence.snapshots[0];
+    if (!anchor)
+      throw Error(
+        "No current price data. No models were called. Check the connection or try the practice option.",
+      );
+    const scenario = paperScenario(anchor);
+    round.packet = evidenceText(round.evidence, plan, scenario);
+    const facts = roleFacts(round.evidence, plan, scenario);
+    const before = [];
+    const steps = plan.assignments.map(({ role, model }) => {
+      // Independent first reads limit anchoring and cross-provider sharing.
+      // The two reviewers can compare every available specialist's answer.
+      const peers = ["Skeptic", "Chief"].includes(role[0]) ? before.slice() : [];
+      const fact = facts[role[0]];
+      const compose = (earlier) =>
+        ctx.prepare(rolePrompt(role, plan, round.packet, earlier, fact), "chat", !model.local);
+      const prompt = responseRoom(compose, peers, promptLimit(model.provider));
+      if (!prompt)
+        throw Error(
+          role[0] +
+            " needs more space. Shorten the question, prior context or custom instructions, or choose another model. No models were called.",
+        );
+      before.push(role[0]);
+      return { role, model, prompt, fact };
+    });
+    for (const [i, step] of steps.entries()) {
+      ensure();
+      const { role, model } = step;
+      round.status = role[0] + " is reviewing the evidence · " + (i + 1) + " of " + steps.length;
+      round.active = role[0];
+      repaint();
+      const prompt = step.prompt(round.posts);
+      if (!model.local && plan.reviewCloud) {
+        const accepted = await ctx.authorize([{ ...model, prepared: true }], prompt, "chat");
+        ensure();
+        if (!accepted) throw Error("Cloud request declined. Remaining roles were stopped.");
+      }
+      const local = await ticket(model, prompt);
+      ensure();
+      const request = {
+        members: [model],
+        ticket: local,
+        prompt,
+        prompts: new Map([[model.key, prompt]]),
+      };
+      let answer;
+      await runner.execute(request, (_, value) => {
+        answer = value;
+      });
+      ensure();
+      if (!answer?.text?.trim())
+        throw Error(role[0] + " · " + (answer?.error || "The model returned no answer."));
+      round.posts.push({
+        role: role[0],
+        icon: role[2],
+        fact: step.fact,
+        model: model.title,
+        effort: model.effort,
+        text: answer.text,
+        checks: checkReadings(answer.text, round.evidence, plan, scenario),
+      });
+    }
+  }
+  return { start, stop, allowed };
+}

@@ -1,0 +1,27 @@
+"""Data-only operations for the optional planner. No network tools here."""
+
+from .validation import field
+
+
+def handle(planner, action, p):
+    if action == "planner":
+        return planner.read(field(p, "start", 10), field(p, "end", 10), field(p, "anchor", 10))
+    if action == "planner-save":
+        return {"entries": planner.save(p.get("entries"))}
+    if action == "planner-delete":
+        return {"deleted": planner.delete(p.get("ids"))}
+    if action == "planner-goals":
+        return planner.goals(p)
+    if action == "planner-clear":
+        if p.get("confirm") is not True:
+            raise ValueError("Confirm clearing your planner.")
+        return {"deleted": planner.clear()}
+    if action == "nutrition":
+        from .nutrition import estimate
+
+        return {"items": estimate(field(p, "text", 1000))}
+    if action == "nutrition-samples":
+        from .nutrition import foods
+
+        return {"foods": foods()}
+    raise ValueError("Unknown planner action.")

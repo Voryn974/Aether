@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src blob:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <title>Aether</title>
+    <link rel="icon" href="mark.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="appearance.css" />
+    <link rel="stylesheet" href="committee.css" />
+    <link rel="stylesheet" href="inbox.css" />
+    <link rel="stylesheet" href="vault.css" />
+    <link rel="stylesheet" href="graph.css" />
+    <link rel="stylesheet" href="market.css" />
+    <link rel="stylesheet" href="desk.css" />
+    <link rel="stylesheet" href="paper.css" />
+    <link rel="stylesheet" href="research.css" />
+    <link rel="stylesheet" href="scenario.css" />
+    <link rel="stylesheet" href="agents.css" />
+    <link rel="stylesheet" href="usage.css" />
+    <!-- full:start -->
+    <link rel="stylesheet" href="label.css" />
+    <link rel="stylesheet" href="journal.css" />
+    <link rel="stylesheet" href="planner.css" />
+    <link rel="stylesheet" href="insights.css" />
+    <link rel="stylesheet" href="meals.css" />
+    <link rel="stylesheet" href="workouts.css" />
+    <!-- full:end -->
+    <script src="app.js" type="module"></script>
+  </head>
+  <body data-workspace="planner" data-page="today">
+    <div id="backdrop" aria-hidden="true"><div id="wallpaper"></div></div>
+    <!-- full:start -->
+    <aside id="rail" aria-label="Daily workspace">
+      <button class="rail-brand" data-screen="today" aria-label="Aether home" title="Aether home">
+        <img src="mark.svg" width="34" height="34" alt="" />
+      </button>
+      <nav aria-label="Planner">
+        <button data-screen="today" data-icon="sun" class="active">Today</button>
+        <button data-screen="calendar" data-icon="calendar">Calendar</button>
+        <button data-screen="food" data-icon="utensils">Nutrition</button>
+        <button data-screen="meals" data-icon="bowl">Meal plan</button>
+        <button data-screen="workouts" data-icon="barbell">Workouts</button>
+        <button data-screen="insights" data-icon="chart">Insights</button>
+        <button data-screen="journal" data-icon="book">Journal</button>
+        <button data-screen="habits" data-icon="habit">Habits</button>
+        <button data-screen="focus" data-icon="focus">Focus</button>
+      </nav>
+      <nav aria-label="AI workspace">
+        <button data-screen="chat" data-icon="bubble">Assistant</button>
+        <button data-screen="committee" data-icon="committee">Committee</button>
+        <button data-screen="studio" data-icon="shapes">Create</button>
+        <button data-screen="library" data-icon="cube">Models</button>
+      </nav>
+      <div class="spacer"></div>
+      <button
+        class="rail-look"
+        data-appearance
+        data-icon="palette"
+        aria-haspopup="dialog"
+        title="Appearance (Ctrl+,)"
+      >
+        Appearance
+      </button>
+    </aside>
+    <!-- full:end -->
+    <aside id="sidebar" aria-label="Workspace">
+      <div class="brand">
+        <img src="mark.svg" alt="" width="36" height="36" />Aether<button
+          id="collapse"
+          class="icon"
+          aria-label="Collapse sidebar"
+          title="Collapse sidebar"
+          data-icon="side"
+        ></button>
+      </div>
+      <!-- full:start -->
+      <button class="home-link" data-screen="today" data-icon="back">Today</button
+      ><!-- full:end -->
+      <button id="new" class="new" data-icon="plus">New chat<kbd>Ctrl N</kbd></button>
+      <nav>
+        <button data-screen="chat" data-icon="bubble" class="active">Assistant</button>
+        <button data-screen="committee" data-icon="committee">Committee</button>
+        <button data-screen="agents" data-icon="agents">Agents</button>
+        <button data-screen="inbox" data-icon="mail">Inbox</button>
+        <button data-screen="vault" data-icon="crystal">Obsidian</button>
+        <button data-screen="market" data-icon="trend">Market desk</button>
+        <button data-screen="studio" data-icon="shapes">Create studio</button>
+        <button data-screen="library" data-icon="cube">Model library</button>
+        <button data-screen="usage" data-icon="chart">Usage</button>
+      </nav>
+      <section class="recents">
+        <div class="smalltitle">Session chats</div>
+        <div id="sessions"></div>
+      </section>
+      <button id="device" title="View hardware details">
+        <span class="row"><span data-icon="chip">This device</span><i data-icon="right"></i></span>
+        <span id="memory">Reading hardware…</span>
+        <progress id="ram" max="1" value="0" aria-label="RAM in use"></progress>
+      </button>
+      <nav class="bottom">
+        <button data-screen="instructions" data-icon="sliders">Custom instructions</button>
+        <button data-appearance data-icon="palette" aria-haspopup="dialog" title="Appearance (Ctrl+,)">
+          Appearance
+        </button>
+        <button data-screen="privacy" data-icon="shield">Privacy &amp; keys</button>
+        <button id="guide" data-icon="help">Getting started</button>
+      </nav>
+    </aside>
+    <div id="shell">
+      <header>
+        <button
+          id="expand"
+          class="icon"
+          data-icon="side"
+          title="Expand sidebar"
+          aria-label="Expand sidebar"
+        ></button>
+        <!-- full:start -->
+        <button
+          id="home-shortcut"
+          class="icon"
+          data-screen="today"
+          data-icon="sun"
+          title="Today"
+          aria-label="Today"
+        ></button
+        ><!-- full:end -->
+        <div id="pagetitle" hidden></div>
+        <button id="topmodel" title="Pick a provider and model" aria-haspopup="dialog">
+          <span data-icon="stack"></span><span id="modelname">Select model</span><i data-icon="down"></i>
+        </button>
+        <div class="spacer"></div>
+        <button
+          id="theme-shortcut"
+          class="icon"
+          data-appearance
+          data-icon="palette"
+          aria-haspopup="dialog"
+          title="Appearance (Ctrl+,)"
+          aria-label="Appearance"
+        ></button>
+        <button id="compare" data-icon="compare" aria-haspopup="dialog">Compare</button>
+        <button id="privacy" class="status" title="Manage external access">
+          <span data-icon="shield"></span><span id="scope">Local only</span>
+        </button>
+      </header>
+      <main>
+        <section id="committee" class="screen scroll" hidden></section>
+        <section id="inbox" class="screen scroll" hidden></section>
+        <section id="market" class="screen scroll" hidden></section>
+        <section id="vault" class="screen scroll" hidden></section>
+        <section id="agents" class="screen" hidden></section>
+        <section id="usage" class="screen scroll" hidden></section>
+        <!-- full:start -->
+        <section id="insights" class="screen scroll" hidden></section>
+        <section id="journal" class="screen scroll" hidden></section>
+        <section id="today" class="screen scroll"></section>
+        <section id="calendar" class="screen scroll" hidden></section>
+        <section id="food" class="screen scroll" hidden></section>
+        <section id="meals" class="screen scroll" hidden></section>
+        <section id="workouts" class="screen scroll" hidden></section>
+        <section id="habits" class="screen scroll" hidden></section>
+        <section id="focus" class="screen scroll" hidden></section>
+        <!-- full:end -->
+        <section id="chat" class="screen" hidden>
+          <div id="hero">
+            <div id="aura"><canvas id="orb" aria-hidden="true"></canvas></div>
+            <h1>How can I help?</h1>
+          </div>
+          <div id="messages" aria-live="polite" hidden></div>
+          <div id="chatfoot">
+            <div id="composer">
+              <div id="attached" hidden></div>
+              <textarea
+                id="prompt"
+                rows="2"
+                spellcheck="false"
+                autocomplete="off"
+                maxlength="32768"
+                placeholder="Ask Aether anything…"
+                aria-label="Message Aether"
+              ></textarea>
+              <div class="row controls">
+                <button
+                  id="attach"
+                  class="icon"
+                  title="Attach a text file to a local chat"
+                  aria-label="Attach a text file to a local chat"
+                  data-icon="clip"
+                ></button>
+                <input type="file" id="textfile" accept=".txt,.md,.csv,.json" hidden />
+                <button
+                  id="chat-note"
+                  class="icon"
+                  title="Add an Obsidian excerpt to your prompt"
+                  aria-label="Add an Obsidian excerpt to your prompt"
+                  data-icon="crystal"
+                ></button>
+                <button
+                  id="context"
+                  class="context"
+                  data-icon="clock"
+                  title="Local conversation context"
+                >
+                  Session context
+                </button>
+                <div class="spacer"></div>
+                <button
+                  id="send"
+                  class="send"
+                  aria-label="Send message"
+                  title="Send message (Enter)"
+                  data-icon="send"
+                ></button>
+              </div>
+            </div>
+            <div class="quick" id="quick">
+              <button id="image" data-icon="image">Create image</button>
+              <button id="voice" data-icon="wave">Text to speech</button>
+              <button id="models" data-icon="cube">Find models</button>
+            </div>
+          </div>
+          <div id="footnote">
+            <span data-icon="lock"></span
+            ><span id="note">Chats stay in memory until you close Aether.</span>
+          </div>
+        </section>
+        <section id="studio" class="screen scroll" hidden></section>
+        <section id="library" class="screen scroll" hidden></section>
+        <section id="instructions" class="screen scroll" hidden></section>
+        <section id="privacyPage" class="screen scroll" hidden></section>
+      </main>
+    </div>
+    <dialog id="dialog" aria-labelledby="dialogtitle">
+      <div class="row dhead">
+        <h2 id="dialogtitle"></h2>
+        <button id="close" class="icon" data-icon="close" aria-label="Close"></button>
+      </div>
+      <div id="dialogbody"></div>
+      <div id="dialog-status" role="status" hidden></div>
+      <div id="dialogactions" class="row"></div>
+    </dialog>
+    <dialog id="appearance" aria-labelledby="appearance-title">
+      <div class="look-head row">
+        <h2 id="appearance-title" data-icon="palette">Appearance</h2>
+        <button
+          id="look-close"
+          class="icon"
+          data-icon="close"
+          aria-label="Close without saving"
+        ></button>
+      </div>
+      <div class="look-body">
+        <div class="look-group">
+          <h3 id="mode-label">Window mode</h3>
+          <div id="modes" role="group" aria-labelledby="mode-label"></div>
+          <label class="adjust" id="opacity-field" hidden
+            >Window opacity <input id="opacity" type="range" min="10" max="95" /><output
+              for="opacity"
+            ></output>
+          </label>
+          <p id="glass-note" class="hint" hidden></p>
+        </div>
+        <div class="look-group">
+          <div class="row">
+            <h3 id="accent-label">Accent color</h3>
+            <span id="accent-hex"></span>
+          </div>
+          <div id="swatches" role="group" aria-labelledby="accent-label"></div>
+        </div>
+        <div class="look-group" id="wallpaper-group">
+          <h3 id="back-label">Background</h3>
+          <div id="backgrounds" role="group" aria-labelledby="back-label"></div>
+          <input id="imagefile" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+          <div class="row">
+            <button class="secondary" data-icon="image" id="choose-wall">
+              <span>Choose local image</span>
+            </button>
+            <button
+              id="remove-wall"
+              class="icon"
+              data-icon="trash"
+              title="Remove custom background"
+              aria-label="Remove custom background"
+              hidden
+            ></button>
+          </div>
+          <p id="custom-note" class="hint" hidden></p>
+          <div id="effects" hidden>
+            <label class="adjust"
+              >Image strength<input id="strength" type="range" min="0" max="100" /><output
+                for="strength"
+              ></output
+            ></label>
+            <label class="adjust"
+              >Image blur<input id="blur" type="range" min="0" max="24" /><output for="blur"></output
+            ></label>
+          </div>
+        </div>
+        <div class="row look-motion">
+          <label for="motion">Animate assistant orb</label>
+          <input type="checkbox" id="motion" />
+        </div>
+        <p class="hint" id="look-info">Changes preview live. Save to remember them on this device.</p>
+        <p id="look-error" role="alert" class="bad" hidden></p>
+      </div>
+      <div class="look-actions row">
+        <button id="look-reset" class="subtle" data-icon="refresh">Reset</button>
+        <div class="spacer"></div>
+        <button id="look-cancel">Cancel</button>
+        <button id="look-save" class="primary">Save changes</button>
+      </div>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>

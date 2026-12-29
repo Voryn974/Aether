@@ -1,0 +1,227 @@
+.cm-page .row.wrap {
+  justify-content: flex-start;
+}
+.cm-page .cm-compose {
+  gap: 14px;
+  padding: 22px;
+  border-color: var(--line);
+  background: linear-gradient(
+    130deg,
+    color-mix(in srgb, var(--accent) 6%, var(--card)),
+    var(--card) 65%
+  );
+}
+.cm-compose select {
+  width: auto;
+  font-size: 13px;
+}
+.cm-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.cm-chip {
+  padding: 6px 9px;
+  min-width: 0;
+  max-width: 280px;
+  gap: 6px;
+  background: var(--selected);
+  color: var(--selected-text);
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 650;
+}
+.cm-chip svg:last-child {
+  opacity: 0.65;
+}
+.cm-chip:hover {
+  background: var(--lift-hi);
+}
+.cm-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: min(445px, 92vw);
+  padding: 16px;
+  color: var(--text);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 18px;
+  box-shadow: 0 20px 85px #0205125c;
+  gap: 10px;
+  max-height: min(575px, 92vh);
+}
+.cm-menu:not(:popover-open) {
+  display: none;
+}
+.cm-menu .row {
+  gap: 4px;
+}
+.cm-menu .subtle {
+  padding: 6px 8px;
+}
+.cm-menu .row:last-child {
+  border-top: 1px solid var(--edge);
+  padding-top: 12px;
+  justify-content: space-between;
+}
+.cm-options {
+  overflow-y: auto;
+  min-height: 105px;
+  padding-block: 2px;
+}
+.cm-options .smalltitle {
+  padding: 8px 7px 4px;
+}
+.cm-choice,
+.cm-include {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+  border-radius: 9px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.cm-choice {
+  padding: 10px;
+  overflow-wrap: anywhere;
+}
+.cm-choice:hover {
+  background: var(--hover);
+}
+.cm-choice:has(:checked) {
+  background: var(--accent-bg);
+}
+.cm-choice input,
+.cm-include input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--switch);
+  margin: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.cm-choice svg,
+.cm-card svg:first-child,
+.cm-setup .card > svg {
+  color: var(--accent);
+}
+.cm-menu :disabled {
+  cursor: default;
+}
+.cm-menu label:has(:disabled) {
+  opacity: 0.6;
+}
+.cm-page #cm-prompt {
+  padding: 15px;
+  line-height: 1.65;
+  font-size: 15px;
+}
+.cm-plan {
+  margin-right: auto;
+}
+.cm-setup,
+.cm-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(335px, 100%), 1fr));
+  gap: 16px;
+}
+.cm-setup .card {
+  align-items: flex-start;
+}
+.cm-setup .card p {
+  margin: 0 0 auto;
+}
+.cm-card {
+  gap: 17px;
+}
+.cm-card.cm-selected {
+  border-color: var(--accent);
+}
+.cm-answer,
+.cm-card .waiting {
+  flex: 1;
+  font-size: 14px;
+  line-height: 1.72;
+  max-height: 390px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding-right: 4px;
+}
+.cm-include {
+  gap: 7px;
+  color: var(--muted);
+}
+.cm-card button {
+  font-size: 13px;
+}
+.cm-result {
+  border-color: var(--selected-line);
+}
+.cm-result textarea {
+  font-size: 14px;
+}
+.cm-question {
+  font-size: 13px;
+  color: var(--soft);
+}
+.cm-question summary {
+  cursor: pointer;
+}
+.cm-question pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 900px) {
+  .cm-page .cm-compose {
+    padding: 15px;
+  }
+  .cm-plan {
+    flex: 1;
+    min-width: 185px;
+  }
+  .cm-chip {
+    max-width: 220px;
+  }
+}
+
+.cm-role select {
+  max-width: 150px;
+}
+.cm-role label {
+  overflow-wrap: anywhere;
+}
+.cm-role label input {
+  flex: none;
+}
+.cm-page .cm-analysis {
+  border-color: var(--selected-line);
+}
+.cm-page .cm-include:has(:disabled) {
+  cursor: default;
+}
+.cm-page .cm-compose .hint {
+  font-size: 12px;
+}
+.cm-page #cm-budget,
+.cm-page #cm-groups {
+  font-size: 13px;
+}
+
+.cm-effort summary {
+  font-size: 13px;
+  color: var(--selected-text);
+  cursor: pointer;
+  font-weight: 650;
+}
+.cm-efforts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(235px, 100%), 1fr));
+  gap: 10px;
+  padding-top: 12px;
+}
+.cm-efforts > .stack {
+  gap: 5px;
+  overflow-wrap: anywhere;
+}

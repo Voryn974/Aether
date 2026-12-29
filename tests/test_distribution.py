@@ -1,0 +1,86 @@
+"""Run these checks from the repository and from each unzipped source edition."""
+
+import re
+import tomllib
+import unittest
+from pathlib import Path, PurePosixPath
+from urllib.parse import unquote, urlsplit
+
+from aether import __version__
+from aether.edition import FULL
+from scripts import export
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class DistributionTests(unittest.TestCase):
+    def test_source_version_and_features_match_this_edition(self):
+        project = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))
+        self.assertEqual(project["project"]["version"], __version__)
+        self.assertEqual("ocr" in project["project"]["optional-dependencies"], FULL)
+        for name in (
+            "aether/planner.py",
+            "aether/ui/workouts.js",
+            "aether/tessdata/eng.traineddata",
+            "companions",
+            "requirements-ocr.txt",
+            "docs/screenshots/full-today.png",
+        ):
+            self.assertEqual((ROOT / name).exists(), FULL, name)
+        home = (ROOT / "aether/ui/index.html").read_text("utf-8")
+        self.assertEqual('id="rail"' in home, FULL)
+        self.assertEqual('id="today"' in home, FULL)
+        self.assertIn('id="market"', home)
+        self.assertIn('id="chat"', home)
+
+    def test_every_local_document_link_and_image_resolves(self):
+        pages = [
+            *ROOT.glob("*.md"),
+            *(ROOT / "docs").rglob("*.md"),
+            *(ROOT / "companions").rglob("*.md"),
+        ]
+        for page in pages:
+            # Ignore literal Markdown syntax in code samples.
+            content = re.sub(r"```.*?```|`[^`\n]*`", "", page.read_text("utf-8"), flags=re.S)
+            if not FULL:
+                self.assertNotIn("<!-- full:", content)
+            for link in re.findall(r"\]\(([^)\s]+)\)", content):
+                url = urlsplit(link)
+                if url.scheme or not url.path:
+                    continue
+                file = (page.parent / unquote(url.path)).resolve()
+                with self.subTest(page=page.name, link=link):
+                    self.assertTrue(file.is_relative_to(ROOT))
+                    self.assertTrue(file.is_file(), file)
+
+    def test_bundled_interface_has_an_exact_asset_inventory(self):
+        try:
+            from aether.desktop import ASSETS, UI
+        except ModuleNotFoundError as exc:
+            if not (exc.name or "").startswith("PySide6"):
+                raise
+            self.skipTest("Install the pinned desktop dependencies for this check.")
+        names = {path.name for path in UI.iterdir() if path.is_file() and path.suffix != ".txt"}
+        self.assertSetEqual({name for name, _ in ASSETS.values()}, names)
+        for path, (name, _) in ASSETS.items():
+            self.assertEqual(path, "/" if name == "index.html" else "/" + name)
+
+    def test_export_rejects_local_state(self):
+        for path in (
+            ".env",
+            ".git/config",
+            ".aether/db.sqlite3",
+            "aether/appearance.json",
+            "aether/instructions.json",
+            "docs/paper-journal.json",
+            "tests/.env",
+            "tests/local.key",
+            "assets/model.gguf",
+            "companions/android/local.properties",
+            "companions/ios/Contents.json",
+            "docs/../outside.txt",
+        ):
+            self.assertFalse(export._allowed(PurePosixPath(path)), path)
+        path = PurePosixPath("companions/ios/AetherHealth/Assets.xcassets/Contents.json")
+        self.assertTrue(export._allowed(path))
+        self.assertTrue(export.only_full(path))

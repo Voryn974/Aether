@@ -1,0 +1,8 @@
+# English food label recognition for Full desktop builds with 64-bit Python 3.12.
+tesserocr==2.13.0 \
+    --hash=sha256:2659f0ebd5b203e976a738140e1f9ccb25bb22cb672aa6a6efb809ae348551fd \
+    --hash=sha256:26c4a95bc2d269fa3db4ebdea0c985e7d153cefd7715f0e749924f0d51d14bb6 \
+    --hash=sha256:9a172c4ec8d2eca0236bac569c8355a11b7210e34b3bc41c0d9874b9b3b19b8f \
+    --hash=sha256:a3e260356d153c080b1af169ea5858a3abfe71c86765b0aea32251295183dceb \
+    --hash=sha256:b62bb5394e20cd94973c22d263750d03a14d5ed154989d76c095b710433c0683 \
+    --hash=sha256:c694c0be5be0f7f68a10b4499eefd66b49b8424a405606eaa636c8a14282a93d

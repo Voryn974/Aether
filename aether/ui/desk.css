@@ -1,0 +1,99 @@
+.desk-panel {
+  container: desk / inline-size;
+}
+.desk-panel > .row.wrap {
+  justify-content: flex-start;
+}
+.desk-panel > .row.wrap .grow {
+  min-width: 170px;
+  margin-right: 0;
+}
+.desk-roster {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.desk-role {
+  display: flex;
+  gap: 11px;
+  min-width: 0;
+  padding: 16px;
+  text-align: left;
+  align-items: flex-start;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+}
+.desk-role:hover {
+  border-color: var(--selected-line);
+  background: var(--accent-bg);
+}
+.desk-role > svg {
+  margin-top: 3px;
+  color: var(--accent);
+}
+.desk-role:nth-child(2n) > svg {
+  color: var(--blue);
+}
+.desk-role:nth-child(3n) > svg {
+  color: var(--mint);
+}
+.desk-role .hint {
+  margin-block: 3px;
+  font-size: 12px;
+}
+.desk-assigned {
+  font-size: 11px;
+  font-weight: 570;
+  color: var(--selected-text);
+}
+.desk-picker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.desk-picker > .stack {
+  gap: 7px;
+}
+dialog.desk-dialog {
+  width: min(800px, 96vw);
+}
+.desk-transcript {
+  display: grid;
+  gap: 12px;
+}
+.desk-post {
+  border: 1px solid var(--edge);
+  padding: 15px 18px;
+  border-radius: 12px;
+  background: var(--field);
+}
+.desk-post svg {
+  color: var(--accent);
+}
+.desk-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.72;
+  font-size: 14px;
+  max-height: 340px;
+  overflow: auto;
+}
+.desk-panel pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@container desk (max-width:690px) {
+  .desk-roster {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .desk-role {
+    padding: 12px;
+    gap: 7px;
+  }
+}
+@container desk (max-width:435px) {
+  .desk-roster {
+    grid-template-columns: 1fr;
+  }
+}

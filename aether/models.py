@@ -1,0 +1,1204 @@
+"""Offline hardware survey, opt-in Hugging Face downloads and local GGUF runner.
+
+Only lookup() and download() contact the Hub. Their caller must enforce network
+policy. All other methods use local resources and never load Python model code.
+"""
+
+from __future__ import annotations
+
+import atexit
+import contextlib
+import hashlib
+import http.client
+import json
+import os
+import platform
+import re
+import secrets
+import shutil
+import socket
+import stat
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections.abc import Callable
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import NamedTuple
+
+import psutil
+
+from .genio import COMMITTEE_LIMIT, tls_context
+
+_MIB = 1024**2
+_GIB = 1024**3
+_HEADROOM = 256 * _MIB
+_HOST, _PORT, _MODEL = "127.0.0.1", 8086, "aether-local"
+_COMFY = (
+    "checkpoints",
+    "diffusion_models",
+    "vae",
+    "text_encoders",
+    "clip_vision",
+    "loras",
+    "controlnet",
+)
+
+
+class _Suggestion(NamedTuple):
+    repo: str
+    name: str
+    kind: str
+    description: str
+    license: str
+    suggested_file: str
+    size: int
+    category: str
+
+
+# Offline estimates based on one example variant. Always fetch fresh sizes,
+# revisions, hashes and licenses before offering an actual download.
+_CATALOG = (
+    _Suggestion(
+        "Qwen/Qwen2.5-0.5B-Instruct-GGUF",
+        "Qwen 2.5 · 0.5B",
+        "chat",
+        "A compact first download for CPU chat. Try Q4_K_M.",
+        "apache-2.0",
+        "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+        491_400_032,
+        "gguf",
+    ),
+    _Suggestion(
+        "HuggingFaceTB/SmolLM2-1.7B-Instruct-GGUF",
+        "SmolLM2 · 1.7B",
+        "chat",
+        "A single 4-bit instruction model for lighter machines.",
+        "apache-2.0",
+        "smollm2-1.7b-instruct-q4_k_m.gguf",
+        1_055_609_536,
+        "gguf",
+    ),
+    _Suggestion(
+        "Qwen/Qwen3-4B-GGUF",
+        "Qwen 3 · 4B",
+        "chat",
+        "Multilingual chat and reasoning. Try Q4_K_M.",
+        "apache-2.0",
+        "Qwen3-4B-Q4_K_M.gguf",
+        2_497_280_256,
+        "gguf",
+    ),
+    _Suggestion(
+        "Qwen/Qwen2.5-Coder-7B-Instruct-GGUF",
+        "Qwen 2.5 Coder · 7B",
+        "chat",
+        "Code assistance with several quantization choices.",
+        "apache-2.0",
+        "qwen2.5-coder-7b-instruct-q4_k_m.gguf",
+        4_683_073_536,
+        "gguf",
+    ),
+    _Suggestion(
+        "stable-diffusion-v1-5/stable-diffusion-v1-5",
+        "Stable Diffusion 1.5",
+        "image",
+        "Local checkpoint for 512 px images. Start with EMA-only.",
+        "creativeml-openrail-m",
+        "v1-5-pruned-emaonly.safetensors",
+        4_265_146_304,
+        "checkpoints",
+    ),
+    _Suggestion(
+        "stabilityai/stable-diffusion-xl-base-1.0",
+        "SDXL Base 1.0",
+        "image",
+        "Local base checkpoint for 1024 px images.",
+        "openrail++",
+        "sd_xl_base_1.0.safetensors",
+        6_938_078_334,
+        "checkpoints",
+    ),
+    _Suggestion(
+        "Comfy-Org/stable-audio-open-1.0",
+        "Stable Audio Open",
+        "audio",
+        "ComfyUI audio checkpoint. Also install T5 Base and review the model license.",
+        "other",
+        "stable-audio-open-1.0.safetensors",
+        4_853_889_016,
+        "checkpoints",
+    ),
+    _Suggestion(
+        "google-t5/t5-base",
+        "T5 Base",
+        "audio",
+        "Text encoder for Stable Audio Open. Also install the audio checkpoint.",
+        "apache-2.0",
+        "model.safetensors",
+        891_646_390,
+        "text_encoders",
+    ),
+    _Suggestion(
+        "Comfy-Org/Wan-2.1",
+        "Wan 2.1",
+        "video",
+        "Video components. A text-to-video workflow needs a T2V model, UMT5 and VAE.",
+        "apache-2.0",
+        "split_files/diffusion_models/wan2.1_t2v_1.3B_fp16.safetensors",
+        2_838_303_560,
+        "diffusion_models",
+    ),
+)
+_KINDS = {item.repo.lower(): item.kind for item in _CATALOG}
+_WAN_STARTER = (
+    "wan2.1_t2v_1.3B_fp16.safetensors",
+    "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+    "wan_2.1_vae.safetensors",
+)
+
+
+def _tool_dirs():
+    """Never implicitly search the working directory or relative PATH entries."""
+    for item in os.get_exec_path():
+        path = Path(item)
+        if not path.is_absolute() or item.startswith(("//", "\\\\")):
+            continue
+        try:
+            path = path.resolve()
+            if path == Path.cwd().resolve() or not path.is_dir():
+                continue
+            if os.name != "nt" and any(
+                p.stat().st_mode & stat.S_IWOTH for p in (path, *path.parents)
+            ):
+                continue
+            yield path
+        except (OSError, RuntimeError):
+            continue
+
+
+def _tool(name: str) -> Path | None:
+    filename = name + ".exe" if os.name == "nt" else name
+    if (
+        name in {"llama-server", "sd-cli"}
+        and getattr(sys, "frozen", False)
+        and hasattr(sys, "_MEIPASS")
+    ):
+        bundled = (
+            Path(sys._MEIPASS) / ("runtime" if name == "llama-server" else "diffusion") / filename
+        )
+        compatible = True
+        if name == "sd-cli" and sys.platform == "darwin":
+            # This specific upstream image release targets macOS 26. Earlier
+            # Macs can use another compatible local installation or ComfyUI.
+            major = platform.mac_ver()[0].split(".")[0]
+            compatible = major.isdecimal() and int(major) >= 26
+        if (
+            compatible
+            and bundled.is_absolute()
+            and bundled.is_file()
+            and os.access(bundled, os.X_OK)
+        ):
+            return bundled
+    for directory in _tool_dirs():
+        path = directory / filename
+        try:
+            if path.is_file() and os.access(path, os.X_OK):
+                target = path.resolve()
+                if target.parent == Path.cwd().resolve():
+                    continue
+                if os.name != "nt" and any(
+                    p.stat().st_mode & stat.S_IWOTH for p in (target, *target.parents)
+                ):
+                    continue
+                return target
+        except (OSError, RuntimeError):
+            continue
+    return None
+
+
+def _environment() -> dict:
+    # Use an allowlist. In particular do not forward proxy credentials,
+    # provider keys, model overrides, or dynamic loader configuration.
+    keep = (
+        "WINDIR",
+        "SYSTEMROOT",
+        "TEMP",
+        "TMP",
+        "LANG",
+        "CUDA_VISIBLE_DEVICES",
+        "HIP_VISIBLE_DEVICES",
+        "ROCR_VISIBLE_DEVICES",
+    )
+    return {
+        **{k: os.environ[k] for k in keep if k in os.environ},
+        "PATH": os.pathsep.join(map(str, _tool_dirs())),
+        "HF_HUB_OFFLINE": "1",
+    }
+
+
+def _probe(executable, *args) -> str:
+    if not executable:
+        return ""
+    try:
+        return (
+            subprocess.run(
+                [str(executable), *args],
+                cwd=Path(executable).parent,
+                shell=False,
+                capture_output=True,
+                timeout=4,
+                check=True,
+                env=_environment(),
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            .stdout.decode("utf-8", "replace")
+            .strip()
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def _read(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        return ""
+
+
+def _number(text: str) -> int | None:
+    return int(text) if text.isascii() and text.isdecimal() and len(text) < 22 else None
+
+
+def _gpu(name, vram=None, free=None, unified=False):
+    return {"name": name, "vram": vram, "free": free, "unified": unified}
+
+
+def _windows_displays():
+    # Read only active video mappings. Older 32-bit AdapterRAM values wrap
+    # above 4 GiB, so trust only explicit 64-bit dedicated memory counts.
+    import winreg
+
+    devices = []
+    prefix = "\\registry\\machine\\"
+    try:
+        root = winreg.HKEY_LOCAL_MACHINE
+        with winreg.OpenKey(root, r"HARDWARE\DEVICEMAP\VIDEO") as keys:
+            for index in range(winreg.QueryInfoKey(keys)[1]):
+                _, path, _ = winreg.EnumValue(keys, index)
+                if isinstance(path, str) and path.lower().startswith(prefix):
+                    devices.append(path[len(prefix) :])
+    except OSError:
+        return []
+    result = []
+    for path in dict.fromkeys(devices):
+        try:
+            with winreg.OpenKey(root, path) as key:
+                name, _ = winreg.QueryValueEx(key, "DriverDesc")
+                total = None
+                with contextlib.suppress(OSError):
+                    value, kind = winreg.QueryValueEx(key, "HardwareInformation.qwMemorySize")
+                    if kind == winreg.REG_QWORD and isinstance(value, int) and value > 0:
+                        total = value
+                    elif isinstance(value, bytes) and len(value) == 8:
+                        total = int.from_bytes(value, "little") or None
+                if isinstance(name, str) and name.strip():
+                    result.append(_gpu(name.strip(), total))
+        except OSError:
+            continue
+    return result
+
+
+def _graphics() -> list:
+    found = []
+    output = _probe(
+        _tool("nvidia-smi"),
+        "--query-gpu=name,memory.total,memory.free",
+        "--format=csv,noheader,nounits",
+    )
+    for row in output.splitlines():
+        parts = [p.strip() for p in row.rsplit(",", 2)]
+        if len(parts) == 3:
+            total, free = map(_number, parts[1:])
+            found.append(
+                _gpu(parts[0], total and total * _MIB, None if free is None else free * _MIB)
+            )
+    if platform.system() == "Linux":
+        from_smi = bool(found)
+        for card in Path("/sys/class/drm").glob("card[0-9]*"):
+            if not card.name[4:].isdigit():
+                continue
+            device = card / "device"
+            vendor = _read(device / "vendor")
+            if from_smi and vendor == "0x10de":
+                continue
+            total = _number(_read(device / "mem_info_vram_total"))
+            used = _number(_read(device / "mem_info_vram_used"))
+            free = total - used if total and used is not None and used <= total else None
+            label = {"0x1002": "AMD", "0x8086": "Intel", "0x10de": "NVIDIA"}.get(vendor, "GPU")
+            found.append(
+                _gpu(_read(device / "product_name") or f"{label} {card.name}", total, free)
+            )
+    elif platform.system() == "Darwin":
+        shared = platform.machine().lower() in ("arm64", "aarch64")
+        try:
+            data = json.loads(_probe("/usr/sbin/system_profiler", "SPDisplaysDataType", "-json"))
+            for row in data["SPDisplaysDataType"]:
+                name = str(row.get("sppci_model", "Apple GPU"))
+                found.append(_gpu(name, unified=shared or name.startswith("Apple M")))
+        except (ValueError, KeyError, TypeError, AttributeError):
+            if shared:
+                found.append(_gpu("Apple silicon", unified=True))
+    elif os.name == "nt" and not found:
+        found = _windows_displays()
+        if found:
+            return found
+        powershell = Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / (
+            "System32/WindowsPowerShell/v1.0/powershell.exe"
+        )
+        if powershell.is_absolute() and powershell.is_file():
+            names = _probe(
+                powershell,
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "(Get-CimInstance Win32_VideoController).Name",
+            )
+            found.extend(_gpu(s.strip()) for s in names.splitlines() if s.strip())
+    return found
+
+
+def _memory() -> tuple[int, int]:
+    memory = psutil.virtual_memory()
+    total, available = memory.total, memory.available
+    if platform.system() == "Linux":
+        # A container can see more physical RAM than it can actually allocate.
+        base = Path("/sys/fs/cgroup")
+        limit = _number(_read(base / "memory.max"))
+        used = _number(_read(base / "memory.current"))
+        if limit:
+            total = min(total, limit)
+            available = min(available, max(0, limit - (used or 0)))
+    return total, available
+
+
+def cpu_capacity() -> int:
+    count = os.cpu_count() or 1
+    if hasattr(os, "sched_getaffinity"):
+        try:
+            count = min(count, len(os.sched_getaffinity(0)))
+        except OSError:
+            pass
+    try:
+        quota, period = Path("/sys/fs/cgroup/cpu.max").read_text("ascii").split()
+        count = min(count, int(quota) // int(period))
+    except (OSError, ValueError, ZeroDivisionError):
+        pass
+    return max(1, count - (1 if count >= 4 else 0))
+
+
+def chat_memory(size: int) -> int:
+    """Conservative CPU weight + runtime allowance at a 2,048-token context."""
+    return size + max(_GIB, size // 4)
+
+
+def _fit(item, hw: dict, installed=False) -> dict:
+    def verdict(level, reason):
+        return {"level": level, "reason": reason}
+
+    if not installed and hw["disk"] < item.size + _HEADROOM:
+        return verdict("unlikely", "Insufficient disk space including a 256 MiB reserve.")
+    if item.category not in ("gguf", "checkpoints"):
+        return verdict("unknown", "Component only. Memory depends on the complete workflow.")
+    available = hw.get("available")
+    if not hw.get("ram") or available is None:
+        return verdict("unknown", "Available memory could not be measured.")
+    if item.category == "gguf":
+        need = chat_memory(item.size)
+        budget, capacity, label = available, hw["ram"], "RAM"
+        detail = "CPU estimate at a 2,048-token context"
+    elif item.kind == "image" and hw.get("sd_cli") and (hw.get("sd_cpu") or not hw["gpus"]):
+        need = item.size + max(3 * _GIB, item.size // 2)
+        budget, capacity, label = available, hw["ram"], "RAM"
+        detail = "CPU estimate at 512 × 512. Rendering can be slow"
+    else:
+        # Batch one, ordinary image/audio inference. Never add system RAM to
+        # shared GPU memory, or aggregate VRAM across separate devices.
+        if item.kind not in ("image", "audio"):
+            return verdict("unknown", "Memory depends on workflow, resolution and duration.")
+        need = item.size + max(2 * _GIB, item.size // 2)
+        if any(g["unified"] for g in hw["gpus"]):
+            budget, capacity, label = available, hw["ram"], "shared memory"
+        else:
+            usable = [g for g in hw["gpus"] if g["free"] is not None and g["vram"]]
+            if not usable:
+                totals = [g["vram"] for g in hw["gpus"]]
+                if totals and all(totals) and max(totals) < need:
+                    return verdict(
+                        "unlikely",
+                        f"~{need / _GIB:.1f} GiB estimated, "
+                        f"{max(totals) / _GIB:.1f} GiB VRAM total. Offload may help.",
+                    )
+                return verdict(
+                    "unknown", "Free GPU memory is unknown. CPU offload may be possible."
+                )
+            gpu = max(usable, key=lambda g: g["free"])
+            budget, capacity, label = gpu["free"], gpu["vram"], "VRAM"
+            if available < 2 * _GIB:
+                return verdict("tight", "Less than 2 GiB of host memory is available.")
+        detail = "Batch-one estimate, workflow dependent"
+    reason = f"{detail} · ~{need / _GIB:.1f} GiB {label} needed, {budget / _GIB:.1f} free."
+    if need > capacity:
+        return verdict("unlikely", reason + " Offload may help.")
+    if need > budget * 0.85:
+        return verdict("tight", reason + " Close other apps first.")
+    return verdict("likely", reason)
+
+
+_REPO = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,95}/[A-Za-z0-9_][A-Za-z0-9_.-]{0,95}")
+_SEGMENT = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.+-]{0,179}")
+_SHA = re.compile(r"[0-9a-f]{64}")
+_RESERVED = re.compile(r"(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?", re.IGNORECASE)
+
+
+def _repo_ok(repo):
+    return (
+        isinstance(repo, str)
+        and _REPO.fullmatch(repo)
+        and ".." not in repo
+        and "--" not in repo
+        and not any(p.endswith((".", "-", ".git")) for p in repo.split("/"))
+    )
+
+
+def _file_ok(filename):
+    return (
+        isinstance(filename, str)
+        and len(filename) < 512
+        and ".." not in filename
+        and all(
+            _SEGMENT.fullmatch(p) and not p.endswith(".") and not _RESERVED.fullmatch(p)
+            for p in filename.split("/")
+        )
+        and filename.lower().endswith((".gguf", ".safetensors"))
+        and not re.search(r"-\d+-of-\d+\.", filename, re.IGNORECASE)
+    )
+
+
+def _kind(repo, pipeline):
+    if repo.lower() in _KINDS:
+        return _KINDS[repo.lower()]
+    if pipeline in ("text-generation", "conversational", "image-text-to-text"):
+        return "chat"
+    if pipeline in ("text-to-image", "image-to-image", "inpainting"):
+        return "image"
+    if pipeline in ("text-to-video", "image-to-video", "video-to-video"):
+        return "video"
+    if pipeline in ("text-to-audio", "text-to-speech", "audio-to-audio"):
+        return "audio"
+    return "other"
+
+
+def _rank(entry):
+    rank = {"likely": 0, "tight": 1, "unknown": 2, "unlikely": 3}
+    name = entry["file"].split("/")[-1]
+    priority = _WAN_STARTER.index(name) if name in _WAN_STARTER else len(_WAN_STARTER)
+    return (
+        rank[entry["fit"]["level"]],
+        priority,
+        entry["category"] not in ("gguf", "checkpoints"),
+        "q4_k_m" not in name.lower(),
+        entry["size"],
+    )
+
+
+@dataclass(frozen=True)
+class _Artifact:
+    repo: str
+    revision: str
+    file: str
+    size: int
+    sha256: str
+    kind: str
+    license: str
+
+    def __post_init__(self):
+        if (
+            not _repo_ok(self.repo)
+            or not _file_ok(self.file)
+            or not re.fullmatch("[0-9a-f]{40}", self.revision)
+            or not _SHA.fullmatch(self.sha256)
+            or type(self.size) is not int
+            or not 8 < self.size < 2**63
+            or self.kind not in ("chat", "image", "video", "audio", "other")
+            or not isinstance(self.license, str)
+            or len(self.license) > 100
+        ):
+            raise ValueError("Invalid file metadata.")
+
+    @property
+    def id(self):
+        fields = (self.repo, self.revision, self.file, self.size, self.sha256, self.kind)
+        return hashlib.sha256(json.dumps(fields).encode()).hexdigest()
+
+    @property
+    def format(self):
+        return self.file.rsplit(".", 1)[1].lower()
+
+    @property
+    def category(self):
+        parts = self.file.lower().split("/")
+        name = parts[-1]
+        if self.format == "gguf":
+            if self.kind == "chat" and not re.search(r"mmproj|projector|adapter|lora|-be\.", name):
+                return "gguf"
+            return "unclassified"
+        if self.repo.lower() == "google-t5/t5-base" and self.file == "model.safetensors":
+            return "text_encoders"
+        if "lora" in name:
+            return "loras"
+        if len(parts) > 1 and parts[-2] in _COMFY:
+            return parts[-2]
+        if self.kind in ("image", "video", "audio") and (
+            len(parts) == 1 or parts[-2] == "all_in_one"
+        ):
+            return "checkpoints"
+        return "unclassified"
+
+    @property
+    def local_name(self):
+        stem = self.file.split("/")[-1].rsplit(".", 1)[0][:100]
+        if self.repo.lower() == "google-t5/t5-base" and self.file == "model.safetensors":
+            stem = "t5-base"
+        return f"{stem}-{self.id[:16]}.{self.format}"
+
+    def describe(self, hw, path=None):
+        return {
+            **asdict(self),
+            "id": self.id,
+            "format": self.format,
+            "category": self.category,
+            "installed": path is not None,
+            "fit": _fit(self, hw, path is not None),
+            "local_name": self.local_name,
+            "path": str(path) if path else None,
+        }
+
+
+# Authorize individual download hosts, not the entire hf.co namespace.
+_HOSTS = {
+    "huggingface.co",
+    "cdn-lfs.huggingface.co",
+    "cdn-lfs.hf.co",
+    "cdn-lfs-us-1.hf.co",
+    "cdn-lfs-eu-1.hf.co",
+    "cas-bridge.xethub.hf.co",
+    "us.aws.cdn.hf.co",
+    "eu.aws.cdn.hf.co",
+}
+
+
+def _check_url(url):
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme != "https" or parsed.netloc.lower() not in _HOSTS:
+        raise RuntimeError("The model host redirected outside the approved HTTPS origins.")
+
+
+class _Redirect(urllib.request.HTTPRedirectHandler):
+    def __init__(self, cancelled):
+        self.cancelled = cancelled
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        _cancel(self.cancelled)
+        _check_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _open(url, cancelled=lambda: False):
+    _cancel(cancelled)
+    _check_url(url)
+    request = urllib.request.Request(
+        url, headers={"User-Agent": "Aether/1", "Accept-Encoding": "identity"}
+    )
+    try:
+        https = urllib.request.HTTPSHandler(context=tls_context())
+        response = urllib.request.build_opener(https, _Redirect(cancelled)).open(
+            request, timeout=20
+        )
+    except urllib.error.HTTPError as error:
+        error.close()
+        if error.code in (401, 403, 404):
+            raise RuntimeError(
+                "Model not found or access restricted. Choose a public, ungated repository."
+            ) from None
+        raise RuntimeError(f"Hugging Face returned HTTP {error.code}.") from None
+    except (OSError, http.client.HTTPException, ValueError):
+        raise RuntimeError("Unable to connect securely to Hugging Face.") from None
+    if response.status != 200 or response.headers.get("Content-Encoding", "identity") != "identity":
+        response.close()
+        raise RuntimeError("The server did not return an unencoded, complete file.")
+    return response
+
+
+def _artifacts(repo, data):
+    if not isinstance(data, dict) or str(data.get("id")).lower() != repo.lower():
+        raise ValueError("Repository identity mismatch. Use the canonical owner/name.")
+    if data.get("gated") or data.get("private") or data.get("disabled"):
+        raise ValueError("Only public, ungated repositories are supported.")
+    card = data.get("cardData") or {}
+    terms = card.get("license") if isinstance(card, dict) else None
+    if isinstance(terms, list):
+        terms = ", ".join(filter(lambda s: isinstance(s, str), terms))
+    if not isinstance(terms, str) or not terms.isprintable() or len(terms) > 100:
+        terms = "Check model card"
+    kind = _kind(repo, data.get("pipeline_tag"))
+    gguf = data.get("gguf")
+    # Some GGUF-only repositories supply the architecture in lieu of a
+    # pipeline tag. Metadata is advisory. Only a runtime test confirms fit.
+    if (
+        kind == "other"
+        and not data.get("pipeline_tag")
+        and isinstance(gguf, dict)
+        and gguf.get("architecture")
+        in ("llama", "qwen2", "qwen3", "gemma", "gemma2", "gemma3", "phi3")
+    ):
+        kind = "chat"
+    siblings = data.get("siblings")
+    if not siblings or not isinstance(siblings, list):
+        raise ValueError("Missing file metadata.")
+    for entry in siblings:
+        if not isinstance(entry, dict) or not _file_ok(entry.get("rfilename")):
+            continue
+        lfs = entry.get("lfs")
+        if not isinstance(lfs, dict) or lfs.get("size") != entry.get("size"):
+            continue
+        try:
+            item = _Artifact(
+                data["id"],
+                data["sha"],
+                entry["rfilename"],
+                entry["size"],
+                lfs["sha256"],
+                kind,
+                terms,
+            )
+        except (KeyError, TypeError, ValueError):
+            continue
+        if item.category != "unclassified":
+            yield item
+
+
+def _check_magic(item, header):
+    if item.format == "gguf":
+        if header[:4] == b"GGUF" and int.from_bytes(header[4:8], "little") in (2, 3):
+            return
+    elif header[8:9] == b"{" and 0 < int.from_bytes(header[:8], "little") <= min(
+        item.size - 8, 100_000_000
+    ):
+        return
+    raise ValueError("The content does not match the expected model format.")
+
+
+def _cancel(cancelled):
+    if cancelled():
+        raise RuntimeError("Operation cancelled.")
+
+
+def _stream(item, source, output, progress, cancelled):
+    digest = hashlib.sha256()
+    count = 0
+    progress(0, item.size)
+    while True:
+        _cancel(cancelled)
+        block = source.read(_MIB)
+        if not block:
+            break
+        if not count:
+            _check_magic(item, block)
+        count += len(block)
+        if count > item.size:
+            raise ValueError("Model exceeds its advertised size.")
+        digest.update(block)
+        output.write(block)
+        progress(count, item.size)
+    _cancel(cancelled)
+    if count != item.size or digest.hexdigest() != item.sha256:
+        raise ValueError("Size or SHA-256 mismatch. The model was discarded.")
+
+
+def _regular(path: Path, directory=False) -> bool:
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    check = stat.S_ISDIR if directory else stat.S_ISREG
+    if (
+        not check(info.st_mode)
+        or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    ):
+        raise ValueError("Unexpected link or special file in model storage.")
+    return True
+
+
+@contextlib.contextmanager
+def _temporary(folder: Path, suffix: str):
+    """Permit an explicit close before a Windows rename or child process read."""
+    with tempfile.NamedTemporaryFile(dir=folder, suffix=suffix, delete=False) as tmp:
+        try:
+            yield tmp
+        finally:
+            tmp.close()
+            Path(tmp.name).unlink(missing_ok=True)
+
+
+def _write_private(path: Path, content: str):
+    _regular(path)
+    with _temporary(path.parent, ".part") as tmp:
+        tmp.write(content.encode("utf-8"))
+        tmp.close()
+        os.replace(tmp.name, path)
+
+
+def _llama_request(method, path, payload=None, key=None, timeout=1, *, worker=0):
+    connection = http.client.HTTPConnection(_HOST, _PORT + worker, timeout=timeout)
+    try:
+        headers = {"Content-Type": "application/json"}
+        if key:
+            headers["Authorization"] = "Bearer " + key
+        connection.request(
+            method, path, body=json.dumps(payload) if payload else None, headers=headers
+        )
+        response = connection.getresponse()
+        return response.status, response.read(64 * 1024)
+    finally:
+        connection.close()
+
+
+def _smoke_test(proc, key, cancelled, *, worker=0):
+    deadline = time.monotonic() + 120
+    while True:
+        _cancel(cancelled)
+        if proc.poll() is not None:
+            raise RuntimeError(
+                "llama-server exited. Check the model, available memory and llama.cpp version."
+            )
+        if time.monotonic() >= deadline:
+            raise RuntimeError("llama-server did not become ready within two minutes.")
+        try:
+            code, _ = _llama_request("GET", "/health", worker=worker)
+            if code == 200:
+                break
+        except (OSError, http.client.HTTPException):
+            pass
+        time.sleep(0.25)
+    payload = {
+        "model": _MODEL,
+        "messages": [{"role": "user", "content": "Hello"}],
+        "max_tokens": 1,
+        "stream": False,
+    }
+    path = "/v1/chat/completions"
+    if _llama_request("POST", path, payload, worker=worker)[0] not in (401, 403):
+        raise RuntimeError("llama-server did not enforce authentication.")
+    _cancel(cancelled)
+    code, result = _llama_request("POST", path, payload, key, timeout=60, worker=worker)
+    reply = json.loads(result) if code == 200 else {}
+    choices = reply.get("choices")
+    if (
+        not isinstance(choices, list)
+        or not choices
+        or not isinstance(choices[0], dict)
+        or not isinstance(choices[0].get("message"), dict)
+        or reply.get("usage", {}).get("completion_tokens") != 1
+    ):
+        raise RuntimeError("The local model did not pass a one-token chat test.")
+    _cancel(cancelled)
+
+
+class ModelHub:
+    """One dedicated library and one managed runtime.
+
+    The UI may display catalog entries offline. Only a live lookup creates
+    selectable download IDs. A caller must obtain separate consent for network
+    access, downloading, deleting a file and launching a local process.
+    """
+
+    def __init__(self, root: Path, *, worker: int = 0, threads: int = 1):
+        if type(worker) is not int or not 0 <= worker <= COMMITTEE_LIMIT:
+            raise ValueError("Invalid model worker.")
+        if type(threads) is not int or not 1 <= threads <= 32:
+            raise ValueError("Invalid CPU allocation.")
+        self._worker = worker
+        self._threads = threads
+        self.root = Path(root).expanduser().absolute()
+        self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        _regular(self.root, directory=True)
+        self._lock = threading.RLock()
+        self._writer = threading.Lock()
+        self._offers = {}
+        self._process = self._model_id = self._key = None
+        self._tested = False
+        self._gpu_time, self._gpus = float("-inf"), []
+        self.comfy_config = self.root / "aether_paths.yaml"
+        if worker:
+            # A short-lived committee worker only reads the existing library.
+            return
+        for name in (*_COMFY, ".index", "gguf"):
+            self._folder(name)
+        config = (
+            "aether:\n  base_path: "
+            + json.dumps(str(self.root), ensure_ascii=False)
+            + "\n"
+            + "".join(f"  {name}: {name}\n" for name in _COMFY)
+        )
+        if not _regular(self.comfy_config) or _read(self.comfy_config) != config.strip():
+            _write_private(self.comfy_config, config)
+
+    def _folder(self, name):
+        _regular(self.root, directory=True)
+        folder = self.root / name
+        folder.mkdir(mode=0o700, exist_ok=True)
+        _regular(folder, directory=True)
+        return folder
+
+    def hardware(self) -> dict:
+        """Return local measurements in bytes, with null for unavailable data."""
+        total, available = _memory()
+        cpu = platform.processor() or platform.machine()
+        if platform.system() == "Linux":
+            match = re.search(
+                r"^model name\s*:\s*(.+)$", _read(Path("/proc/cpuinfo")), re.MULTILINE
+            )
+            if match:
+                cpu = match[1]
+        if time.monotonic() - self._gpu_time >= 10:
+            self._gpus = _graphics()
+            self._gpu_time = time.monotonic()
+        renderer = _tool("sd-cli")
+        # The pinned x86 builds of sd-cli use the CPU, even on machines with a GPU.
+        cpu_renderer = bool(
+            renderer
+            and getattr(sys, "frozen", False)
+            and hasattr(sys, "_MEIPASS")
+            and renderer.parent == Path(sys._MEIPASS) / "diffusion"
+            and platform.system() in ("Linux", "Windows")
+        )
+        return {
+            "os": platform.system(),
+            "arch": platform.machine(),
+            "cpu": cpu,
+            "cores": os.cpu_count(),
+            "ram": total,
+            "available": available,
+            "disk": shutil.disk_usage(self.root).free,
+            "gpus": list(self._gpus),
+            "llama_server": bool(_tool("llama-server")),
+            "sd_cli": bool(renderer),
+            "sd_cpu": cpu_renderer,
+            "root": str(self.root),
+            "comfy_config": str(self.comfy_config),
+        }
+
+    def catalog(self) -> list[dict]:
+        hw = self.hardware()
+        return [{**item._asdict(), "fit": _fit(item, hw)} for item in _CATALOG]
+
+    def _manifest(self, model_id):
+        if not isinstance(model_id, str) or not _SHA.fullmatch(model_id):
+            raise ValueError("Invalid model identifier.")
+        return self._folder(".index") / (model_id + ".json")
+
+    def _path(self, item):
+        if item.category == "unclassified":
+            raise ValueError("Unsupported model component.")
+        return self._folder(item.category) / item.local_name
+
+    def _installed(self, model_id):
+        manifest = self._manifest(model_id)
+        if not _regular(manifest) or manifest.stat().st_size > 8192:
+            raise ValueError("No matching installed model.")
+        try:
+            item = _Artifact(**json.loads(_read(manifest)))
+        except (TypeError, ValueError, RecursionError):
+            raise ValueError("Invalid local model metadata.") from None
+        if item.id != model_id:
+            raise ValueError("Local model identity mismatch.")
+        path = self._path(item)
+        if not _regular(path) or path.stat().st_size != item.size:
+            raise ValueError("Missing or truncated model file.")
+        return item, path
+
+    def inventory(self) -> list[dict]:
+        """Validate manifests and file sizes without hashing all weights on every refresh."""
+        hw = self.hardware()
+        results = []
+        for manifest in self._folder(".index").glob("*.json"):
+            try:
+                item, path = self._installed(manifest.stem)
+                results.append(item.describe(hw, path))
+            except (OSError, ValueError):
+                continue
+        return sorted(results, key=lambda entry: (entry["kind"], entry["file"]))
+
+    def lookup(self, repo: str, cancelled: Callable[[], bool] = lambda: False) -> list[dict]:
+        """Query one public repository and rank its supported files by estimated fit."""
+        if not _repo_ok(repo):
+            raise ValueError("Enter a Hugging Face repository as owner/name.")
+        try:
+            with _open(
+                f"https://huggingface.co/api/models/{repo}?blobs=true", cancelled
+            ) as response:
+                data = response.read(4 * _MIB + 1)
+            _cancel(cancelled)
+            if len(data) > 4 * _MIB:
+                raise ValueError("Repository metadata is too large.")
+            items = list(_artifacts(repo, json.loads(data)))
+        except (OSError, http.client.HTTPException, json.JSONDecodeError, RecursionError):
+            raise RuntimeError("The model catalog could not be read.") from None
+        if not items:
+            raise ValueError(
+                "No supported standalone GGUF or ComfyUI SafeTensors with verified file metadata."
+            )
+        if len(items) > 512:
+            raise ValueError("Too many model files. Choose a smaller repository.")
+        hw = self.hardware()
+        results = []
+        with self._lock:
+            for item in items:
+                self._offers.pop(item.id, None)
+                self._offers[item.id] = item
+                with contextlib.suppress(ValueError):
+                    _, path = self._installed(item.id)
+                    results.append(item.describe(hw, path))
+                    continue
+                results.append(item.describe(hw))
+            while len(self._offers) > 2048:
+                self._offers.pop(next(iter(self._offers)))
+        return sorted(results, key=_rank)
+
+    @contextlib.contextmanager
+    def _writing(self):
+        if not self._writer.acquire(blocking=False):
+            raise RuntimeError("Wait for the current model operation to finish.")
+        try:
+            yield
+        finally:
+            self._writer.release()
+
+    def download(
+        self, model_id: str, progress: Callable[[int, int], None], cancelled: Callable[[], bool]
+    ) -> dict:
+        """Install a selected revision and report (received bytes, expected bytes)."""
+        with self._writing():
+            _cancel(cancelled)
+            manifest = self._manifest(model_id)
+            with self._lock:
+                item = self._offers.get(model_id)
+            if item is None:
+                raise ValueError("Refresh the repository before downloading.")
+            target = self._path(item)
+            if _regular(target) or _regular(manifest):
+                raise ValueError("Model already installed or conflicting file found.")
+            hw = self.hardware()
+            if hw["disk"] < item.size + _HEADROOM:
+                raise ValueError("Not enough disk space for this model.")
+            url = f"https://huggingface.co/{item.repo}/resolve/{item.revision}/{item.file}"
+            try:
+                with _temporary(self.root, ".part") as out:
+                    _cancel(cancelled)
+                    with _open(url, cancelled) as response:
+                        length = response.headers.get("Content-Length")
+                        if length is not None and _number(length) != item.size:
+                            raise ValueError("Download length differs from the model metadata.")
+                        _stream(item, response, out, progress, cancelled)
+                    out.close()
+                    _cancel(cancelled)
+                    # Revalidate directory types and destinations after the
+                    # potentially long transfer, before publishing either file.
+                    if _regular(self._path(item)) or _regular(self._manifest(model_id)):
+                        raise ValueError("A conflicting file appeared during download.")
+                    os.replace(out.name, target)
+                    try:
+                        _write_private(manifest, json.dumps(asdict(item)))
+                    except Exception:
+                        target.unlink(missing_ok=True)
+                        raise
+            except (OSError, http.client.HTTPException):
+                raise RuntimeError(
+                    "Could not transfer or save the model. Check connection and disk space."
+                ) from None
+            return item.describe(hw, target)
+
+    def remove(self, model_id: str) -> dict:
+        with self._writing():
+            if (current := self.running()) and current["id"] == model_id:
+                raise RuntimeError("Stop the model before removing it.")
+            _, path = self._installed(model_id)
+            path.unlink()
+            self._manifest(model_id).unlink()
+            return {"id": model_id, "removed": True}
+
+    def running(self) -> dict | None:
+        with self._lock:
+            if self._process is None:
+                return None
+            if self._process.poll() is not None:
+                self.stop()
+                return None
+            return {
+                "id": self._model_id,
+                "model": _MODEL,
+                "port": _PORT + self._worker,
+                "status": "tested" if self._tested else "starting",
+            }
+
+    def local_key(self) -> str:
+        """For the backend provider only. Never expose this via a route."""
+        with self._lock:
+            if not self.running() or not self._tested:
+                raise RuntimeError("Start an installed chat model first.")
+            return self._key
+
+    @staticmethod
+    def _verify(item, path, cancelled, progress=None):
+        digest = hashlib.sha256()
+        checked = 0
+        percent = -1
+        with path.open("rb") as source:
+            for block in iter(lambda: source.read(4 * _MIB), b""):
+                _cancel(cancelled)
+                digest.update(block)
+                checked += len(block)
+                if progress and (current := min(99, checked * 100 // item.size)) > percent:
+                    progress(current)
+                    percent = current
+        if digest.hexdigest() != item.sha256:
+            raise ValueError("The model changed since download. Remove it and download again.")
+        if progress:
+            progress(100)
+
+    @contextlib.contextmanager
+    def image_model(self, model_id, cancelled, progress=None):
+        """Resolve an installed model ID to a checked image checkpoint for one job."""
+        with self._writing():
+            item, path = self._installed(model_id)
+            if (
+                item.kind != "image"
+                or item.category != "checkpoints"
+                or item.format != "safetensors"
+            ):
+                raise ValueError("Select a full image SafeTensors checkpoint.")
+            executable = _tool("sd-cli")
+            if executable is None:
+                raise RuntimeError("Install sd-cli or use a desktop build with the image runtime.")
+            self._verify(item, path, cancelled, progress)
+            _cancel(cancelled)
+            yield executable, path
+
+    def start(
+        self,
+        model_id: str,
+        cancelled: Callable[[], bool] = lambda: False,
+        progress: Callable[[int], None] | None = None,
+    ) -> dict:
+        """Recheck a download, start its local server and verify authenticated inference."""
+        with self._writing():
+            if self.running():
+                raise RuntimeError("Stop the current chat model first.")
+            item, path = self._installed(model_id)
+            if item.category != "gguf":
+                raise ValueError("Only standalone GGUF chat models can run in llama-server.")
+            executable = _tool("llama-server")
+            if executable is None:
+                raise RuntimeError("Install a current llama.cpp with llama-server on PATH.")
+            self._verify(item, path, cancelled, progress)
+            try:
+                with socket.socket() as probe:
+                    # Restart immediately even if a previous connection is in
+                    # TIME_WAIT. Windows has different SO_REUSEADDR semantics.
+                    if os.name == "posix":
+                        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                    probe.bind((_HOST, _PORT + self._worker))
+                    probe.listen(1)
+            except OSError:
+                raise RuntimeError(f"Local port {_PORT + self._worker} is unavailable.") from None
+            key = secrets.token_urlsafe(32)
+            try:
+                with _temporary(self.root, ".key") as tmp:
+                    tmp.write((key + "\n").encode())
+                    tmp.close()
+                    args = [
+                        str(executable),
+                        "--model",
+                        str(path),
+                        "--alias",
+                        _MODEL,
+                        "--host",
+                        _HOST,
+                        "--port",
+                        str(_PORT + self._worker),
+                        "--ctx-size",
+                        "2048",
+                        "--parallel",
+                        "1",
+                        "--offline",
+                        "--no-webui",
+                        "--no-cache-prompt",
+                        "--api-key-file",
+                        tmp.name,
+                    ]
+                    if self._worker:
+                        # The committee budget is based on host RAM, never summed VRAM.
+                        args.extend(["--n-gpu-layers", "0"])
+                    threads = self._threads if self._worker else min(8, cpu_capacity())
+                    args.extend(["--threads", str(threads), "--threads-batch", str(threads)])
+                    _cancel(cancelled)
+                    with self._lock:
+                        _cancel(cancelled)
+                        proc = subprocess.Popen(
+                            args,
+                            cwd=executable.parent,
+                            env=_environment(),
+                            shell=False,
+                            stdin=subprocess.DEVNULL,
+                            stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL,
+                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                        )
+                        self._process, self._model_id, self._key = proc, item.id, key
+                        atexit.register(self.stop)
+                    _smoke_test(proc, key, cancelled, worker=self._worker)
+                with self._lock:
+                    _cancel(cancelled)
+                    if self._process is not proc or proc.poll() is not None:
+                        raise RuntimeError("The model stopped during its test.")
+                    self._tested = True
+                    running = self.running()
+                    if running is None:
+                        raise RuntimeError("The model stopped immediately after its test.")
+                    return running
+            except (OSError, http.client.HTTPException, ValueError, AttributeError):
+                raise RuntimeError(
+                    "llama-server startup or the one-token chat test failed."
+                ) from None
+            finally:
+                if not self._tested:
+                    self.stop()
+
+    def stop(self) -> None:
+        with self._lock:
+            if self._process and self._process.poll() is None:
+                self._process.terminate()
+                try:
+                    self._process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    self._process.kill()
+                    self._process.wait(timeout=5)
+            self._process = self._model_id = self._key = None
+            self._tested = False
+            atexit.unregister(self.stop)

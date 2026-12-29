@@ -1,0 +1,339 @@
+/* All colors follow the active theme, including the chart's SVG strokes. */
+.mk-page {
+  container: market / inline-size;
+  max-width: 1250px;
+  gap: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.mk-head,
+.mk-heading,
+.mk-controls,
+.mk-plot-head,
+.mk-pair,
+.mk-quote,
+.mk-meta,
+.mk-notes-head,
+.mk-ratio {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.mk-head,
+.mk-plot-head,
+.mk-meta,
+.mk-notes-head {
+  justify-content: space-between;
+}
+.mk-head h2 {
+  font-size: clamp(24px, 3.1cqi, 31px);
+  font-weight: 680;
+  letter-spacing: -0.045em;
+}
+.mk-risk {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  align-items: center;
+  font-weight: 650;
+  padding-block: 10px;
+}
+.mk-controls .tabs button,
+.mk-range button {
+  font-size: 12px;
+  padding: 7px 12px;
+}
+.mk-controls .mk-intervals {
+  margin-left: auto;
+}
+.mk-liveness {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 4px;
+  color: var(--on-glass-muted);
+  background: var(--glaze);
+  padding: 5px 11px;
+  border-radius: 16px;
+  font-size: 12px;
+}
+.mk-liveness.good {
+  color: var(--mint);
+}
+.mk-liveness::before {
+  content: "";
+  border: 1.5px solid;
+  border-radius: 50%;
+  width: 5px;
+  height: 5px;
+}
+.mk-liveness.good::before {
+  background: var(--mint);
+}
+.mk-status {
+  background: var(--gold-bg);
+  border: 1px solid var(--gold-line);
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+.mk-status .hint {
+  color: var(--warn);
+}
+.mk-grid-layout {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr) clamp(250px, 27cqi, 315px);
+  align-items: start;
+}
+.mk-grid-layout .card,
+.mk-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: clamp(14px, 1.8cqi, 21px);
+}
+.mk-grid-layout .mk-plot {
+  gap: 15px;
+}
+.mk-plot-head {
+  align-items: start;
+}
+.mk-pair {
+  gap: 8px;
+}
+.mk-pair h3 {
+  font-size: 16px;
+}
+.mk-quote {
+  margin-top: 5px;
+}
+.mk-quote strong {
+  font-size: clamp(25px, 3.2cqi, 36px);
+  font-weight: 665;
+  line-height: 1.25;
+  letter-spacing: -0.04em;
+}
+.mk-range {
+  margin-top: 1px;
+  border-color: var(--line);
+}
+.mk-change {
+  font-size: 12px;
+  font-weight: 700;
+}
+.mk-quote .mk-change {
+  font-size: 14px;
+}
+.mk-stats {
+  display: flex;
+  min-height: 17px;
+  flex-wrap: wrap;
+  gap: 4px 11px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.mk-stats b {
+  color: var(--soft);
+  font-weight: 640;
+}
+.mk-chart {
+  display: block;
+  width: 100%;
+  height: clamp(250px, 29cqi, 364px);
+  overflow: hidden;
+  cursor: crosshair;
+  outline: none;
+}
+.mk-chart:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 5px;
+}
+.mk-chart text {
+  fill: var(--muted);
+  font-size: 10.5px;
+  font-weight: 580;
+}
+.mk-grid {
+  stroke: var(--line);
+  stroke-opacity: 0.7;
+  stroke-width: 0.8;
+}
+.mk-level {
+  stroke: var(--accent);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+.mk-gap {
+  stroke: var(--warn);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+}
+.mk-guide {
+  stroke: var(--text);
+  stroke-dasharray: 2 3;
+  stroke-opacity: 0.62;
+}
+.mk-wick {
+  stroke: currentColor;
+}
+.mk-candle,
+.mk-volume {
+  fill: currentColor;
+}
+.mk-volume {
+  opacity: 0.56;
+}
+.mk-meta {
+  border-top: 1px solid var(--edge);
+  padding-top: 11px;
+  gap: 3px 10px;
+}
+.mk-meta .hint {
+  font-size: 11px;
+}
+.mk-watch .icon,
+.mk-signals .subtle {
+  margin: -4px -5px;
+}
+.mk-asset {
+  display: grid;
+  grid-template-columns: minmax(48px, auto) minmax(0, 1fr) minmax(63px, auto);
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  text-align: left;
+  color: var(--text);
+  gap: 9px;
+}
+.mk-asset[aria-pressed="true"] {
+  background: var(--selected);
+  border-color: var(--selected-line);
+}
+.mk-name,
+.mk-price {
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+}
+.mk-name small,
+.mk-price .mk-change {
+  font-size: 11px;
+}
+.mk-price {
+  text-align: right;
+}
+.mk-spark {
+  width: 100%;
+  height: 26px;
+}
+.mk-spark polyline {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+.mk-ratio strong {
+  font-size: 23px;
+  font-weight: 690;
+  letter-spacing: -0.03em;
+}
+.mk-notes {
+  gap: 6px;
+}
+.mk-notes textarea {
+  resize: vertical;
+  font-size: 13px;
+  min-height: 57px;
+}
+.mk-notes-head .row {
+  gap: 3px;
+}
+.mk-tool {
+  scroll-margin-top: 82px;
+}
+.mk-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.mk-choice {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px;
+  background: var(--field);
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 620;
+}
+.mk-choice:has(input:checked) {
+  color: var(--selected-text);
+  background: var(--selected);
+  border-color: var(--selected-line);
+}
+#mk-csv-text {
+  font:
+    12px/1.6 ui-monospace,
+    monospace;
+}
+@container market (width < 810px) {
+  .mk-grid-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mk-grid-layout > .stack {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .mk-chart {
+    height: 260px;
+  }
+}
+@container market (width < 650px) {
+  .mk-liveness {
+    order: 3;
+    width: 100%;
+  }
+  .mk-grid-layout > .stack {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mk-controls .tabs button,
+  .mk-range button {
+    padding: 6px 9px;
+    font-size: 11px;
+  }
+  .mk-risk {
+    font-size: 12px;
+  }
+}
+@container market (width < 510px) {
+  .mk-controls .mk-intervals {
+    margin-left: 0;
+  }
+  .mk-liveness {
+    width: auto;
+  }
+  .mk-controls {
+    align-items: start;
+  }
+  .mk-head {
+    gap: 13px;
+  }
+  .mk-head .row {
+    flex-wrap: wrap;
+  }
+  .mk-chart text {
+    font-size: 9px;
+  }
+  .mk-stats {
+    font-size: 10.5px;
+  }
+  .mk-tool {
+    scroll-margin-top: 95px;
+  }
+}
