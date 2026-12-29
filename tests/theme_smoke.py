@@ -2,12 +2,7 @@
 
 import json
 import sys
-import time
 from pathlib import Path
-from unittest.mock import patch
-
-from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QFileDialog
 
 from aether.appearance import DEFAULTS
 from tests.appearance_smoke import RASTER, assistant, open_appearance, save
@@ -156,13 +151,8 @@ def reload_and_share(ui):
     ui.wait("document.documentElement.dataset.wall==='custom'", 15)
     ui.click("#tab-saved")
     export = ui.root / "shared.json"
-    with patch.object(QFileDialog, "getSaveFileName", return_value=(str(export), "")) as picker:
+    with ui.save_download(export):
         ui.click("#theme-export")
-        deadline = time.monotonic() + 10
-        while not export.is_file() and time.monotonic() < deadline:
-            QTest.qWait(60)
-        picker.assert_called_once()
-        assert export.is_file()
     text = export.read_text()
     contents = json.loads(text)
     assert contents["format"] == "aether-theme-v1"

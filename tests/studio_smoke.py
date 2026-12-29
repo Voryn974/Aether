@@ -8,7 +8,6 @@ from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import patch
 
-from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QFileDialog
 
 from aether import comfy, diffusion, generation, models, render_devices
@@ -75,16 +74,11 @@ def wildcards(ui):
     ui.wait("document.querySelector('.studio-list-editor').value.includes('[medium]')")
     ui.capture("wildcards")
     written = ui.root / "wildcards.txt"
-    with patch.object(QFileDialog, "getSaveFileName", return_value=(str(written), "")):
+    with ui.save_download(written):
         ui.by_text("Export .txt")
-        for _ in range(80):
-            if written.exists():
-                break
-            QTest.qWait(40)
-        assert (
-            written.read_text("utf-8")
-            == "[light]\nmoonlight\nmorning mist\n\n[medium]\nink\ngouache"
-        )
+    assert (
+        written.read_text("utf-8") == "[light]\nmoonlight\nmorning mist\n\n[medium]\nink\ngouache"
+    )
     ui.by_text("__light__")
     ui.wait("document.querySelector('.studioform textarea').value==='A ridge in __light__'")
 

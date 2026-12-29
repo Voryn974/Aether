@@ -31,8 +31,6 @@ def main():
         parser.error("--render requires --test-library with trusted chat and image models.")
     if args.isolated:
         isolation.enter()
-    from PySide6.QtTest import QTest
-    from PySide6.QtWidgets import QFileDialog
 
     from tests.desktop_case import desktop_case
 
@@ -236,13 +234,9 @@ def main():
                 by_text("Send to ComfyUI")
                 wait('document.querySelector(".display img")?.naturalWidth===1')
                 saved = root / "output.png"
-                with patch.object(QFileDialog, "getSaveFileName", return_value=(str(saved), "")):
+                with ui.save_download(saved):
                     by_text("Save as…")
-                    for _ in range(60):
-                        if saved.exists():
-                            break
-                        QTest.qWait(50)
-                    assert saved.exists() and saved.read_bytes() == PNG, "Could not save preview"
+                assert saved.read_bytes() == PNG, "Saved preview does not match the PNG"
             if args.render:
                 # The library honors the most recent provider. Leave the simulated
                 # ComfyUI session before choosing the real on-device checkpoint.
@@ -305,12 +299,8 @@ def main():
                 assert js('document.querySelector(".studioform textarea").value') == prompt
                 assert js('document.querySelector(".studioform input[name=seed]").value') == "724"
                 rendered = root / "render.png"
-                with patch.object(QFileDialog, "getSaveFileName", return_value=(str(rendered), "")):
+                with ui.save_download(rendered):
                     by_text("Save as…")
-                    for _ in range(100):
-                        if rendered.exists():
-                            break
-                        QTest.qWait(50)
                 from aether.diffusion import _png
 
                 assert _png(rendered, 384, 384) == rendered.read_bytes()

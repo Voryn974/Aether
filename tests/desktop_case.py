@@ -6,7 +6,9 @@ import tempfile
 import time
 from contextlib import contextmanager
 from pathlib import Path
+from threading import Event
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from aether.app import Workspace
 
@@ -14,6 +16,8 @@ from aether.app import Workspace
 @contextmanager
 def desktop_case(*, capture_dir=None, test_library=None, isolated=False):
     from PySide6.QtTest import QTest
+    from PySide6.QtWebEngineCore import QWebEngineDownloadRequest
+    from PySide6.QtWidgets import QFileDialog
 
     from aether import desktop
 
@@ -58,7 +62,7 @@ def desktop_case(*, capture_dir=None, test_library=None, isolated=False):
                 )
             )
 
-        def wait_event(event, seconds=5):
+        def wait_event(event, seconds=5, description="a desktop worker"):
             # Buttons post work to Qt's scheme handler. A long event.wait()
             # on this thread would also block delivery of the very request
             # (or cancellation) that the simulated worker needs to see.
@@ -66,7 +70,39 @@ def desktop_case(*, capture_dir=None, test_library=None, isolated=False):
             while not event.wait(0.01):
                 QTest.qWait(20)
                 if time.monotonic() >= deadline:
-                    raise AssertionError("Timed out waiting for a desktop worker")
+                    raise AssertionError(f"Timed out waiting for {description}")
+
+        @contextmanager
+        def save_download(path):
+            # Chromium can reserve an empty destination before moving the
+            # completed .download file into place. Wait for Qt's final state.
+            finished = Event()
+            downloads = []
+
+            def observe(request):
+                downloads.append(request)
+                if request.isFinished():
+                    finished.set()
+                else:
+                    request.isFinishedChanged.connect(finished.set)
+
+            signal = window.profile.downloadRequested
+            signal.connect(observe)
+            try:
+                with patch.object(
+                    QFileDialog, "getSaveFileName", return_value=(str(path), "")
+                ) as picker:
+                    yield
+                    wait_event(finished, 15, f"Qt to finish saving {path.name}")
+                    picker.assert_called_once()
+            finally:
+                signal.disconnect(observe)
+            (request,) = downloads
+            assert request.state() == QWebEngineDownloadRequest.DownloadState.DownloadCompleted, (
+                request.state().name,
+                request.interruptReasonString(),
+            )
+            assert path.is_file() and path.stat().st_size == request.receivedBytes()
 
         def click(selector):
             target = f"document.querySelector({json.dumps(selector)})"
@@ -102,6 +138,7 @@ def desktop_case(*, capture_dir=None, test_library=None, isolated=False):
                 js=js,
                 wait=wait,
                 wait_event=wait_event,
+                save_download=save_download,
                 click=click,
                 by_text=by_text,
                 write=write,
