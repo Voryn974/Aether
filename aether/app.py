@@ -323,22 +323,39 @@ class Workspace:
             return {"id": uid}
         if action == "lookup":
             repo = field(p, "repo")
+            options = {}
+            if "partial" in p:
+                partial = field(p, "partial", 64)
+                if p.get("confirm") != partial:
+                    raise ValueError("Confirm the saved revision lookup first.")
+                options["partial"] = partial
 
             def lookup(report, cancelled):
                 report(0, "Checking Hugging Face…")
-                return {"files": self.hub.lookup(repo, cancelled)}
+                return {"files": self.hub.lookup(repo, cancelled, **options)}
 
             uid = self.jobs.submit(action, "downloads", lookup)
         else:
             model_id = field(p, "id")
             if p.get("confirm") != model_id:
                 raise ValueError("Review the file before downloading.")
+            options = {}
+            if "resume" in p:
+                if type(p["resume"]) is not int or p["resume"] < 1:
+                    raise ValueError("Review the saved download progress first.")
+                options["resume"] = p["resume"]
 
             def download(report, cancelled):
                 def update(current, total):
-                    report(current / total if total else 0, f"{current / 1048576:.1f} MiB received")
+                    if current == total:
+                        report(0.99, "Verifying the complete file · SHA-256…")
+                    else:
+                        report(
+                            0.99 * current / total,
+                            f"{current / 1048576:.1f} of {total / 1048576:.1f} MiB received",
+                        )
 
-                return self.hub.download(model_id, update, cancelled)
+                return self.hub.download(model_id, update, cancelled, **options)
 
             uid = self.jobs.submit(action, "downloads", download)
         self._audit("Hugging Face", "Repository lookup" if action == "lookup" else "Model download")
@@ -568,6 +585,7 @@ class Workspace:
                 "hardware": self.hub.hardware(),
                 "catalog": self.hub.catalog(),
                 "inventory": self.hub.inventory(),
+                "partials": self.hub.partials(),
                 "running": self.hub.running(),
             }
         if action == "image-components":
@@ -630,6 +648,12 @@ class Workspace:
                 return self._key(p)
             if action in ("cloud-model-add", "cloud-model-reset", "cloud-model-list"):
                 return self._models(action, p)
+            if action == "render-check":
+                from .render_devices import submit_check
+
+                ticket = submit_check(self.hub, self.jobs, p)
+                self._audit("On-device image", "Local render check requested")
+                return {"id": ticket}
             if action in ("training-scan", "training-run"):
                 from .training import submit
 
@@ -666,6 +690,15 @@ class Workspace:
                 raise ValueError("Wait for the local committee to finish first.")
             if action in ("lookup", "download", "lora-search"):
                 return self._transfer(action, p)
+            if action == "discard-download":
+                uid = field(p, "id", 64)
+                if p.get("confirm") != uid:
+                    raise ValueError("Confirm discarding this saved download first.")
+                if self.jobs.active("download"):
+                    raise ValueError("Wait for the current transfer to finish.")
+                result = self.hub.discard_download(uid, p.get("received"))
+                self._audit("Library", "Partial download discarded")
+                return result
             if action in ("start", "stop", "remove"):
                 return self._runtime(action, p)
             if action == "market-status":

@@ -39,7 +39,18 @@ In **Browse**, enter an exact `owner/repository` such as `Qwen/Qwen3-4B-GGUF` an
 
 Looking up a repository sends the requested name to Hugging Face. Downloads use the exact commit and filename you selected. Hugging Face, its delivery service and any configured network proxy can observe connection details and the requested assets. Aether sends no hardware readings, prompts or provider keys during these requests. Only an explicit set of HTTPS hosts is accepted. An unrecognized redirect stops the download.
 
-Each transfer checks the file format signature, exact byte count and SHA-256 before the downloaded file enters the library. Interrupted transfers are discarded on handled errors or cancellation. Cancellation is cooperative and a network read can take time to return. A matching hash confirms that the file matches the published metadata. It cannot establish trust in the publisher or guarantee the safety of a native file parser. Review model cards and licenses independently, keep runtimes updated and only load models from publishers you trust.
+Before installation Aether checks the file format signature, exact byte count and SHA-256 of the complete file, including any previously saved bytes. A matching hash confirms that the file matches the published metadata. It cannot establish trust in the publisher or guarantee the safety of a native file parser. Review model cards and licenses independently, keep runtimes updated and only load models from publishers you trust.
+
+## Resume a download
+
+Use **Stop** to pause a transfer. A network read can take a moment to finish. If the connection drops or you close Aether, any usable partial download stays in the same library. Aether never reconnects or starts a new transfer automatically.
+
+1. Open **Model library → Installed** or choose **Review in Installed**. Under **Paused downloads**, check the filename, repository, revision and saved amount.
+2. Choose **Review resume**, then **Check revision** or **Enable & check**. This asks Hugging Face for metadata at the original commit, even if a newer revision is available. It does not fetch the remaining weights yet.
+3. Review the size still needed, license, destination and SHA-256. Choose **Resume** with the remaining size. If the file is complete but has not been verified, choose **Verify and install**. Keep 256 MiB of spare disk space beyond the remaining bytes.
+4. If the server no longer offers that revision or cannot send the requested byte range, Aether keeps your partial copy. Retry later, or choose **Discard → Discard download** and review a fresh download from **Browse** or **File sets**. Discard works offline and never removes an installed model.
+
+The private `.downloads` directory inside the model library holds unencrypted partial weights and file metadata. Clearing a session does not erase them. They cannot run as installed models. A malformed transfer or failed full-file checksum can require a fresh download. Keep the library on a local volume that supports hard links on macOS and Linux.
 
 ## File sets
 
@@ -47,7 +58,7 @@ For a first image, open **Model library → File sets** and leave **Stable Diffu
 
 1. Under **Model and supporting files**, pick a starter. Leave the optional files unchecked for the smallest installation. A checked option must also be installed before you can use the set.
 2. Click **Review downloads**. Verify the repository names and choose **Enable & check** or **Check files**. This requests current file details from Hugging Face. It does not download the weights yet. Restart normally first if downloads are locked.
-3. Review each file’s publisher, revision, license, destination, size and hardware estimate. Expand **File details** for SHA-256. Allow space for all missing files plus at least 256 MiB. Choose **Download** with the displayed total. **Stop** keeps finished files. Review again to fetch the rest.
+3. Review each file’s publisher, revision, license, destination, size and hardware estimate. Expand **File details** for SHA-256. Allow space for the remaining bytes plus at least 256 MiB. Choose **Download** or **Resume** with the displayed total. **Stop** keeps finished files and usable partial progress. Review again to fetch the rest. A set resumes only exact matches to the current publisher files. For an older revision, [resume the individual file](#resume-a-download).
 4. At **Files ready**, choose **Use in studio**. An image set selects the base and the checked extras, replacing previous adapter and decoder selections. If you picked a Fast LCM LoRA, apply the [LCM settings](studio.md#faster-sd-15-or-sdxl-sampling) too. For a ComfyUI starter, [share the library](#connect-the-library-to-comfyui) before generating.
 5. You can turn off downloads in **Privacy & keys**. Continue to [your first image](studio.md#make-an-image) or [sound and video](generation.md#images-video-and-sound-with-comfyui).
 
@@ -112,7 +123,7 @@ On macOS and Linux, use a volume with hard-link support for the import picker. T
 ## Move a library to a disconnected computer
 
 1. On a trusted connected machine, prepare a **dedicated** library with Aether. Use `--models` with a new local path and download only the required models. Record the publisher, file, revision and SHA-256 values from **Installed → File details** separately.
-2. Quit the app. Copy the library folder, including the hidden `.index` folder and the matching weights, onto trusted transfer media. Do not copy temporary files, credentials or unrelated data. Respect each model's license.
+2. Quit the app. Copy the library folder, including the hidden `.index` folder and the matching weights, onto trusted transfer media. Leave out `.downloads`, temporary files, credentials and unrelated data. Respect each model’s license.
 3. Copy that library into a new private folder on the offline machine. Keep the same subdirectories and filenames. Run Aether with `--offline --models "/absolute/path/to/models"` or use `./Aether-Isolated --models "/absolute/path/to/models"` on a compatible Linux machine. On Windows, pass the full Windows folder path in quotes.
 4. Compare the **File details** hashes with the known values from the publisher before using the models. Aether regenerates its ComfyUI paths file and rehashes managed chat and image models at launch or render time. The metadata travels with the weights. Matching local metadata alone cannot establish the source of files from an unfamiliar computer.
 
@@ -139,5 +150,5 @@ Aether does not start or reconfigure an existing Desktop server for you. Switchi
 - If a trusted file is missing from a picker, try a short basename such as `sky-study.safetensors`. Use up to 181 characters before the lowercase extension. Begin with an ASCII letter, digit or underscore. Spaces, periods, parentheses, plus signs and hyphens can follow. Avoid double periods and reserved device names.
 - If no variants appear, check the canonical repository name, access restrictions, supported file types and integrity metadata. A renamed repository can require a new lookup.
 - If launch fails, close any existing server on port 8086, check RAM and confirm a current llama-server is installed. Its command-line interface must support `--offline`, `--no-webui`, `--no-cache-prompt` and `--api-key-file`.
-- A missing or truncated file is omitted from the inventory. After a hard crash, inspect the dedicated library folder while Aether is closed for incomplete `.part` files and orphaned entries. Aether avoids overwriting conflicting files. An empty directory passed with `--models` provides a clean library without altering the existing one.
+- A missing or truncated model is omitted from the inventory. After a forced exit, check **Paused downloads** first. Use **Discard** for an incomplete record. Aether avoids overwriting conflicting files. An empty directory passed with `--models` provides a clean library without altering the existing one.
 - See [verification notes](verification.md) for tested configurations and limits.

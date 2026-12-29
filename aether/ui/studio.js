@@ -46,6 +46,7 @@ import {
   workflowModel,
 } from "./studio-plan.js";
 import { advancedDevice, describeCompute } from "./studio-device.js";
+import { initRenderCheck } from "./render-check.js";
 import {
   checkLoras,
   checkpointProblem,
@@ -217,6 +218,7 @@ export function initStudio(ctx) {
   let results = [];
   let mediaJob = null;
   let training;
+  const checks = initRenderCheck(ctx, () => mediaJob || training?.busy(), draw);
   let session = 0;
   let opening = 0;
   let sourceEpoch = 0;
@@ -318,6 +320,7 @@ export function initStudio(ctx) {
 
   function clearSession() {
     session++;
+    checks.clear();
     opening++;
     comfyDesktop = false;
     serviceVersion++;
@@ -923,6 +926,7 @@ export function initStudio(ctx) {
 
   async function createMedia(draft) {
     if (mediaJob) return;
+    if (checks.busy()) return toast("Finish or cancel the render check first.");
     if (changingSource && mode === "image")
       return toast("Wait for the starting image to finish loading.");
     const epoch = session,
@@ -1186,16 +1190,16 @@ export function initStudio(ctx) {
       form.append(hint("The selected checkpoint is unavailable. Refresh or choose another checkpoint."));
     if (issue) form.append(notice(issue, "cube"));
     const compute = direct ? advancedDevice(draft, components.diffusion, library().hardware) : null;
-    if (direct)
+    if (direct) {
+      const check = checks.studio(draft, components.diffusion);
       form.append(
-        devicePanel(
-          draft,
-          components.diffusion,
-          () => refresh(draft),
-          library().hardware.sd_cli,
-          compute.update,
-        ),
+        devicePanel(draft, components.diffusion, () => refresh(draft), library().hardware.sd_cli, () => {
+          compute.update();
+          check.update();
+        }),
+        check.panel,
       );
+    }
     const submit = btn(
       "Generate " + mediaNames[mode].toLowerCase(),
       "sparkle",
@@ -1389,5 +1393,5 @@ export function initStudio(ctx) {
       addons: !!root.querySelector(".adapters[open]"),
     };
   }
-  return { open, draw, clearSession, clearSource, speech, use, useSet, tipContext };
+  return { open, draw, clearSession, clearSource, speech, use, useSet, tipContext, hardwareCheck: checks.hardware };
 }

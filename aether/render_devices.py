@@ -9,6 +9,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from .genio import GenerationError
@@ -69,6 +70,14 @@ def _parse(output: str) -> dict[str, tuple[str, str]]:
 def _device_id(slot: str, label: str) -> str:
     """Bind a selection to the displayed card as well as its backend slot."""
     return slot + "-" + hashlib.sha256(label.encode()).hexdigest()[:16]
+
+
+def _validate_device(uid: str) -> None:
+    if uid == "cpu":
+        return
+    slot, _, signature = uid.partition("-") if isinstance(uid, str) else ("", "", "")
+    if not _NAME.fullmatch(slot) or not re.fullmatch("[0-9a-f]{16}", signature):
+        raise GenerationError("Choose a listed local render device for each stage.")
 
 
 def _scan(program: Path) -> dict[str, tuple[str, str]]:
@@ -178,11 +187,7 @@ def arguments(
         override = compute.get(field, "")
         assignments[part] = device if override == "" else override
     for uid in assignments.values():
-        if uid == "cpu":
-            continue
-        slot, _, signature = uid.partition("-") if isinstance(uid, str) else ("", "", "")
-        if not _NAME.fullmatch(slot) or not re.fullmatch("[0-9a-f]{16}", signature):
-            raise GenerationError("Choose a listed local render device for each stage.")
+        _validate_device(uid)
     gpu = any(uid != "cpu" for uid in assignments.values())
     tuning = _tuning(compute, tiled=tiled, gpu=gpu)
     if not gpu:
@@ -197,3 +202,68 @@ def arguments(
     else:
         backend = ",".join(f"{stage}={current[uid][0]}" for stage, uid in assignments.items())
     return engine, ["--backend", backend, *tuning]
+
+
+def submit_check(hub, jobs, payload: dict) -> str:
+    """Measure one approved local render. Only timings and a digest leave the worker."""
+    from . import diffusion
+
+    if set(payload) != {"model", "device", "size", "confirm"}:
+        raise ValueError("A render check accepts only a checkpoint, device, size and approval.")
+    model, device, size = payload["model"], payload["device"], payload["size"]
+    if not isinstance(model, str) or not re.fullmatch("[a-f0-9]{64}", model):
+        raise ValueError("Choose an installed image checkpoint.")
+    _validate_device(device)
+    if type(size) is not int or size not in (256, 384, 512, 768, 1024):
+        raise ValueError("Choose a listed resolution for the render check.")
+    if payload["confirm"] != f"{model}:{device}:{size}":
+        raise ValueError("Approve the selected model, device and resolution for this check.")
+    if any(jobs.active(channel) for channel in ("committee", "runtime", "download")):
+        raise ValueError("Finish the active model operation before checking render speed.")
+
+    def measure(report, cancelled):
+        def verified(percent):
+            report(percent * 0.0015, f"Verifying checkpoint · {percent}%")
+
+        options = {
+            "device": device,
+            "width": size,
+            "height": size,
+            "steps": 2,
+            "cfg": 1,
+            "seed": 42,
+            "sampler": "euler",
+            "scheduler": "simple",
+        }
+        report(0, "Verifying the checkpoint…")
+        start = time.perf_counter()
+        with hub.image_model(model, cancelled, verified) as (executable, checkpoint):
+            rendering = time.perf_counter()
+            image = diffusion.generate(
+                executable,
+                checkpoint,
+                "Blue mountains above a still lake, early morning light, watercolor",
+                options,
+                report,
+                cancelled,
+            )
+            end = time.perf_counter()
+        if cancelled():
+            raise GenerationError("Render check stopped.")
+        if end <= rendering or rendering < start:
+            raise GenerationError("No reliable timing was available. Try again.")
+        # generate has validated the PNG and its dimensions, then removed the
+        # temporary files. Do not enter the gallery or keep image bytes in Jobs.
+        return {
+            "model": model,
+            "device": device,
+            "size": size,
+            "verifySeconds": rendering - start,
+            "renderSeconds": end - rendering,
+            "totalSeconds": end - start,
+            "stepsPerSecond": options["steps"] / (end - rendering),
+            "imagesPerMinute": 60 / (end - start),
+            "sha256": hashlib.sha256(image["data"]).hexdigest(),
+        }
+
+    return jobs.submit("media", "", measure)

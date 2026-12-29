@@ -3,7 +3,13 @@ import { loraFiles } from "./adapter-options.js";
 import { initStudio } from "./studio.js";
 import { initTips } from "./tips.js";
 import { filePath, fileSets, setFor } from "./file-sets.js";
-import { setupPanel, installFiles } from "./library-sets.js";
+import {
+  setupPanel,
+  installFiles,
+  downloadRequest,
+  pausedDownloads,
+  savedProgress,
+} from "./library-sets.js";
 import { checkpointProblem, familyLabel } from "./studio-families.js";
 import { promptLimit } from "./members.js";
 import { initInstructions } from "./instructions.js";
@@ -1277,18 +1283,21 @@ function meter(ctrl) {
       btn("Stop", "stop", () => stop(ctrl), "subtle"),
     ),
     progress,
+    ctrl.download
+      ? hint("Stop keeps saved progress in Installed. A network read can take a moment to finish.")
+      : null,
   );
   ctrl.update = (res) => {
     ctrl.message = res.message;
     msg.textContent = res.message;
-    if (res.progress) progress.value = res.progress;
+    if (Number.isFinite(res.progress)) progress.value = res.progress;
   };
   return outer;
 }
 async function libraryOp(action, data, destination = "browse") {
   if (transfer) return toast("Wait for the current operation first.");
   const session = epoch,
-    ctrl = {};
+    ctrl = { download: action === "download" };
   transfer = ctrl;
   drawLibrary();
   try {
@@ -1304,6 +1313,7 @@ async function libraryOp(action, data, destination = "browse") {
       libTab = "loras";
     }
     if (action === "lookup") {
+      if (destination === "resume") return answer.files[0];
       repoData = { repo: data.repo, files: answer.files, destination };
       libTab = destination;
     }
@@ -1319,12 +1329,13 @@ async function libraryOp(action, data, destination = "browse") {
       toast("Model passed the local inference test.");
       if (screen === "library") go("chat");
     }
-    if (action !== "lookup" && action !== "lora-search") await hardware();
+    if (action === "checkpoint-import" || action === "start") await hardware();
   } catch (e) {
     if (session === epoch && !ctrl.stop) toast(e.message);
   } finally {
     if (session === epoch) {
       transfer = null;
+      if (action === "download") await hardware();
       if (screen === "library") drawLibrary();
     }
   }
@@ -1419,10 +1430,12 @@ function details(item) {
   );
 }
 async function download(item) {
+  const remaining = item.size - (item.received || 0);
   const content = stack(
     heading(item.file),
     para(item.repo),
     row(fitTag(item), chip(item.category), chip(format(item.size))),
+    savedProgress(item),
     para(item.fit.reason),
     hint("License · " + item.license),
     hint("Destination"),
@@ -1430,14 +1443,80 @@ async function download(item) {
     make("code", "", "https://huggingface.co/" + item.repo + "/tree/" + item.revision),
     details(item),
     notice(
-      "Review the model card and license before downloading. A checksum matches the publisher’s file but cannot guarantee that a model is safe.",
+      "Check the model card and license. Aether verifies the complete SHA-256 before installation. Stop keeps resumable progress in Installed.",
       "shield",
     ),
   );
-  if (await confirmAction("Download this file?", content, "Download " + format(item.size))) {
-    await libraryOp("download", { id: item.id, confirm: item.id });
+  const label = !remaining
+    ? "Verify and install"
+    : (item.received ? "Resume " : "Download ") + format(remaining);
+  if (
+    await confirmAction(item.received ? "Resume this download?" : "Download this file?", content, label)
+  ) {
+    await libraryOp("download", downloadRequest(item));
   }
 }
+
+async function resumeDownload(item) {
+  if (transfer || state.locked) return;
+  const session = epoch;
+  const active = () =>
+    session === epoch &&
+    screen === "library" &&
+    libTab === "installed" &&
+    !state.locked &&
+    !transfer &&
+    !$("dialog").open;
+  const accepted = await confirmAction(
+    "Check the original revision?",
+    stack(
+      heading(item.file),
+      savedProgress(item),
+      para("Hugging Face will receive this repository and revision. Review the file before resuming."),
+      make("code", "", item.repo),
+      make("code", "", item.revision),
+      state.downloads ? null : hint("This enables model downloads for the session."),
+    ),
+    state.downloads ? "Check revision" : "Enable & check",
+  );
+  if (!accepted || !active()) return;
+  if (!state.downloads) await policy({ downloads: true });
+  if (!active() || !state.downloads) return;
+  const offer = await libraryOp(
+    "lookup",
+    { repo: item.repo, partial: item.id, confirm: item.id },
+    "resume",
+  );
+  if (!offer || !active() || !state.downloads) return;
+  if (offer.installed || offer.id !== item.id || !offer.received) {
+    await showLibrary();
+    return toast("The saved file changed. Review Installed before continuing.");
+  }
+  await download(offer);
+}
+
+async function discardDownload(item) {
+  if (transfer) return;
+  const accepted = await confirmAction(
+    "Discard saved download?",
+    stack(
+      heading(item.file || item.id),
+      item.repo ? hint(item.repo + " · Revision " + item.revision.slice(0, 12)) : null,
+      para(
+        "This removes " +
+          format(item.received) +
+          " of saved data. A new download starts from the beginning. Installed files stay in place.",
+      ),
+    ),
+    "Discard download",
+    "danger",
+  );
+  if (!accepted) return;
+  await api("discard-download", { id: item.id, confirm: item.id, received: item.received });
+  await showLibrary();
+  toast("Saved download discarded.");
+}
+
 function fileCard(item, installed = false) {
   const tag = fitTag(item);
   const card = box(
@@ -1529,8 +1608,12 @@ function fileCard(item, installed = false) {
       }
     }
   } else {
-    const b = btn(item.installed ? "Installed" : "Download", item.installed ? "check" : "download", () =>
-      download(item),
+    const partial = library.partials?.find((entry) => !entry.damaged && entry.id === item.id);
+    if (partial) card.append(savedProgress(partial));
+    const b = btn(
+      item.installed ? "Installed" : partial ? "Resume" : "Download",
+      item.installed ? "check" : "download",
+      () => download({ ...item, received: partial?.received || 0 }),
     );
     b.disabled = item.installed || !!transfer || !state.downloads;
     footer.append(b);
@@ -1573,7 +1656,7 @@ function machine() {
           g.name,
           g.unified ? "Unified memory" : format(g.vram) + " VRAM · " + format(g.free) + " free",
         ])
-      : [["Graphics", "No GPU detected", "Some drivers do not expose memory readings."]]),
+      : [["Graphics", "GPU details unavailable", "Check local devices below. Some drivers omit memory readings."]]),
   ];
   return stack(
     box("cards", ...values.map((v) => box("card stack", title(v[0]), heading(v[1]), hint(v[2])))),
@@ -1593,6 +1676,7 @@ function machine() {
           make("code", "", packageUrl),
         )
       : null,
+    studio.hardwareCheck(),
     box("card stack", heading("ComfyUI model paths"), comfyGuide(h, copy)),
     notice(
       "Fit estimates use current RAM, per-device VRAM and disk space. Context size, resolution, runtime support and other workloads can change the result.",
@@ -1741,7 +1825,7 @@ async function reviewFiles(missing) {
   if (transfer || state.locked) return;
   const request = selectedSet;
   const session = epoch;
-  const control = {};
+  const control = { download: true };
   transfer = control;
   drawLibrary();
   try {
@@ -1813,6 +1897,29 @@ function drawLibrary() {
     tabs,
   );
   if (transfer) page.append(meter(transfer));
+  const paused = library.partials || [];
+  if (paused.length && !transfer) {
+    if (libTab === "installed") {
+      page.append(
+        pausedDownloads(paused, {
+          locked: state.locked,
+          resume: resumeDownload,
+          discard: discardDownload,
+          details,
+        }),
+      );
+      if (library.inventory.length) page.append(heading("Installed models"));
+    } else
+      page.append(
+        box(
+          "row wrap",
+          chip("Paused downloads · " + paused.length),
+          hint(format(paused.reduce((total, item) => total + item.received, 0)) + " saved"),
+          spacer(),
+          btn("Review in Installed", "right", () => openLibrary("installed"), "subtle"),
+        ),
+      );
+  }
   if (libTab === "device") page.append(machine());
   else if (libTab === "sets")
     page.append(
@@ -1828,7 +1935,7 @@ function drawLibrary() {
     );
   else if (libTab === "browse" || libTab === "loras") page.append(browse(libTab === "loras"));
   else if (library.inventory.length) page.append(...library.inventory.map((i) => fileCard(i, true)));
-  else
+  else if (!paused.length)
     page.append(
       box(
         "empty",

@@ -16,6 +16,26 @@ The CPU engine is separate on Windows and Linux. A missing Vulkan driver leaves 
 
 **ComfyUI manages its own device.** For [a separate ComfyUI installation](models.md#connect-the-library-to-comfyui), check the server’s startup log to confirm its GPU or CPU. The controls below affect only on-device image rendering. Cloud services manage their own hardware.
 
+## Check render speed
+
+1. Open **Model library → Hardware → Check render speed** or choose **Check render speed** under **Render device** in Studio. Select an installed SD checkpoint, a CPU or GPU, and a square resolution. Start at 256 × 256 if memory is tight.
+2. Review the settings and choose **Run local check**. Allow seconds to several minutes. The engine has a 30-minute limit after verification and setup. Use **Cancel check** to stop. **Hide** leaves the job running. Open **Check render speed** again to cancel it.
+3. To compare cards, run the same checkpoint and size on each one. The dialog identifies the shortest total time among the most recent matching checks. In Studio, **Use this device and size** updates just the main render device, width and height. Review any existing stage overrides before generating.
+
+Each approved check renders one temporary image locally with Euler sampling, the Simple scheduler, two steps, CFG 1, seed 42 and automatic processing settings. The fixed prompt is “Blue mountains above a still lake, early morning light, watercolor”. The check ignores Studio prompts, custom instructions, reference images, LoRAs and overrides. It makes no downloads or uploads. Aether validates the PNG and removes it without adding it to the gallery.
+
+| Reading | What it measures |
+| --- | --- |
+| Checkpoint verification | Opening the installed model and checking its integrity. |
+| Render | Device recheck, engine startup, model loading, sampling, decoding, PNG validation and cleanup. |
+| Effective steps/s | Two steps divided by render time. This includes engine overhead. |
+| Checks/min | 60 divided by the total seconds for one complete check, including verification. Studio suggests a count of sequential two-step previews for a one-minute budget, up to six. |
+| Output SHA-256 | A digest for repeatability checks. Changes in drivers, precision or scheduling can change the bytes. |
+
+The session retains the latest successful reading for each checkpoint, device and resolution, up to 12 combinations. A failed or cancelled check adds no result. Clearing the session or exiting removes the readings.
+
+Success means the engine produced a valid image at the selected size using the requested backend setting. This check cannot measure physical GPU utilization, detect every internal offload or predict image quality. Larger images, different models, adapters and more steps can require more time or memory. Test the next size before committing to a longer run.
+
 ## Fine control
 
 In **Advanced**, expand **Advanced device settings**. Start with the automatic values and change one setting at a time.

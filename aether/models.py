@@ -38,6 +38,7 @@ from .genio import COMMITTEE_LIMIT, GenerationError, tls_context
 from .image_components import Component, check_local_folder, publish_new
 from .image_family import checkpoint_family, inspect_file
 from .image_options import SD_CHECKPOINTS, ImageOptions
+from .model_download import RESUME_ERROR, Partial, check_response
 from .model_files import (
     COMFY_FOLDERS,
     LOCAL_SOURCE,
@@ -576,11 +577,11 @@ def chat_memory(size: int) -> int:
     return size + max(_GIB, size // 4)
 
 
-def _fit(item, hw: dict, installed=False) -> dict:
+def _fit(item, hw: dict, installed=False, received=0) -> dict:
     def verdict(level, reason):
         return {"level": level, "reason": reason}
 
-    if not installed and hw["disk"] < item.size + _HEADROOM:
+    if not installed and hw["disk"] < item.size - received + _HEADROOM:
         return verdict("unlikely", "Insufficient disk space including a 256 MiB reserve.")
     if item.repo.lower() == zimage_library.REPO.lower():
         return verdict(
@@ -785,8 +786,10 @@ class _Artifact:
         part = zimage_library.PARTS.get(self.category)
         return part is not None and (self.file, self.size, self.sha256) == part
 
-    def describe(self, hw, path=None):
+    def describe(self, hw, path=None, *, received=0):
         details = {}
+        if received:
+            details["received"] = received
         if self.repo == LOCAL_SOURCE:
             details["source"] = LOCAL_SOURCE
         if self.z_image:
@@ -804,7 +807,7 @@ class _Artifact:
             "format": self.format,
             "category": self.category,
             "installed": path is not None,
-            "fit": _fit(self, hw, path is not None),
+            "fit": _fit(self, hw, path is not None, received),
             "local_name": self.local_name,
             "path": str(path) if path else None,
         }
@@ -839,12 +842,14 @@ class _Redirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def _open(url, cancelled=lambda: False):
+def _open(url, cancelled=lambda: False, *, offset=0):
     _cancel(cancelled)
     _check_url(url)
     request = urllib.request.Request(
         url, headers={"User-Agent": "Aether/1", "Accept-Encoding": "identity"}
     )
+    if offset:
+        request.add_header("Range", f"bytes={offset}-")
     try:
         https = urllib.request.HTTPSHandler(context=tls_context())
         response = urllib.request.build_opener(https, _Redirect(cancelled)).open(
@@ -852,6 +857,8 @@ def _open(url, cancelled=lambda: False):
         )
     except urllib.error.HTTPError as error:
         error.close()
+        if offset and error.code == 416:
+            raise RuntimeError(RESUME_ERROR) from None
         if error.code in (401, 403, 404):
             raise RuntimeError(
                 "Model not found or access restricted. Choose a public, ungated repository."
@@ -859,7 +866,12 @@ def _open(url, cancelled=lambda: False):
         raise RuntimeError(f"Hugging Face returned HTTP {error.code}.") from None
     except (OSError, http.client.HTTPException, ValueError):
         raise RuntimeError("Unable to connect securely to Hugging Face.") from None
-    if response.status != 200 or response.headers.get("Content-Encoding", "identity") != "identity":
+    if offset and response.status != 206:
+        response.close()
+        raise RuntimeError(RESUME_ERROR)
+    if (not offset and response.status != 200) or response.headers.get(
+        "Content-Encoding", "identity"
+    ) != "identity":
         response.close()
         raise RuntimeError("The server did not return an unencoded, complete file.")
     return response
@@ -964,26 +976,34 @@ def _cancel(cancelled):
         raise RuntimeError("Operation cancelled.")
 
 
-def _stream(item, source, output, progress, cancelled):
-    digest = hashlib.sha256()
-    count = 0
-    progress(0, item.size)
+def _stream(item, source, output, progress, cancelled, offset=0):
+    check_response(source, offset, item.size)
+    count = offset
+    progress(count, item.size)
+    header = bytearray()
     while True:
         _cancel(cancelled)
         block = source.read(_MIB)
         if not block:
             break
-        if not count:
-            _check_magic(item, block)
+        if not offset and len(header) < 9:
+            header.extend(block[: 9 - len(header)])
+            if len(header) == 9:
+                _check_magic(item, header)
         count += len(block)
         if count > item.size:
+            output.truncate(offset)
             raise ValueError("Model exceeds its advertised size.")
-        digest.update(block)
         output.write(block)
         progress(count, item.size)
     _cancel(cancelled)
-    if count != item.size or digest.hexdigest() != item.sha256:
-        raise ValueError("Size or SHA-256 mismatch. The model was discarded.")
+    if count != item.size:
+        # A premature EOF on a declared body is a transport interruption. A
+        # shorter, otherwise complete body with no length is a size mismatch.
+        if source.headers.get("Content-Length") is None:
+            output.truncate(offset)
+            raise ValueError("Download size differs from the model metadata.")
+        raise RuntimeError("The download was interrupted. Check Installed for saved progress.")
 
 
 def _regular(path: Path, directory=False) -> bool:
@@ -1463,14 +1483,71 @@ class ModelHub:
                     "Cannot copy the component. Check local file access and storage."
                 ) from None
 
-    def lookup(self, repo: str, cancelled: Callable[[], bool] = lambda: False) -> list[dict]:
+    def _saved_download(self, uid):
+        stage = Partial(self.root / ".downloads", uid)
+        received = stage.received()
+        try:
+            item = _Artifact(**stage.fields())
+        except (TypeError, ValueError, OSError, RecursionError):
+            raise ValueError("Invalid saved download. Discard it in Installed.") from None
+        if (
+            item.id != uid
+            or item.repo == LOCAL_SOURCE
+            or item.category == "unclassified"
+            or not 8 < received <= item.size
+        ):
+            raise ValueError("Invalid saved download. Discard it in Installed.")
+        return item, received
+
+    def partials(self) -> list[dict]:
+        """List saved progress locally. Descriptors never create download offers."""
+        folder = self.root / ".downloads"
+        try:
+            ids = Partial.ids(folder)
+        except (OSError, GenerationError):
+            # Browsing works even before the first transfer or with inaccessible staging.
+            # Starting or resuming still requires a validated, private directory.
+            return []
+        results = []
+        for uid in ids:
+            try:
+                item, received = self._saved_download(uid)
+                results.append(
+                    {
+                        **asdict(item),
+                        "id": uid,
+                        "received": received,
+                        "category": item.category,
+                        "local_name": item.local_name,
+                    }
+                )
+            except (ValueError, OSError):
+                # An interrupted first write can leave an incomplete pair.
+                # Allow local removal, never a lookup using malformed metadata.
+                with contextlib.suppress(ValueError, OSError):
+                    size = Partial(folder, uid).received()
+                    results.append({"id": uid, "received": size, "damaged": True})
+        return results
+
+    def discard_download(self, uid, received):
+        with self._writing():
+            Partial(self._folder(".downloads"), uid).discard(received)
+            return {"id": uid, "discarded": True}
+
+    def lookup(
+        self, repo: str, cancelled: Callable[[], bool] = lambda: False, *, partial=None
+    ) -> list[dict]:
         """Query one public repository and rank its supported files by estimated fit."""
         if not _repo_ok(repo):
             raise ValueError("Enter a Hugging Face repository as owner/name.")
+        url = f"https://huggingface.co/api/models/{repo}"
+        if partial is not None:
+            saved, _ = self._saved_download(partial)
+            if saved.repo != repo:
+                raise ValueError("Review the repository for this saved download.")
+            url += f"/revision/{saved.revision}"
         try:
-            with _open(
-                f"https://huggingface.co/api/models/{repo}?blobs=true", cancelled
-            ) as response:
+            with _open(url + "?blobs=true", cancelled) as response:
                 data = response.read(4 * _MIB + 1)
             _cancel(cancelled)
             if len(data) > 4 * _MIB:
@@ -1478,6 +1555,10 @@ class ModelHub:
             items = list(_artifacts(repo, json.loads(data)))
         except (OSError, http.client.HTTPException, json.JSONDecodeError, RecursionError):
             raise RuntimeError("The model catalog could not be read.") from None
+        if partial is not None:
+            items = [item for item in items if item.id == partial]
+            if len(items) != 1:
+                raise ValueError("The original revision or file no longer matches this download.")
         if not items:
             raise ValueError(
                 "No supported standalone GGUF or ComfyUI SafeTensors with verified file metadata."
@@ -1486,6 +1567,9 @@ class ModelHub:
             raise ValueError("Too many model files. Choose a smaller repository.")
         hw = self.hardware()
         results = []
+        saved_sizes = {
+            row["id"]: row["received"] for row in self.partials() if not row.get("damaged")
+        }
         with self._lock:
             for item in items:
                 self._offers.pop(item.id, None)
@@ -1494,7 +1578,7 @@ class ModelHub:
                     _, path = self._installed(item.id)
                     results.append(item.describe(hw, path))
                     continue
-                results.append(item.describe(hw))
+                results.append(item.describe(hw, received=saved_sizes.get(item.id, 0)))
             while len(self._offers) > 2048:
                 self._offers.pop(next(iter(self._offers)))
         return sorted(results, key=_rank)
@@ -1509,9 +1593,14 @@ class ModelHub:
             self._writer.release()
 
     def download(
-        self, model_id: str, progress: Callable[[int, int], None], cancelled: Callable[[], bool]
+        self,
+        model_id: str,
+        progress: Callable[[int, int], None],
+        cancelled: Callable[[], bool],
+        *,
+        resume: int = 0,
     ) -> dict:
-        """Install a selected revision and report (received bytes, expected bytes)."""
+        """Use a reviewed live offer. Never infer consent to resume from local files."""
         with self._writing():
             _cancel(cancelled)
             manifest = self._manifest(model_id)
@@ -1522,33 +1611,56 @@ class ModelHub:
             target = self._path(item)
             if _regular(target) or _regular(manifest):
                 raise ValueError("Model already installed or conflicting file found.")
+            if type(resume) is not int or not 0 <= resume <= item.size:
+                raise ValueError("Review saved download progress first.")
+            stage = Partial(self._folder(".downloads"), model_id)
+            if resume and self._saved_download(model_id)[1] != resume:
+                raise ValueError("Saved download progress changed. Review it again.")
             hw = self.hardware()
-            if hw["disk"] < item.size + _HEADROOM:
+            if hw["disk"] < item.size - resume + _HEADROOM:
                 raise ValueError("Not enough disk space for this model.")
             url = f"https://huggingface.co/{item.repo}/resolve/{item.revision}/{item.file}"
+            metadata = json.dumps(asdict(item))
             try:
-                with _temporary(self.root, ".part") as out:
+                with stage.writer(resume, item.size) as out:
+                    if resume:
+                        out.seek(0)
+                        _check_magic(item, out.read(9))
+                        out.seek(0, os.SEEK_END)
+                    else:
+                        _write_private(stage.record, metadata)
                     _cancel(cancelled)
-                    with _open(url, cancelled) as response:
-                        length = response.headers.get("Content-Length")
-                        if length is not None and _number(length) != item.size:
-                            raise ValueError("Download length differs from the model metadata.")
-                        _stream(item, response, out, progress, cancelled)
-                    out.close()
+                    if resume < item.size:
+                        opts = {"offset": resume} if resume else {}
+                        with _open(url, cancelled, **opts) as response:
+                            _stream(item, response, out, progress, cancelled, resume)
+                    else:
+                        progress(item.size, item.size)
+                    verified = stage.verify(out, item.size, item.sha256, cancelled)
+                try:
                     _cancel(cancelled)
-                    # Revalidate directory types and destinations after the
-                    # potentially long transfer, before publishing either file.
                     if _regular(self._path(item)) or _regular(self._manifest(model_id)):
                         raise ValueError("A conflicting file appeared during download.")
-                    os.replace(out.name, target)
+                    stage.check_identity(verified)
+                    publish_new(stage.data, target)
                     try:
-                        _write_private(manifest, json.dumps(asdict(item)))
+                        if os.name != "nt":
+                            stage.data.unlink()
+                        with _temporary(manifest.parent, ".part") as record:
+                            record.write(metadata.encode("utf-8"))
+                            record.close()
+                            publish_new(Path(record.name), manifest)
                     except Exception:
-                        target.unlink(missing_ok=True)
+                        if os.path.samestat(verified, target.lstat()):
+                            target.unlink()
                         raise
+                finally:
+                    stage.unlink_data(verified)
+                    stage.record.unlink(missing_ok=True)
             except (OSError, http.client.HTTPException):
                 raise RuntimeError(
-                    "Could not transfer or save the model. Check connection and disk space."
+                    "Could not transfer or save the model. Check the connection, disk space "
+                    "and saved progress in Installed."
                 ) from None
             return item.describe(hw, target)
 

@@ -52,6 +52,7 @@ ASSETS = {
     "/library-sets.css": ("library-sets.css", "text/css"),
     "/adapters.js": ("adapters.js", "text/javascript"),
     "/studio-device.js": ("studio-device.js", "text/javascript"),
+    "/render-check.js": ("render-check.js", "text/javascript"),
     "/studio-plan.js": ("studio-plan.js", "text/javascript"),
     "/studio-controls.js": ("studio-controls.js", "text/javascript"),
     **{"/" + name: (name, "image/svg+xml") for name in ("aurora.svg", "dusk.svg", "silk.svg")},

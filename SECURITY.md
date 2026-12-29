@@ -2,7 +2,7 @@
 
 Aether is a desktop preview for one trusted user on a trusted computer. **All four external permissions start off at every launch.** You can use the desktop without an account. Aether has no telemetry, advertising, automatic cloud fallback or remote UI listener.
 
-[Verify your installation](docs/install.md#verify-the-download) and keep system protections enabled. Windows Setup lacks a publisher signature. The Mac app is signed locally and lacks Apple notarization. This preview has had no independent security audit. Keep the OS, Qt, Python and inference engines updated. For sensitive material, use an encrypted device, a separate OS account and an isolated environment.
+[Verify your installation](docs/install.md#verify-the-download) and keep system protections enabled. From 0.3.1, [GitHub attestations](docs/attestations.md) cover each named download. Windows Setup lacks a publisher signature. The Mac app is signed locally and lacks Apple notarization. This preview has had no independent security audit. Keep the OS, Qt, Python and inference engines updated. For sensitive material, use an encrypted device, a separate OS account and an isolated environment.
 
 ## Connections
 
@@ -17,7 +17,7 @@ Aether is a desktop preview for one trusted user on a trusted computer. **All fo
 | Inbox connections | The [connected service](docs/inbox-connections.md) receives its credentials and read-only requests for the chosen account or channel. Scheduled refresh can continue in other tabs. Inbox cannot send, delete or mark messages read. Sending text to a cloud AI for drafting requires separate approval. |
 | Market data | Coinbase Exchange receives approved USD pairs, intervals and time ranges. Optional requests fetch a broad sentiment index from Alternative.me and headlines from CoinDesk. Feed requests exclude your question. The optional [research proxy](docs/market-data.md#connections) can see destination names. |
 
-External services can observe your IP address and request timing. Some actions offer to enable a permission for the session. Check the switches afterward. Search results and repository lookups authorize no transfer of weights. Review the exact file or [set of files](docs/models.md) before downloading. Stopping a set leaves completed files installed.
+External services can observe your IP address and request timing. Some actions offer to enable a permission for the session. Check the switches afterward. Search results and repository lookups authorize no transfer of weights. Review the exact file or [set of files](docs/models.md) before downloading. Stopping a set leaves completed files installed. Interrupted downloads can leave a partial file and a descriptor in the model library’s `.downloads/` folder. These identify the repository, revision and file. Aether needs approval to check the revision and request the remaining bytes. Use **Installed → Discard** to remove a partial file locally. Clearing a session leaves these files in place.
 
 ### Review AI requests
 

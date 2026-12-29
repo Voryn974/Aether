@@ -1,5 +1,6 @@
 import {
   box,
+  btn,
   chip,
   commitButton,
   confirmAction,
@@ -20,6 +21,60 @@ import {
 } from "./kit.js";
 import { filePath, fileSets, resolveOffers, setStatus } from "./file-sets.js";
 
+export function downloadRequest(item) {
+  const request = { id: item.id, confirm: item.id };
+  if (item.received) request.resume = item.received;
+  return request;
+}
+
+export function savedProgress(item) {
+  if (!item.received || item.damaged) return null;
+  const progress = make("progress");
+  progress.value = item.received / item.size;
+  progress.setAttribute("aria-label", "Saved download progress for " + item.file);
+  const remaining = item.size - item.received;
+  return stack(
+    progress,
+    hint(
+      format(item.received) +
+        " of " +
+        format(item.size) +
+        " saved · " +
+        (remaining ? format(remaining) + " remaining" : "Awaiting verification"),
+    ),
+  );
+}
+
+export function pausedDownloads(partials, ctx) {
+  const list = stack(
+    row(heading("Paused downloads"), chip(String(partials.length))),
+    hint(
+      ctx.locked
+        ? "Downloads are locked for this session. You can still discard saved files."
+        : "Resume checks the original revision with your approval. Discard removes only the saved download.",
+    ),
+  );
+  for (const item of partials) {
+    const remove = btn("Discard", "trash", () => ctx.discard(item), "subtle");
+    const resume = btn("Review resume", "download", () => ctx.resume(item));
+    remove.disabled = ctx.busy;
+    resume.disabled = ctx.busy || ctx.locked;
+    list.append(
+      box(
+        "card stack setup-review",
+        box("filename", item.damaged ? "Incomplete download record" : item.file),
+        item.damaged
+          ? hint(format(item.received) + " · Cannot resume · " + item.id.slice(0, 12))
+          : hint(item.repo + " · Revision " + item.revision.slice(0, 12)),
+        savedProgress(item),
+        item.damaged ? null : ctx.details(item),
+        row(remove, spacer(), item.damaged ? null : resume),
+      ),
+    );
+  }
+  return list;
+}
+
 export function setupPanel(set, extras, library, ctx) {
   const hardware = library.hardware;
   const status = setStatus(set, library.inventory, extras);
@@ -32,6 +87,18 @@ export function setupPanel(set, extras, library, ctx) {
   picker.disabled = ctx.busy;
   const list = box("stack setup-list");
   const files = status.rows;
+  // Before a live lookup we only know that a candidate exists. A changed
+  // revision may need a full download, so do not promise exact savings yet.
+  const paused = (part) =>
+    !part.installed &&
+    library.partials?.some(
+      (entry) =>
+        !entry.damaged &&
+        entry.repo.toLowerCase() === part.repo.toLowerCase() &&
+        entry.file === part.file &&
+        entry.category === part.category,
+    );
+  const hasPaused = status.missing.some(paused);
   const setType = set.mode === "audio" ? "Sound" : set.mode === "video" ? "Video" : "Image";
   const source = set.comfy || !hardware.sd_cli ? "ComfyUI" : "On-device or ComfyUI";
   const result = box(
@@ -73,7 +140,9 @@ export function setupPanel(set, extras, library, ctx) {
     controls.append(
       spacer(),
       hint(format(saved?.size || part.size)),
-      saved ? chip("Installed", "good") : chip(part.selected ? "Needed" : "Skipped"),
+      saved
+        ? chip("Installed", "good")
+        : chip(!part.selected ? "Skipped" : paused(part) ? "Paused" : "Needed"),
     );
     list.append(
       box(
@@ -106,11 +175,19 @@ export function setupPanel(set, extras, library, ctx) {
         "row wrap",
         box(
           "grow",
-          heading(pending ? "About " + format(status.remaining) + " to download" : "Files ready"),
-          hint(
+          heading(
             pending
-              ? "Check current sizes, fit and licenses before downloading."
-              : "Review the selected files in Studio before generating.",
+              ? hasPaused
+                ? "Check saved progress"
+                : "About " + format(status.remaining) + " to download"
+              : "Files ready",
+          ),
+          hint(
+            hasPaused
+              ? "Review matching revisions to resume. Installed lists all paused files."
+              : pending
+                ? "Check current sizes, fit and licenses before downloading."
+                : "Review the selected files in Studio before generating.",
           ),
         ),
         next,
@@ -118,7 +195,7 @@ export function setupPanel(set, extras, library, ctx) {
       pending && ctx.locked
         ? notice("Downloads are locked for this session. Restart normally to download models.", "lock")
         : null,
-      pending && hardware.disk < status.remaining + 268435456
+      pending && !hasPaused && hardware.disk < status.remaining + 268435456
         ? notice(
             "These files may exceed the available disk space. Free space or choose a smaller starter.",
             "chip",
@@ -177,7 +254,8 @@ export async function installFiles(missing, ctx, control) {
   if (!active() || !ctx.visible() || !ctx.state.downloads) return;
   const files = resolveOffers(missing, offers);
   if (!files.length) return toast("All selected files are already installed.");
-  const bytes = files.reduce((size, item) => size + item.size, 0);
+  const bytes = files.reduce((size, item) => size + item.size - (item.received || 0), 0);
+  const resuming = files.some((item) => item.received);
   if (ctx.hardware.disk < bytes + 268435456)
     throw Error("Free enough space for " + format(bytes) + " plus a 256 MiB reserve.");
   const details = files.map((item) =>
@@ -185,6 +263,7 @@ export async function installFiles(missing, ctx, control) {
       "card stack setup-review",
       heading(item.file),
       hint(item.repo + " · " + format(item.size)),
+      savedProgress(item),
       row(ctx.fitTag(item), hint(item.fit.reason)),
       hint("License · " + item.license),
       make("code", "", "https://huggingface.co/" + item.repo + "/tree/" + item.revision),
@@ -194,21 +273,21 @@ export async function installFiles(missing, ctx, control) {
     ),
   );
   const confirm = await confirmAction(
-    "Download selected files?",
+    resuming ? "Resume selected downloads?" : "Download selected files?",
     stack(
       para("Confirm the publisher, license and destination for each file."),
       ...details,
       notice(
-        "Each file is verified separately. Checksums confirm the file matches its publisher. Only use publishers you trust. Stopping keeps finished files.",
+        "Only use publishers you trust. Aether checks the full SHA-256 of every file. Stop keeps completed files and resumable progress in Installed.",
         "shield",
       ),
     ),
-    "Download " + format(bytes),
+    bytes === 0 ? "Verify and install" : (resuming ? "Resume " : "Download ") + format(bytes),
   );
   if (!confirm || !ctx.visible()) return;
   for (const [index, item] of files.entries()) {
     if (!active() || !ctx.state.downloads) return;
-    await collect("download", { id: item.id, confirm: item.id }, index, files.length);
+    await collect("download", downloadRequest(item), index, files.length);
   }
   if (active()) toast("Downloads verified. You can use the selected files in Studio.");
 }

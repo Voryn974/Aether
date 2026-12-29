@@ -8,7 +8,7 @@ Aether is a desktop AI assistant for Windows, macOS and Linux. Chat with a model
 
 ## Choose a download
 
-In **Releases → v0.3.0 → Assets**, select **Base** or **Full** and the file for your computer. The desktop downloads include the interface and Python. Model weights are downloaded separately. The installers and named source archives exclude the project’s test cases.
+In **Releases → v0.3.1 → Assets**, select **Base** or **Full** and the file for your computer. The desktop downloads include the interface and Python. Model weights are downloaded separately. The installers and named source archives exclude the project’s test cases.
 
 | Computer | Download | Install |
 | --- | --- | --- |
@@ -100,7 +100,9 @@ Keep **Model downloads** off after installation if you want to stay local. The [
 
 1. Refresh hardware after closing other workloads. Check free disk, memory and the detected engines.
 2. Compare estimated fit with current free memory. A larger canvas, context or batch can use more.
-3. For local GPU rendering, check Render device in Studio. ComfyUI handles its own hardware selection.
+3. Choose Check render speed. Select an installed SD checkpoint, a CPU or GPU and a size, then approve Run local check.
+4. Compare devices at the same size with the same model. Cancel any time. The check discards its temporary image.
+5. Review results in Studio under Render device. ComfyUI handles its own hardware selection.
 
 </details>
 
@@ -110,6 +112,7 @@ Keep **Model downloads** off after installation if you want to stay local. The [
 1. For a chat GGUF, choose Start & test. Stop a running model before switching to another GGUF.
 2. For an image checkpoint, choose Use in studio. For a split model, open its File set and finish missing downloads.
 3. File details shows the saved path and checksum. Keep the generated filenames intact.
+4. For a paused file, choose Review resume → Check revision. Review the remaining size and choose Resume. Discard removes saved bytes offline.
 
 </details>
 
@@ -123,7 +126,7 @@ Describe a scene or add a starting image. Use the built-in controls for local im
 
 1. Select a starter to see its required files. Check optional LoRAs or a replacement decoder only if you want them.
 2. Choose Review downloads. Approve the repository lookup, then check each exact file, size, license and destination.
-3. Confirm the download. If you stop, finished files remain installed. Review again to get only the missing files.
+3. Confirm the download. If you stop, finished files remain installed. Review the set again to resume eligible files and get missing ones.
 4. Aether adds a file ID to the saved name. Keep it intact. You can find the path later in Installed → File details.
 5. Choose Use in studio to load your selection. With ComfyUI, share the folders and connect before rendering.
 
@@ -131,8 +134,9 @@ Describe a scene or add a starting image. Use the built-in controls for local im
 
 1. Open Model library → File sets. Stable Diffusion 1.5 needs one complete checkpoint. Its text encoder and decoder are included.
 2. Choose Use in studio. With On-device image, select the CPU or an available GPU. With ComfyUI, select the local service and connect.
-3. Describe the subject, composition and light. Use Add starting image under the prompt for an optional reference.
-4. Choose Generate image, review the settings and approve. Save the results you want to keep.
+3. For an optional local benchmark, choose Check render speed. Use this device and size applies only those two settings.
+4. Describe the subject, composition and light. Use Add starting image under the prompt for an optional reference.
+5. Choose Generate image, review the settings and approve. Save the results you want to keep.
 
 ### Required files and optional extras
 

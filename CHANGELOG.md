@@ -2,16 +2,24 @@
 
 This file tracks user-visible changes and known issues. Both editions include each change unless a section names an edition. In the app, open **Getting started → What’s new** to read the notes for your installation.
 
-## 0.3.1 · In development
+## 0.3.1 · 2026-12-29
 
 ### Added
 
 - GitHub release staging now requests signed attestations for the eight desktop downloads, two edition-specific source ZIPs and the checksum list. The installation guide explains how to verify the signer and source commit. Windows and Mac publisher checks are unchanged.
+- Model library → Installed lists paused downloads. Review the original revision and remaining size to resume a supported file. Discard works offline. File sets reuse saved progress after review.
+- Model library → Hardware and Create studio can run a local image check with an installed checkpoint. Compare timings for the same model and size on available CPUs and GPUs, then apply a device and resolution in Studio. The check discards its image.
 
 ### Fixed
 
 - The Mac packaging check records whether the app gained focus. If Apple’s IconServices stalls during activation, it tries one more foreground launch with Qt Fusion. It requires the same diagnostic evidence before checking a visible, unfocused window.
 - Installer checks now catch missing executable permissions on macOS and Linux. The packager checks that the expected files are complete and nonempty before moving them into the download folder.
+
+### Known issues
+
+- If a file host cannot serve the exact remaining bytes, Aether keeps the partial file. Discard it in Installed to approve a fresh download.
+- A render check confirms that the selected backend produced a valid image. Actual GPU utilization depends on the hardware, drivers, engine and offload settings.
+- Windows Setup still lacks a publisher signature. The Mac app lacks Apple notarization. A GitHub attestation verifies the download separately from operating system checks.
 
 ## 0.3.0 · 2026-12-29
 
