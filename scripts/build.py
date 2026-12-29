@@ -24,6 +24,18 @@ OCR = (ROOT / "requirements-ocr.txt").is_file()
 CHAT = "https://github.com/ggml-org/llama.cpp/releases/download/b13743/"
 IMAGE = "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1352-400a530/"
 # Digests from the named upstream releases. Never follow a floating latest tag.
+# A separate Vulkan binary keeps CPU generation independent of GPU drivers.
+# The Apple silicon image build has both CPU and Metal support.
+GPU_ARCHIVES = {
+    ("Linux", "x86_64"): (
+        "sd-master-400a530-bin-Linux-Ubuntu-24.04-x86_64-vulkan.zip",
+        "62a5d3f3913ec80cda499c2d2bd52e6d2e49eff6aa021dfbb2a5aa2bb8193d61",
+    ),
+    ("Windows", "amd64"): (
+        "sd-master-400a530-bin-win-vulkan-x64.zip",
+        "8deed846e8ca3d3aff009f64bbde37b23719b9484e8fd091382640bfecce694a",
+    ),
+}
 ARCHIVES = {
     ("Linux", "x86_64"): (
         (
@@ -239,6 +251,9 @@ def build(args):
                 raise SystemExit("No pinned runtime for this architecture. Try --ui-only.")
             for (filename, digest), url in zip(ARCHIVES[system, arch], (CHAT, IMAGE), strict=True):
                 engines.append(_archive(cache, url + filename, digest, args.fetch_engines))
+            if (system, arch) in GPU_ARCHIVES:
+                filename, digest = GPU_ARCHIVES[system, arch]
+                engines.append(_archive(cache, IMAGE + filename, digest, args.fetch_engines))
         base = [
             sys.executable,
             "-m",
@@ -308,6 +323,8 @@ def build(args):
         if engines:
             _unpack(engines[0], inside / "runtime", "llama-server")
             _unpack(engines[1], inside / "diffusion", "sd-cli")
+            if len(engines) == 3:
+                _unpack(engines[2], inside / "diffusion-gpu", "sd-cli")
         if system == "Windows" and engines:
             subprocess.run(
                 [

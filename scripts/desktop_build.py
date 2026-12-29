@@ -46,20 +46,8 @@ def validate(root: Path, edition: str) -> None:
             with zipfile.ZipFile(path) as archive:
                 for name in archive.namelist():
                     check_path(PurePosixPath(name))
-    for pattern in (
-        "workouts.js",
-        "meals.js",
-        "eng.traineddata",
-        "tesserocr*.so",
-        "tesserocr*.pyd",
-    ):
-        if (
-            pattern.endswith(".pyd")
-            and os.name != "nt"
-            or pattern.endswith(".so")
-            and os.name == "nt"
-        ):
-            continue
+    ocr = "tesserocr*.pyd" if os.name == "nt" else "tesserocr*.so"
+    for pattern in ("workouts.js", "meals.js", "eng.traineddata", ocr):
         if any(root.rglob(pattern)) != full:
             raise ValueError(f"Incorrect {edition} contents: {pattern}")
     for name in (
@@ -91,8 +79,18 @@ def check_launch(root: Path) -> None:
         env = dict(os.environ, HOME=tmp, USERPROFILE=tmp)
         if sys.platform == "linux":
             env.update(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software")
-        for folder, name in (("runtime", "llama-server"), ("diffusion", "sd-cli")):
+        engines = [("runtime", "llama-server"), ("diffusion", "sd-cli")]
+        if sys.platform != "darwin":
+            engines.append(("diffusion-gpu", "sd-cli"))
+        for folder, name in engines:
             program = internal / folder / (name + ext)
+            if not program.is_file():
+                raise ValueError(f"Missing runtime: {program}")
+            if folder == "diffusion-gpu" and os.name == "nt":
+                loader = Path(os.environ["SYSTEMROOT"]) / "System32/vulkan-1.dll"
+                if not loader.is_file():
+                    print("Vulkan runtime included. This Windows machine has no Vulkan loader.")
+                    continue
             subprocess.run([str(program), "--version"], check=True, env=env, cwd=tmp, timeout=60)
         subprocess.run(
             [str(app), "--offline", "--check"], check=True, env=env, cwd=tmp, timeout=120

@@ -2,9 +2,13 @@
 
 Use a trusted 64-bit CPython 3.12 installation with the venv module. The quick build creates its own environment. Work from the folder containing `pyproject.toml`. Use a local directory you own. Keep your model library outside the project.
 
+## Check a complete build on your computer
+
+From a Git clone with Python 3.12, run `python -m scripts.desktop_build --edition Base` or `python -m scripts.desktop_build --edition Full`. On Windows you can use `py -3.12` in place of `python`. The command packages the current **commit**, checks the resulting directory for unwanted files, starts each bundled engine with its version flag and launches the desktop with a temporary profile and external permissions locked. These checks require a working desktop and its graphics libraries. They do not load generative models. Use a new `--output` directory for another run.
+
 ## Quick build
 
-Choose one command below. The `--bootstrap` option creates a temporary Python environment, installs the hash-checked dependencies from PyPI, builds the application and removes the temporary environment. The `--fetch-engines` option downloads two pinned engine packages from GitHub. These commands never upload anything. Allow several GiB of free space for the build.
+Choose one command below. The `--bootstrap` option creates a temporary Python environment, installs the hash-checked dependencies from PyPI, builds the application and removes the temporary environment. The `--fetch-engines` option downloads pinned engine packages from GitHub, including the separate Vulkan engine on Windows and Linux. These commands never upload anything. Allow several GiB of free space for the build.
 
 ## Windows x64
 
@@ -30,7 +34,7 @@ On macOS, open `dist/Aether-desktop/Aether.app`. On Linux, run `./dist/Aether-de
 
 - Build on the OS that will run the program. The Linux preview was built on Debian 13 and expects a recent distribution with glibc 2.39 or later. The bundled engine targets are Windows x64, Linux x86-64 and macOS arm64. Packages are local development builds. Sign and test each target before public distribution.
 - `--fetch-engines` obtains fixed official llama.cpp and stable-diffusion.cpp release archives and verifies their pinned SHA-256 checksums before installing selected runtime files. This is a separate build-time download. Chat weights, image checkpoints and credentials are separate.
-- `--archives PATH` uses an existing directory containing the original archives named in `scripts/build.py` and checks the same hashes. For a completely offline build, pre-download the platform's Python wheels on a connected machine with `python -m pip download --require-hashes --only-binary=:all: -r build-requirements.txt -d wheels`. Use the same OS and CPU architecture for the downloads. Copy the wheels and engine archives to the offline machine. Replace `--fetch-engines` in the quick build with `--wheels wheels --archives PATH`.
+- `--archives PATH` uses an existing directory containing the original archives named in `ARCHIVES` and `GPU_ARCHIVES` in `scripts/build.py` and checks the same hashes. For a completely offline build, pre-download the platform's Python wheels on a connected machine with `python -m pip download --require-hashes --only-binary=:all: -r build-requirements.txt -d wheels`. Use the same OS and CPU architecture for the downloads. Copy the wheels and engine archives to the offline machine. Replace `--fetch-engines` in the quick build with `--wheels wheels --archives PATH`.
 - `--ui-only` builds without bundled engines. You may supply supported trusted runtimes on PATH, run a compatible local service or opt into a cloud API. The Windows Sandbox helper expects the engine-included build.
 - To keep a previous build, pass a fresh location such as `--output dist/Aether-test2`. The script refuses to replace an existing distribution.
 

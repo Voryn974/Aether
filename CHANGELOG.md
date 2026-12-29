@@ -9,8 +9,13 @@ This file tracks user-visible changes and known issues. Both editions include ea
 - Added this changelog to the project and both desktop editions.
 - Added a manual desktop build check that inspects each edition and starts its chat engine, image engine and desktop app with outside access turned off in the app.
 
+### Changed
+
+- Windows and Linux builds now contain a Vulkan image engine alongside the CPU engine. The Apple silicon build uses a combined Metal and CPU engine.
+
 ### Fixed
 
+- The Ubuntu build machine was missing graphics libraries that Qt needs to start. The native build now installs the EGL, OpenGL and X11 dependencies before packaging.
 - Source downloads previously included the development test suites. The export now leaves out desktop and phone test cases, fixtures and the Android test runner. A full Git clone still includes the tests for contributors.
 
 ## 0.2.0 · 2026-12-29
