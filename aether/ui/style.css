@@ -792,6 +792,20 @@ main,
   justify-content: flex-end;
   padding-bottom: 52px;
 }
+/* Keep the focus ring inside the scrolling area in narrow and floating windows. */
+main:focus-visible,
+#messages:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+#reply-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 #messages {
   flex: 1;
   overflow: auto;

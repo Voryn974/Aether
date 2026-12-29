@@ -178,8 +178,18 @@ def exercise(ui):
         open_mic()
         assert not ui.js("document.querySelector('#dialog #tips-panel') !== null")
         assert native.phase == "ready" and not FakeMic.opened
-        ui.js("document.querySelector('#voice-hold').focus()")
+        ui.js("""
+          window.speechChanges = 0;
+          window.speechObserver = new MutationObserver(() => window.speechChanges++);
+          window.speechObserver.observe(document.querySelector('#voice-status'), {childList: true});
+          document.querySelector('#voice-hold').focus()
+        """)
+        QTest.qWait(550)
+        assert ui.js("window.speechChanges") == 0
         QTest.keyPress(ui.window.focusProxy(), Qt.Key.Key_Space)
+        ui.wait("document.querySelector('#voice-status').textContent==='Listening'")
+        assert ui.js("window.speechChanges") == 1
+        ui.js("window.speechObserver.disconnect()")
         say()
         QTest.keyRelease(ui.window.focusProxy(), Qt.Key.Key_Space)
         ui.wait("document.querySelector('#prompt').value==='Draft synthetic words'")
@@ -200,6 +210,89 @@ def exercise(ui):
         close()
         ui.wait_event(interrupted)
         assert ui.js("document.querySelector('#prompt').value==='Draft synthetic words'")
+
+        # A grant can change while waiting for a keypress. Start has to
+        # recheck it even before the next periodic permission check.
+        voice()
+        open_mic()
+        before = FakeMic.opened
+        ui.js("document.querySelector('#voice-once').focus()")
+        permission.return_value = Qt.PermissionStatus.Denied
+        try:
+            native.handle(json.dumps({"action": "start", "id": native.session}).encode())
+        except VoiceError as error:
+            assert "system settings" in str(error)
+        else:
+            raise AssertionError("Revoked microphone reopened")
+        assert not native.session and FakeMic.opened == before
+        ui.wait("document.querySelector('.voice-panel .bad').textContent.includes('system settings')")
+        assert ui.js("document.activeElement.id === 'voice-enable'")
+        close()
+
+        # A recognized result can be waiting between native receipt and
+        # the renderer's status poll. Revocation must discard that result.
+        permission.return_value = Qt.PermissionStatus.Granted
+        voice()
+        open_mic()
+        ui.js("document.querySelector('#close').focus()")
+        native.phase = "recognizing"
+        native._received(native.stop, "Late text.", "")
+        assert native.phase == "transcript" and native.text
+        permission.return_value = Qt.PermissionStatus.Denied
+        try:
+            native.handle(json.dumps({"action": "status", "id": native.session}).encode())
+        except VoiceError as error:
+            assert "system settings" in str(error)
+        else:
+            raise AssertionError("Revoked transcript reached the renderer")
+        assert not native.session and not native.text and not messages
+        ui.wait("document.querySelector('.voice-panel .bad').textContent.includes('system settings')")
+        assert ui.js("document.querySelector('#prompt').value==='Draft synthetic words'")
+        assert ui.js("document.activeElement.id === 'close'")
+        close()
+
+        # Do not transcribe an in-flight clip after access is withdrawn.
+        for step in ("finish", "tick"):
+            permission.return_value = Qt.PermissionStatus.Granted
+            voice()
+            open_mic()
+            ui.click("#voice-once")
+            say()
+            before = recognize.call_count
+            permission.return_value = Qt.PermissionStatus.Undetermined
+            if step == "finish":
+                native.handle(json.dumps({"action": "finish", "id": native.session}).encode())
+            else:
+                native.next_permission_check = 0
+                native._tick()
+            assert not native.session and not native.device and not native.clip
+            assert not messages and recognize.call_count == before
+            ui.wait("document.querySelector('.voice-panel .bad').textContent.includes('system settings')")
+            assert ui.js("document.querySelector('#prompt').value==='Draft synthetic words'")
+            close()
+        prompt.assert_called_once()
+
+        # If the OS stops answering, stop a pending recognition and ignore
+        # the worker's eventual reply. A new session can still ask for consent.
+        waiting.clear()
+        interrupted.clear()
+        permission.return_value = Qt.PermissionStatus.Granted
+        recognized.append("block")
+        voice()
+        open_mic()
+        ui.click("#voice-once")
+        say()
+        ui.click("#voice-once")
+        ui.wait_event(waiting)
+        permission.side_effect = RuntimeError("permission service unavailable")
+        try:
+            ui.wait_event(interrupted)
+            ui.wait("document.querySelector('.voice-panel .bad').textContent.includes('system settings')")
+            assert not native.session and not messages
+            assert ui.js("document.querySelector('#prompt').value==='Draft synthetic words'")
+        finally:
+            permission.side_effect = None
+        close()
 
         ui.write("#prompt", "")
         ui.click("#topmodel")
@@ -253,6 +346,23 @@ def exercise(ui):
         assert not ui.js("window.player.playing")
         assert FakeMic.opened == FakeMic.closed
         assert not recognized
+
+        # The microphone must not be reopened after permission is revoked
+        # during hands-free playback, even if the player finishes later.
+        recognized.append("Read this answer.")
+        voice("chat")
+        ui.js("document.querySelector('#voice-speaker').selectedIndex=1")
+        open_mic()
+        say()
+        ui.wait("window.player?.playing")
+        before = FakeMic.opened
+        permission.return_value = Qt.PermissionStatus.Denied
+        ui.wait("document.querySelector('.voice-panel .bad').textContent.includes('system settings')")
+        assert not ui.js("window.player.playing")
+        assert FakeMic.opened == before and not native.device
+        assert not native.session and not recognized
+        close()
+        permission.return_value = Qt.PermissionStatus.Granted
 
         recognized.append("Last prompt.")
         voice("chat")

@@ -1,5 +1,7 @@
 # Install Aether 0.7.0
 
+These are the current published packages. The [1.0 candidate](verification.md#100-candidate) is for testing. It uses the same profile locations as the installed app. Try it in a separate operating system account with synthetic data. Do not open a profile written by a newer version with an older app.
+
 Open **Releases → v0.7.0 → Assets** in the Aether GitHub repository. Pick an edition, then download **one installer or portable archive** for your computer and `Aether-0.7.0-SHA256SUMS.txt`. The desktop packages include Python and the interface. No build tools, account or API key are required to open Aether.
 
 - **Base** includes chat, the model library, Create studio, committees, agents, Inbox, Obsidian and market research.

@@ -48,6 +48,8 @@ Activity follows work started in the current desktop session. Background Inbox r
 - **Map** groups roles by color around the workspace name. Select a role for its profile. **Edit connections** draws or removes outgoing arrows. Arrows only show relationships and suggest a handoff destination.
 - **Canvas** shows the same roles as cards. Drag a card to move it, or choose **Arrange cards** to restore a grid. Drag the background to pan. Use the wheel or zoom buttons, click the percentage for 100%, or choose **Fit workspace**.
 - Use **Tab** or **Shift+Tab** to reach a role, then **Enter** to open its profile. On narrow screens, Tab skips controls covered by the profile. **Escape** closes it and returns focus to the role.
+- **Generate draft** changes to **Stop** while the agent is working. You can review the task, open **Activity** or switch agents without a completed draft pulling you back. If you reopen a running agent, your text selection and the expanded prompt stay in place as the draft finishes.
+- From **Generate again**, press **Shift+Tab**, then **Enter** on **Read draft** to jump straight to the reply. Select a passage before using a draft action to share only that passage.
 - With keyboard focus on the workspace, use arrow keys to pan, `+` or `-` to zoom, and `0` to fit. Arrow keys move a focused canvas card. Hold Shift for larger steps.
 - Open the workspace name to switch, add, rename or delete a workspace. Each session allows eight workspaces with twelve roles each. Start empty or with five editable roles. **Edit agent** changes the name, symbol, color and instructions, and includes a delete action.
 

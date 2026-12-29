@@ -8,7 +8,14 @@ import { initLinkedActions } from "./linked-actions.js";
 import { fillDraft } from "./linked-plan.js";
 import { initLibraryHealth } from "./library-health.js";
 import { initTips } from "./tips.js";
-import { answerSource, chatModels, modelMark, modelStack, sourceLabel } from "./chat-models.js";
+import {
+  answerSource,
+  bindChatRow,
+  modelMark,
+  refreshChatRows,
+  replySummary,
+  sourceLabel,
+} from "./chat-models.js";
 import { initQuickAccess } from "./quick-access.js";
 import { draftTitle } from "./quick-search.js";
 import { initActivity } from "./activity.js";
@@ -29,7 +36,7 @@ import { initProjects } from "./projects.js";
 import { makeEffort } from "./effort.js";
 import { cloudOptions } from "./cloud-options.js";
 import { releaseApprovals, reviewCloud } from "./sharing.js";
-import { cloudFeatures, deviceKeys, requestMonitor } from "./privacy.js";
+import { cloudFeatures, deviceKeys, permissionButton, requestMonitor } from "./privacy.js";
 import {
   $,
   make,
@@ -436,6 +443,7 @@ const pages = {
 };
 function sync() {
   document.body.dataset.page = screen;
+  document.querySelector("main").setAttribute("aria-label", pages[screen]);
   document.body.dataset.workspace = Object.hasOwn(plannerPages, screen) ? "planner" : "ai";
   $("scope").textContent = scope();
   if (!state.inbox) inbox?.endConnections();
@@ -478,10 +486,16 @@ function sync() {
   }
   tips.update();
 }
+let nextRead = 0;
+let appliedRead = 0;
 async function refresh() {
   const ticket = epoch;
+  const read = ++nextRead;
   const next = await api("state");
-  if (!clearing && ticket === epoch) updateState(next);
+  // Only a newer successful read may supersede a reply still in flight.
+  if (clearing || ticket !== epoch || read <= appliedRead) return;
+  appliedRead = read;
+  updateState(next);
 }
 function updateState(next) {
   Object.assign(state, next);
@@ -496,6 +510,7 @@ function updateState(next) {
         provider(t.provider)?.modes.chat?.includes(t.model),
   );
   sync();
+  syncPermissions();
 }
 async function hardware() {
   const ticket = epoch;
@@ -511,6 +526,7 @@ async function hardware() {
 function showScreen(name, keepSource = false) {
   if (screen === "agents" && name !== screen) activity.detach();
   screen = name;
+  if (name !== "chat") $("reply-status").textContent = "";
   if (name !== "privacy") $("privacyPage").replaceChildren();
   if (name !== "projects" && !keepSource) $("projects").replaceChildren();
   for (const x of document.querySelectorAll(".screen"))
@@ -603,15 +619,17 @@ $("expand").onclick = () => {
   $("collapse").focus();
 };
 if (innerWidth < 960) document.body.classList.add("collapsed");
+function editionLabel() {
+  const edition = state.full ? "Aether Full" : "Aether Base";
+  return [edition, state.version, state.releaseStage].filter(Boolean).join(" · ");
+}
+
 async function showChanges() {
   const feed = box("stack release-feed", hint("Reading release notes…"));
   modal(
     "What’s new",
     stack(
-      row(
-        chip("Aether " + (state.full ? "Full" : "Base") + " · " + state.version),
-        hint("Included with this version"),
-      ),
+      chip(editionLabel()),
       feed,
     ),
     [btn("Getting started", "back", guide), btn("Done", null, closeModal, "primary")],
@@ -642,7 +660,7 @@ function guide() {
     "Getting started",
     stack(
       row(
-        heading("Aether " + (state.full ? "Full" : "Base") + " · " + state.version),
+        heading(editionLabel()),
         spacer(),
         btn("What’s new", "book", showChanges, "subtle"),
       ),
@@ -909,7 +927,6 @@ function sessions() {
   if (clearing) return;
   if (!chats.length) s.append(hint("No conversations yet"));
   for (const chat of chats) {
-    const models = chatModels(chat.turns);
     const item = box("session-entry" + (chat === current ? " current" : ""));
     const open = btn(null, null, () => switchChat(chat), "session-open");
     open.setAttribute("aria-current", chat === current ? "true" : "false");
@@ -949,14 +966,18 @@ function sessions() {
         (rows[Math.min(restoreIndex, rows.length - 1)] || $("new")).focus();
       }
     };
-    open.append(projects.chatLabel(chat));
-    open.title = [chat.name, chat.project && projects.titleFor(chat.project), ...models.map(sourceLabel)]
-      .filter(Boolean)
-      .join("\n");
-    item.append(open);
-    if (models.length) item.append(modelStack(models, () => showChatModels(chat, models)));
-    else if (chat.turns.length) open.prepend(icon(chat.pending.length ? "clock" : "chat", 16));
-    item.append(projects.moveButton(chat), del);
+    item.append(open, projects.moveButton(chat), del);
+    bindChatRow(item, chat, showChatModels, (models, details) => {
+      open.title = [chat.name, chat.project && projects.titleFor(chat.project), ...models.map(sourceLabel)]
+        .filter(Boolean)
+        .join("\n");
+      open.replaceChildren(projects.chatLabel(chat));
+      if (details) {
+        if (!details.parentNode) open.after(details);
+      } else if (chat.turns.length) {
+        open.prepend(icon(chat.pending.length ? "clock" : "chat", 16));
+      }
+    });
     s.append(item);
   }
 }
@@ -968,9 +989,18 @@ function renderChat() {
   $("chat").classList.toggle("talking", hasTurns);
   $("messages").replaceChildren(...(current?.turns.map((turn) => turnNode(turn, current)) || []));
   $("messages").scrollTop = $("messages").scrollHeight;
-  $("send").replaceChildren(icon(current?.pending.length ? "stop" : "send", 21));
-  $("send").title = current?.pending.length ? "Stop replies" : "Send message (Enter)";
-  $("send").setAttribute("aria-label", current?.pending.length ? "Stop replies" : "Send message");
+  updateSend();
+}
+function updateSend(summary = "") {
+  const pending = current?.pending.length || 0;
+  const button = $("send");
+  const label = pending ? "Stop replies" : "Send message";
+  button.replaceChildren(icon(pending ? "stop" : "send", 21));
+  button.title = pending ? label : "Send message (Enter)";
+  button.setAttribute("aria-label", label);
+  const status = $("reply-status");
+  const next = pending ? (pending === 1 ? "Waiting for a reply." : "Waiting for replies.") : summary;
+  if (status.textContent !== next) status.textContent = next;
 }
 function updateDraftTitle() {
   if (!current || current.turns.length || current.draft) return;
@@ -1258,7 +1288,9 @@ async function send(spoken = null) {
   if (!chat.turns.length) chat.name = text.slice(0, 65);
   const answers = box("answers" + (targets.length > 1 ? " multi" : ""));
   const record = spoken ? null : transcripts.recorder(chat, text);
-  let remaining = targets.length;
+  let remaining = targets.length,
+    failed = 0,
+    stopped = 0;
   const turn = {
     question: text,
     prompt,
@@ -1308,12 +1340,13 @@ async function send(spoken = null) {
       },
     )
       .then((result) => {
-        if (spoken && control.stop) throw Error("Voice chat stopped.");
+        if (control.stop) throw Error("Reply stopped.");
         answer.text = result.text;
         completeAnswer(answer, targets.length, { head, panel }, out, chat);
         return control.stop ? null : answer.text;
       })
       .catch((e) => {
+        if (!control.stop) failed++;
         out.replaceWith(box("bad", control.stop ? "Stopped." : e.message));
         head.append(
           tool("Edit prompt", "refresh", async () => {
@@ -1335,13 +1368,17 @@ async function send(spoken = null) {
       })
       .finally(() => {
         chat.pending = chat.pending.filter((c) => c !== control);
-        if (--remaining === 0 && chats.includes(chat)) record?.(turn.answers);
-        if (current === chat) {
-          const scroll = $("messages").scrollTop;
-          renderChat();
-          $("messages").scrollTop = scroll;
-        } else if (chats.includes(chat)) sessions();
-        if (chats.includes(chat)) projects.refreshChats();
+        if (control.stop) stopped++;
+        remaining--;
+        if (!chats.includes(chat)) return;
+        if (remaining === 0) {
+          record?.(turn.answers);
+          if (current === chat)
+            updateSend(screen === "chat" ? replySummary(targets.length, failed, stopped) : "");
+        }
+        // Streaming and completion already updated the answer in place. A
+        // full repaint would interrupt focus, scrolling and text selection.
+        refreshChatRows(chat);
       });
   }
   chat.turns.push(turn);
@@ -1391,23 +1428,34 @@ function clearMemory() {
 async function policy(changes) {
   const ticket = epoch;
   if (clearing) throw Error("Wait for the session to clear.");
-  const result = await api("privacy", changes);
+  try {
+    await api("privacy", changes);
+  } finally {
+    // An older reply can arrive after another change or a session lock.
+    // Read the current policy, including when delivery of the reply failed.
+    if (!clearing && ticket === epoch) await refresh();
+  }
   if (clearing || ticket !== epoch) throw Error("The session changed. Review permissions again.");
-  Object.assign(state, result);
-  if (!state.cloud) selection = selection.filter((t) => local(t.provider));
-  sync();
 }
+
+function setPermission(sw) {
+  const enabled = state[sw.dataset.permission];
+  sw.classList.toggle("enabled", enabled);
+  sw.setAttribute("aria-checked", String(enabled));
+  sw.disabled = state.locked;
+}
+
 function permission(name, description, key) {
-  const sw = btn(
+  const sw = permissionButton(
     "",
-    null,
     async () => {
       const enable = !state[key];
       if (
         enable &&
         !(await confirmAction(
           "Enable " + name.toLowerCase() + "?",
-          stack(
+          box(
+            "stack permission-review",
             para(description),
             hint("This applies to the current session. You can switch it off here at any time."),
           ),
@@ -1415,17 +1463,18 @@ function permission(name, description, key) {
         ))
       )
         return;
+      if (!sw.isConnected || state.locked || state[key] === enable) return;
       await policy({ [key]: enable });
-      showPrivacy();
     },
-    "switch" + (state[key] ? " enabled" : ""),
+    "switch",
   );
+  sw.dataset.permission = key;
   sw.setAttribute("role", "switch");
   sw.setAttribute("aria-label", name);
-  sw.setAttribute("aria-checked", String(state[key]));
-  sw.disabled = state.locked;
+  setPermission(sw);
   return row(box("grow", heading(name), para(description)), sw);
 }
+
 async function clearSession() {
   if (clearing || screen !== "privacy") return;
   const status = para("Clearing this session…");
@@ -1478,6 +1527,116 @@ async function showPrivacy() {
   const ticket = epoch;
   await refresh();
   if (!clearing && ticket === epoch) drawPrivacy();
+}
+
+function providerFields({ id, name }) {
+  const fields = box("stack");
+  const key = input("", "", "password");
+  key.autocomplete = "new-password";
+  key.maxLength = 2048;
+  key.disabled = !state.cloud;
+  key.setAttribute("aria-label", name + " API key");
+
+  // Each provider owns its own controls. Never rebuild another provider's
+  // password field or move focus out of a different open section.
+  async function refreshKey() {
+    await refresh();
+    if (fields.isConnected) update();
+  }
+  async function save(clear) {
+    if (!clear && !key.value.trim()) return toast("Enter an API key first.");
+    const value = clear ? "" : key.value.trim();
+    key.value = "";
+    try {
+      await api("key", { provider: id, key: value });
+    } finally {
+      await refreshKey();
+    }
+    if (fields.isConnected && !$("dialog").open)
+      toast(clear ? "Key removed" : "Key stored for this session");
+  }
+  const submit = permissionButton("", () => save(false));
+  submit.disabled = !state.cloud;
+  key.onkeydown = (event) => {
+    if (event.key === "Enter" && !event.repeat) submit.click();
+  };
+  const remove = permissionButton("", () => save(true), "icon", "trash");
+  remove.title = "Remove session key";
+  remove.setAttribute("aria-label", remove.title);
+  const line = box("keyrow", box("row", icon("key", 16), name), key, submit);
+  fields.append(line);
+  const stored = deviceKeys(workspaceTools, { id, name }, refreshKey);
+  if (stored) fields.append(stored);
+
+  let models;
+  function update() {
+    const saved = state.keys.includes(id);
+    key.placeholder = saved ? "Key added for this session" : "Paste an API key";
+    submit.textContent = saved ? "Replace" : "Add key";
+    if (saved && !remove.parentElement) line.append(remove);
+    if (!saved && remove.parentElement) {
+      if (remove === document.activeElement || models?.panel.contains(document.activeElement)) key.focus();
+      remove.remove();
+    }
+    if (stored) stored.querySelector("#device-save-" + id).disabled = !saved || !state.cloud;
+    const current = provider(id);
+    if (saved && current.modes.chat) {
+      if (!models) {
+        models = cloudOptions(workspaceTools, current);
+        fields.append(models.panel);
+      } else models.refreshList();
+    } else {
+      models?.panel.remove();
+      models = null;
+    }
+  }
+  update();
+  return fields;
+}
+
+function providerKeys() {
+  const keys = box(
+    "card stack",
+    heading("Provider keys"),
+    hint(
+      "Add key connects for this session only. External permissions and session keys expire after 30 minutes without interaction. Inbox and vault refreshes do not extend access.",
+    ),
+    hint(
+      state.credentialStore
+        ? "Use the optional OS store below a provider to remember its key. Saved keys are never loaded automatically."
+        : "No supported OS credential store detected. Keys are available for this session only.",
+    ),
+  );
+  for (const p of state.providers) if (!p.local) keys.append(providerFields(p));
+  keys.id = "provider-keys";
+  keys.dataset.cloud = String(state.cloud);
+  return keys;
+}
+
+function permissionSummary() {
+  const external = state.cloud || state.downloads || state.inbox || state.markets;
+  const summary = chip(scope(), external ? "warn" : "good");
+  summary.id = "permission-scope";
+  return summary;
+}
+
+function sessionEntries() {
+  const entries = box("stack");
+  for (const event of state.events)
+    entries.append(row(hint(event.time), box("grow", event.where), hint(event.event)));
+  entries.id = "session-entries";
+  return entries;
+}
+
+function syncPermissions() {
+  const summary = $("permission-scope");
+  if (!summary || screen !== "privacy" || clearing) return;
+  for (const sw of $("privacyPage").querySelectorAll("[data-permission]")) setPermission(sw);
+  summary.replaceWith(permissionSummary());
+  $("session-entries").replaceWith(sessionEntries());
+  // Unrelated permissions must not discard a partially entered key.
+  const keys = $("provider-keys");
+  if (keys.dataset.cloud !== String(state.cloud)) keys.replaceWith(providerKeys());
 }
 
 function drawPrivacy() {
@@ -1534,55 +1693,12 @@ function drawPrivacy() {
         }),
       ),
     );
-  const keys = box(
-    "card stack",
-    heading("Provider keys"),
-    hint(
-      "Add key connects for this session only. External permissions and session keys expire after 30 minutes without interaction. Inbox and vault refreshes do not extend access.",
-    ),
-    hint(
-      state.credentialStore
-        ? "Use the optional OS store below a provider to remember its key. Saved keys are never loaded automatically."
-        : "No supported OS credential store detected. Keys are available for this session only.",
-    ),
+  const sessionActivity = make(
+    "details",
+    "card",
+    make("summary", "", "Session activity"),
+    sessionEntries(),
   );
-  for (const p of state.providers.filter((candidate) => !candidate.local)) {
-    const saved = state.keys.includes(p.id);
-    const key = input(saved ? "Key added for this session" : "Paste an API key", "", "password");
-    key.autocomplete = "new-password";
-    key.maxLength = 2048;
-    key.disabled = !state.cloud;
-    key.setAttribute("aria-label", p.name + " API key");
-    const save = async (clear) => {
-      if (!clear && !key.value.trim()) return toast("Enter an API key first.");
-      const value = clear ? "" : key.value.trim();
-      key.value = "";
-      await api("key", { provider: p.id, key: value });
-      await showPrivacy();
-      toast(clear ? "Key removed" : "Key stored for this session");
-    };
-    key.onkeydown = (e) => {
-      if (e.key === "Enter") save(false);
-    };
-    const b = btn(saved ? "Replace" : "Add key", null, () => save(false));
-    b.disabled = !state.cloud;
-    keys.append(
-      box(
-        "keyrow",
-        box("row", icon("key", 16), p.name),
-        key,
-        b,
-        saved ? tool("Remove session key", "trash", () => save(true)) : null,
-      ),
-    );
-    const stored = deviceKeys(workspaceTools, p, showPrivacy);
-    if (stored) keys.append(stored);
-    if (saved && p.modes.chat) keys.append(cloudOptions(workspaceTools, p, showPrivacy));
-  }
-  const entries = box("stack");
-  for (const event of state.events)
-    entries.append(row(hint(event.time), box("grow", event.where), hint(event.event)));
-  const sessionActivity = make("details", "card", make("summary", "", "Session activity"), entries);
   const clear = btn(
     "Clear session",
     "trash",
@@ -1616,12 +1732,12 @@ function drawPrivacy() {
       section(
         "Privacy & keys",
         "Control what can leave your device.",
-        chip(scope(), state.cloud || state.downloads || state.inbox || state.markets ? "warn" : "good"),
+        permissionSummary(),
       ),
       notice(boundary, "shield"),
       controls,
       cloudFeatures(workspaceTools),
-      keys,
+      providerKeys(),
       requestMonitor(workspaceTools),
       sessionActivity,
       planner &&
@@ -1629,11 +1745,13 @@ function drawPrivacy() {
           "card stack",
           heading("Planner data"),
           para(
-            "Your calendar, nutrition log, meal plans, workouts, journal, goals, habits and focus history stay in a local database. They survive Clear session. Appearance is saved separately.",
+            profiles.protected
+              ? "This protected profile keeps its own encrypted planner. Clear session leaves its records in place."
+              : "Standard keeps its planner in a local database. Clear session leaves its records in place.",
           ),
           row(
-            hint("This removes all planner history on this device."),
-            btn("Erase planner", "trash", planner.erase, "danger"),
+            hint("Erasing this planner leaves other workspaces and existing backups unchanged."),
+            btn("Erase planner", "trash", () => planner.erase(profiles.protected), "danger"),
           ),
         ),
       box(
@@ -2547,7 +2665,7 @@ window.addEventListener("aether-expired", async () => {
   // The review button must never turn an expired grant back on from an old plan.
   if (
     $("dialog").matches(
-      "dialog[open].mr-review, dialog[open]:has(.sharing-review), dialog[open]:has(.os-key-review)",
+      "dialog[open].mr-review, dialog[open]:has(.sharing-review, .os-key-review, .permission-review)",
     )
   )
     closeModal();

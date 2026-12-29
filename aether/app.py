@@ -7,7 +7,7 @@ import time
 from collections import deque
 from pathlib import Path
 
-from . import __version__, generation, image_options, library_health, models
+from . import RELEASE_STAGE, __version__, generation, image_options, library_health, models
 from .appearance import DEFAULTS, THEME_DEFAULTS, AppearanceStore, portable_theme
 from .chat_history import ChatHistory
 from .committee import Committee
@@ -151,6 +151,7 @@ class Workspace:
     def _state(self):
         return {
             "version": __version__,
+            "releaseStage": RELEASE_STAGE,
             "full": FULL,
             "isolated": self.isolated,
             "locked": self.locked,

@@ -8,8 +8,9 @@ from tempfile import TemporaryDirectory
 from urllib.parse import unquote, urlsplit
 from zipfile import ZipFile
 
-from aether import __version__
+from aether import RELEASE_STAGE, __version__
 from aether.edition import FULL
+from aether.updates import read_changes
 from scripts import export
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,6 +35,14 @@ class DistributionTests(unittest.TestCase):
         self.assertEqual('id="today"' in home, FULL)
         self.assertIn('id="market"', home)
         self.assertIn('id="chat"', home)
+
+    def test_displayed_release_matches_the_packaged_notes(self):
+        latest = read_changes()[0]
+        version, _, stage = latest["title"].partition(" · ")
+        self.assertEqual(version, __version__)
+        if RELEASE_STAGE:
+            self.assertEqual(stage, RELEASE_STAGE)
+        self.assertTrue(any(part["items"] for part in latest["sections"]))
 
     def test_every_local_document_link_and_image_resolves(self):
         pages = [

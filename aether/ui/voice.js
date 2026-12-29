@@ -194,13 +194,16 @@ export function initVoice(ctx) {
     modal("Voice assistant", root, [tips, spacer(), end, once, hold, enable], "wide voice-dialog");
 
     function report(label, listening = false) {
-      status.textContent = label;
+      // Repeated meter updates must not repeat the screen reader announcement.
+      if (status.textContent !== label) status.textContent = label;
       signal.classList.toggle("listening", listening);
       level.hidden = !listening;
       if (!listening) elapsed.textContent = "";
     }
     function failed(s, error) {
       if (!alive(s)) return;
+      const focused = document.activeElement;
+      const returnFocus = focused === hold || focused === once || focused === document.body;
       stopSession();
       configure();
       problem.textContent = error.message || "Voice stopped. Check your local setup.";
@@ -208,6 +211,7 @@ export function initVoice(ctx) {
       settings.hidden = enable.hidden = tips.hidden = tips.disabled = false;
       hold.hidden = once.hidden = live.hidden = true;
       end.textContent = "Cancel";
+      if (returnFocus) (enable.disabled ? end : enable).focus({ preventScroll: true });
       problem.scrollIntoView({ block: "nearest" });
     }
     async function begin() {

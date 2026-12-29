@@ -14,6 +14,15 @@ The [changelog](../CHANGELOG.md) lists changes and known issues. See [installati
 
 Project transfers are manual. They exclude stored API credentials, provider permissions and approvals. Check the text you select for private details before sharing it.
 
-## Before 1.0
+## 1.0 release candidate
+
+- Check a [backup](profiles.md) without opening a profile. Rehearse restoring an older copy before upgrading.
+- Use [F6 and Shift+F6](quick.md#move-between-panes) to change panes and **Read draft** to reach a finished agent response.
+- Change [privacy settings](privacy.md#change-settings-by-keyboard) without losing your place. Voice rechecks microphone access during a session.
+- In Full, confirm exactly which planner you are erasing. Your other workspaces and older backups stay separate.
+
+The [verification record](verification.md#100-candidate) distinguishes simulated checks from the outstanding desktop tests.
+
+## Before general availability
 
 The next milestone is confidence in everyday use across the supported desktops. The [remaining device checks](verification.md#remaining-platform-checks) distinguish the work possible on build runners from checks that require actual devices. The priorities are reliable upgrades and recovery, keyboard and screen reader use, native device permissions, and independent review of how the app handles private information.

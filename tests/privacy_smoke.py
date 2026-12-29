@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from aether import generation
-from tests.desktop_case import desktop_case
+from tests.desktop_case import desktop_case, hold_reply
 from tests.inbox_smoke import request, select
 from tests.test_cloud_models import REPLIES, reply
 
@@ -72,6 +72,93 @@ def delayed_inbox_approval(ui):
         assert not ui.app.reviews._grants
 
 
+def permission_focus(ui):
+    """Check keyboard ownership, expiry and authoritative state using synthetic data."""
+    click, wait, js = ui.click, ui.wait, ui.js
+    downloads = "[data-permission=downloads]"
+    cloud = "[data-permission=cloud]"
+    wait("document.querySelector('[data-permission=downloads]')")
+    js("document.querySelector('[data-permission=downloads]').focus()")
+    click(downloads)
+    click("#dialogactions .secondary")
+    wait("document.activeElement.dataset.permission === 'downloads'")
+    assert not ui.app.downloads
+
+    # A permission dialog opened before inactivity cannot survive expiry.
+    click(downloads)
+    wait("document.querySelector('#dialog[open] .permission-review')")
+    js("window.dispatchEvent(new Event('aether-expired'))")
+    wait("document.querySelector('#toast').textContent.includes('session keys expired')")
+    assert not js("document.querySelector('#dialog').open")
+    assert not ui.app.downloads
+
+    # Hold a successful change. A repeat must not open a second review or
+    # take focus away from the next field when the first response reaches Qt.
+    with patch.object(ui.app, "_policy", wraps=ui.app._policy) as change:
+        with hold_reply(ui, "privacy") as ready:
+            click(downloads)
+            click("#dialogactions .primary")
+            ui.wait_event(ready)
+            assert js("document.querySelector('[data-permission=downloads]').ariaBusy === 'true'")
+            click(downloads)
+            assert not js("document.querySelector('#dialog').open")
+            js("document.querySelector('[data-permission=cloud]').focus()")
+        wait("document.querySelector('[data-permission=downloads]').ariaChecked === 'true'")
+        assert js("document.activeElement.dataset.permission === 'cloud'")
+        change.assert_called_once_with({"downloads": True})
+
+    # Keep a snapshot of the old policy in flight while the second change
+    # finishes. Receiving that older snapshot last must not re-enable Cloud.
+    click(cloud)
+    click("#dialogactions .primary")
+    wait("document.querySelector('[data-permission=cloud]').ariaChecked === 'true'")
+    with hold_reply(ui, "state") as ready:
+        click(downloads)
+        ui.wait_event(ready)
+        click(cloud)
+        wait("document.querySelector('[data-permission=cloud]').ariaChecked === 'false'")
+    wait("!document.querySelector('[data-permission=downloads]').hasAttribute('aria-busy')")
+    assert js("document.querySelector('[data-permission=cloud]').ariaChecked === 'false'")
+    assert js("document.querySelector('.keyrow input').disabled")
+    assert not ui.app.cloud and not ui.app.downloads
+    click(downloads)
+    click("#dialogactions .primary")
+    wait("document.querySelector('[data-permission=downloads]').ariaChecked === 'true'")
+
+    # The backend has applied the revocation even if reporting it fails.
+    js("document.querySelector('[data-permission=downloads]').focus()")
+    with hold_reply(ui, "privacy", fail=True) as ready:
+        click(downloads)
+        ui.wait_event(ready)
+    wait("document.querySelector('#toast').textContent.includes('Delayed privacy failure')")
+    assert js("document.activeElement.dataset.permission === 'downloads'")
+    assert js("document.querySelector('[data-permission=downloads]').ariaChecked === 'false'")
+    assert not ui.app.downloads
+
+    with hold_reply(ui, "privacy") as ready:
+        click(downloads)
+        click("#dialogactions .primary")
+        ui.wait_event(ready)
+        click("#sidebar [data-screen=chat]")
+        wait("document.activeElement.id === 'prompt'")
+    wait("document.querySelector('#scope').textContent === 'Downloads on'")
+    assert js("document.activeElement.id === 'prompt'")
+    assert js("!document.querySelector('#privacyPage .switch')")
+
+    click("#privacy")
+    wait("document.querySelector('[data-permission=downloads]')?.ariaChecked === 'true'")
+    js("document.querySelector('[data-permission=cloud]').focus()")
+    click(cloud)
+    click("#dialogactions .primary")
+    wait("document.querySelector('[data-permission=cloud]').ariaChecked === 'true'")
+    assert js("document.activeElement.dataset.permission === 'cloud'")
+    ui.write(".keyrow input", "unsubmitted-test-draft")
+    click(downloads)
+    wait("document.querySelector('[data-permission=downloads]').ariaChecked === 'false'")
+    assert js("document.querySelector('.keyrow input').value === 'unsubmitted-test-draft'")
+    assert not ui.app.keys
+
+
 def exercise(ui):
     from PySide6.QtTest import QTest
 
@@ -94,41 +181,59 @@ def exercise(ui):
     if js("!!document.getElementById('rail')"):
         click("#rail [data-screen=chat]")
     click("#privacy")
-    click("#privacyPage [aria-label='Cloud APIs']")
-    click("#dialogactions .primary")
-    wait("document.querySelector('.switch.enabled')")
+    permission_focus(ui)
     write(".keyrow input", synthetic)
+    js("document.querySelectorAll('.keyrow input')[1].value = 'unsent-second-provider'")
+    js("document.querySelector('.keyrow button').focus()")
     click(".keyrow button")
     wait("document.querySelector('.keyrow input').placeholder.includes('added')")
     assert not calls and not saved
+    assert js("document.activeElement === document.querySelector('.keyrow button')")
+    assert js("document.querySelectorAll('.keyrow input')[1].value === 'unsent-second-provider'")
     click("#device-keys-openai summary")
+    js("document.querySelector('#device-save-openai').focus()")
     click("#device-save-openai")
     click("#dialogactions .secondary")
+    wait("document.activeElement.id === 'device-save-openai'")
     assert not calls
     click("#device-save-openai")
     click("#dialogactions .primary")
     wait("document.querySelector('#toast').textContent.includes('Key saved in')")
     assert calls == ["save"] and list(saved.values()) == [synthetic.encode()]
+    assert js("document.activeElement.id === 'device-save-openai'")
+    js("document.querySelector('.keyrow button.icon').focus()")
     click("#privacyPage [aria-label='Remove session key']")
     wait("!document.querySelector('#cloud-options-openai')")
     assert not ui.app.keys and saved
-    click("#device-keys-openai summary")
+    assert js("document.activeElement === document.querySelector('.keyrow input')")
+    assert js("document.getElementById('device-keys-openai').open")
+    assert js("document.getElementById('device-save-openai').disabled")
+    js("document.querySelector('#device-load-openai').focus()")
     click("#device-load-openai")
     click("#dialogactions .primary")
     wait("document.querySelector('#cloud-options-openai')")
     assert calls == ["save", "load"] and ui.app.keys["openai"] == synthetic
+    assert js("document.activeElement.id === 'device-load-openai'")
+    assert js("document.querySelectorAll('.keyrow input')[1].value === 'unsent-second-provider'")
     assert synthetic not in js("document.body.innerText")
     assert js(
         "Array.from(document.querySelectorAll('input')).every(x=>!x.value.includes('synthetic-session'))"
     )
 
-    def toggle():
-        click("#feature-chat")
-        wait("document.querySelector('#feature-chat').innerText==='Ask first'")
-
     click("#cloud-features summary")
     assert not js("!!document.querySelector('#feature-linked')")
-    toggle()
+    with hold_reply(ui, "cloud-feature") as ready:
+        click("#feature-chat")
+        ui.wait_event(ready)
+        js("document.querySelector('.keyrow input').focus()")
+    wait("document.querySelector('#feature-chat').innerText==='Ask first'")
+    assert js("document.activeElement === document.querySelector('.keyrow input')")
+    assert js("document.getElementById('cloud-features').open")
+    js("document.querySelector('#feature-chat').focus()")
+    click("#feature-chat")
+    click("#dialogactions .secondary")
+    wait("document.activeElement.id === 'feature-chat'")
+    assert js("document.querySelector('#feature-chat').innerText==='Ask first'")
     ui.window.resize(720, 580)
     QTest.qWait(170)
     ui.check_size()
@@ -149,9 +254,11 @@ def exercise(ui):
     assert ui.app.jobs.monitor.rows() == []
     click("#privacy")
     click("#cloud-features summary")
+    js("document.querySelector('#feature-chat').focus()")
     click("#feature-chat")
     click("#dialogactions .primary")
     wait("document.querySelector('#feature-chat').innerText==='Block'")
+    assert js("document.activeElement.id === 'feature-chat'")
     click("#sidebar [data-screen=chat]")
     assert js("document.querySelector('#prompt').value") == original
     click("#send")

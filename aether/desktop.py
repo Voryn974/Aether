@@ -32,7 +32,7 @@ from .chat_history import MAX_TURN_BODY
 from .edition import FULL, NAME
 from .image_inputs import MAX_SOURCE_BODY
 from .native_glass import configure_glass, frame_for
-from .profile_session import PICKER_ACTIONS, PROFILE_ACTIONS, ProfileSession
+from .profile_session import OPEN_ACTIONS, PICKER_ACTIONS, PROFILE_ACTIONS, ProfileSession
 from .quick_window import QuickWindow
 from .vault import write_note
 from .voice import VoiceError
@@ -318,6 +318,12 @@ class Protocol(QWebEngineUrlSchemeHandler):
         ):
             return request.fail(QWebEngineUrlRequestJob.Error.RequestDenied)
         action = path[5:]
+        # Picker commands must not open native dialogs over an active workspace.
+        # ProfileSession also checks the lock on the worker after a file is chosen.
+        if not self.session.locked and action in PICKER_ACTIONS:
+            return self.reply(
+                request, "application/json", b'{"error":"Lock the current workspace first."}'
+            )
         if self.session.locked and action not in PICKER_ACTIONS | {
             "profile-state",
             "profile-ready",
@@ -396,6 +402,7 @@ class Protocol(QWebEngineUrlSchemeHandler):
             "/api/image-import",
             "/api/checkpoint-import",
             "/api/profile-backup",
+            "/api/profile-check-backup",
             "/api/profile-restore",
             "/api/project-transfer-save",
             "/api/project-transfer-open",
@@ -443,10 +450,12 @@ class Protocol(QWebEngineUrlSchemeHandler):
                         options=QFileDialog.Option.DontConfirmOverwrite
                         | QFileDialog.Option.DontResolveSymlinks,
                     )
-                elif action == "profile-restore":
+                elif action in ("profile-check-backup", "profile-restore"):
                     selection, _ = QFileDialog.getOpenFileName(
                         self.parent().parent(),
-                        "Restore a local Aether profile into a new profile",
+                        "Check a local Aether backup without restoring"
+                        if action == "profile-check-backup"
+                        else "Restore a local Aether profile into a new profile",
                         "",
                         "Aether backup (*.aether)",
                         options=QFileDialog.Option.DontResolveSymlinks,
@@ -482,7 +491,7 @@ class Protocol(QWebEngineUrlSchemeHandler):
                     return
                 answer = call(app, action, body, chosen, session=self.session)
                 changed = self.session.generation != generation
-                if changed and action in PICKER_ACTIONS and not self.session.locked:
+                if changed and action in OPEN_ACTIONS and not self.session.locked:
                     self.last_activity = time.monotonic()
                 elif changed:
                     return

@@ -6,6 +6,8 @@ Aether is a desktop AI assistant for Windows, macOS and Linux. Chat with a model
 
 ![Assistant with local-only mode and the Tips panel open](docs/screenshots/tips.png)
 
+**1.0 release candidate** · This branch is for testing. The latest published desktop installers are [Aether 0.7.0](docs/install.md). Read the [verification status](docs/verification.md) before trying a development build.
+
 ## Choose a download
 
 In **Releases → v0.7.0 → Assets**, select **Base** or **Full** and the file for your computer. The desktop downloads include the interface and Python. Model weights are downloaded separately. The installers and named source archives exclude the project’s test cases.
@@ -30,10 +32,18 @@ Optional [iOS](companions/ios/README.md) and [Android](companions/android/README
 
 For contributors, the [build guide](docs/build.md) explains how to run from source and build the two editions. A Git checkout defaults to Full.
 
+## Try the 1.0 candidate
+
+- **Move by keyboard.** Press **F6** to move between panes and **Shift+F6** to go back. In [Assistant](docs/quick.md#move-between-panes), move between the conversation and your message without tabbing through every reply.
+- **Review agent drafts.** In [Agents](docs/agents.md), keep reading the task as a draft finishes. Choose **Read draft** when you are ready.
+- **Review permissions.** In [Privacy & keys](docs/privacy.md), change a switch without losing another field you were editing. Turning Cloud APIs off still clears session keys.
+- **Check recovery.** Use a separate test profile for the candidate. Keep a backup from before you upgraded. [Check the file](docs/profiles.md) and try a restore into a fresh profile before relying on it.
+
 ## Keep your work together
 
 - Open **[Projects](docs/projects.md) → New project**. Give it a name, then choose **New project chat**. Use the folder beside a conversation to move it into a project. Moving a chat preserves its draft. You choose what context to share on each message.
 - **Standard** keeps conversations and projects in memory for the session. For encrypted storage, create a [protected profile](docs/profiles.md). Turn on **Save new Assistant conversations** separately to keep completed chats.
+- Before an upgrade, save a protected profile backup. On the locked picker, choose **Restore**, enter the password and select **Check backup**. A check leaves the workspace locked. To try a complete restore, give the copy a new name.
 - In **[Agents](docs/agents.md) → Activity**, check the current task, model and status for each role. Add a private note, stop a task or inspect a draft. Use **Save to project** beside a task or draft to review a separate copy. The clock in the window header shows activity without leaving the page.
 
 ## See which model replied
@@ -70,7 +80,8 @@ Keep **Model downloads** off after installation if you want to stay local. The [
 3. Choose Use in… on a reply or select a passage first. Review the text and destination before creating a draft.
 4. Choose Session context to include recent messages with a local model. Cloud requests use the reviewed prompt.
 5. Choose Search to jump to an earlier reply or draft. Start a query with > to show actions only.
-6. Press Enter to send or Shift+Enter for a new line. Save anything you need before you clear the session.
+6. Press Shift+F6 from the message box to review the conversation. Press F6 to return to your draft.
+7. Press Enter to send or Shift+Enter for a new line. Save anything you need before you clear the session.
 
 </details>
 
@@ -97,6 +108,7 @@ Keep **Model downloads** off after installation if you want to stay local. The [
 2. In Push to talk, hold the button and release it to put a transcript in your draft. Review the text before sending.
 3. For Hands-free or Wake phrase, select one local chat model first. Say the phrase and question together. All detected clips reach the local recognizer.
 4. Close the dialog to stop listening and reading aloud. Voice sessions end after ten minutes.
+5. If microphone access changes, check your system settings. Start a fresh session to try again.
 
 </details>
 
@@ -476,7 +488,8 @@ See the [Studio walkthrough](docs/studio.md), [queue and gallery](docs/studio.md
 2. Press Ctrl+K or Command+K to find chats, pages and commands. Use the arrow keys, Enter to open and Escape to close.
 3. Press Ctrl+Shift+Space or Command+Shift+Space inside Aether to float the same chat or restore the workspace.
 4. Choose Tips or press F1 to see steps for the page you are on. Press Escape to close Tips.
-5. Use What’s new to read about features, fixes and known issues included with this version.
+5. Press F6 or Shift+F6 to move between visible panes. Tab moves between controls in a pane.
+6. Use What’s new to read about features, fixes and known issues included with this version.
 
 </details>
 
@@ -498,8 +511,9 @@ See the [Studio walkthrough](docs/studio.md), [queue and gallery](docs/studio.md
 
 1. Select a role or choose Add agent. Set its instructions and choose a model.
 2. Enter a task and choose Generate draft. Review what the agent proposes.
-3. Choose Save to project beside a task or draft. Select a passage first for an excerpt. Pick a project, edit the copy and choose Save note.
-4. Use Hand off → Add to prompt to give another role selected text for review.
+3. Choose Read draft to jump to the result. From Generate again, press Shift+Tab and then Enter.
+4. Choose Save to project beside a task or draft. Select a passage first for an excerpt. Pick a project, edit the copy and choose Save note.
+5. Use Hand off → Add to prompt to give another role selected text for review.
 
 </details>
 
@@ -591,9 +605,11 @@ See the [Studio walkthrough](docs/studio.md), [queue and gallery](docs/studio.md
 
 1. Enable only what you need. Cloud APIs, downloads, Inbox connections and market data have separate switches.
 2. In Cloud access by feature, choose Block to keep a feature local. Ask first still requires your approval.
-3. Add key connects for this session. Where available, expand the OS store under a provider to save, load or delete a key for this profile.
-4. Open Request monitor to see which hosts Aether tried to contact. Lock for session blocks new external requests until restart. Use OS isolation to restrict separate services too.
-5. Save your work before choosing Clear session. Standard loses its projects and chats. The last page you choose while clearing opens when the reset finishes.
+3. You can change a switch without leaving the keyboard. Press Space to toggle it and Escape to cancel a review.
+4. Add key connects for this session. Where available, expand the OS store under a provider to save, load or delete a key for this profile.
+5. Open Request monitor to see which hosts Aether tried to contact. Lock for session blocks new external requests until restart. Use OS isolation to restrict separate services too.
+6. Save your work before choosing Clear session. Standard loses its projects and chats. The last page you choose while clearing opens when the reset finishes.
+7. To check a backup without opening a profile, use Restore on the lock screen. Enter the backup password and choose Check backup.
 
 </details>
 
@@ -622,6 +638,7 @@ See the [Studio walkthrough](docs/studio.md), [queue and gallery](docs/studio.md
 3. Daily briefing opens a local overview. Brief with AI uses open event times and optional titles. Review the prompt before approving.
 4. Use the sparkle control to plan with a local or cloud model. Check the entries before saving.
 5. Open Assistant from the rail for chat, model downloads and creative tools.
+6. Clear session keeps planner entries. Erase planner affects only the open workspace. Other profiles and saved backups stay unchanged.
 
 </details>
 

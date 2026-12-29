@@ -33,6 +33,23 @@ _CANCEL = "The protected profile has been locked."
 # Version 1 always uses libsodium Argon2id with these fixed costs. Never let
 # a file or a remote input select the cost of a password operation.
 _KDF = pwhash.argon2id
+DEFAULT_OPTIONS = {"minutes": 15, "history": False, "days": 30}
+
+
+def profile_options(data):
+    if data is None:
+        return DEFAULT_OPTIONS.copy()
+    if (
+        not isinstance(data, dict)
+        or data.keys() != DEFAULT_OPTIONS.keys()
+        or type(data["minutes"]) is not int
+        or data["minutes"] not in (1, 5, 15, 30, 60)
+        or type(data["history"]) is not bool
+        or type(data["days"]) is not int
+        or data["days"] not in (1, 7, 30, 90, 365, 0)
+    ):
+        raise ValueError("Choose the lock interval and how long to keep saved chats.")
+    return data.copy()
 
 
 def _password(value: str) -> bytes:
@@ -244,11 +261,29 @@ class ProfileFolder:
             lock.unlock()
             raise
 
-    def restore(self, chosen: Path, label, password):
+    @staticmethod
+    def _backup_documents(chosen: Path, password):
         if chosen.suffix.lower() != _SUFFIX or str(chosen).startswith(("//", "\\\\")):
             raise ValueError("Choose a local .aether backup.")
-        data = _load_file(chosen, backup=True)
-        *_, documents = _unseal(data, password)
+        try:
+            documents = _unseal(_load_file(chosen, backup=True), password)[-1]
+        except OSError:
+            raise ValueError("Could not read the backup. Check file access.") from None
+        except ValueError:
+            raise ValueError("Check the backup file and its original password.") from None
+        # Reject incompatible settings before creating a restored copy on disk.
+        try:
+            profile_options(documents.get("options.json"))
+        except ValueError:
+            raise ValueError("This backup has unsupported profile settings.") from None
+        return documents
+
+    def check_backup(self, chosen: Path, password):
+        """Authenticate and inspect without retaining data or opening a workspace."""
+        self._backup_documents(chosen, password)
+
+    def restore(self, chosen: Path, label, password):
+        documents = self._backup_documents(chosen, password)
         # A fresh ID, salt and file keep restore separate from the original
         # and prevent any OS keyring entries from following the backup.
         return self.create(label, password, documents)

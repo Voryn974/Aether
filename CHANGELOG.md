@@ -2,6 +2,30 @@
 
 This file tracks user-visible changes and known issues. Both editions include each change unless a section names an edition. In the app, open **Getting started → What’s new** to read the notes for your installation.
 
+## 1.0.0 · Release candidate
+
+### Added
+
+- Press **F6** or **Shift+F6** to move between visible panes. In Assistant, jump from the message box to the conversation and back. A brief announcement reports reply status without reading the prompt or answer aloud.
+- In Agents, choose **Read draft** to jump to a finished response. The task, expanded prompt and keyboard selection stay in place while the agent works.
+- Choose **Restore → Check backup** in the locked profile picker. Enter the original password and choose a local backup to check the archive and profile settings. You stay on the lock screen. Checking a backup creates no new profile.
+
+### Fixed
+
+- Stop now discards a text reply that arrives after cancellation, including when the model had already finished. That late reply stays out of saved history.
+- Privacy switches and provider controls keep keyboard focus. Changing an unrelated switch preserves a partly entered key. Older status replies can no longer overwrite a newer permission change. Expired permission reviews close automatically.
+<!-- full:start -->
+- In Full, **Erase planner** names the affected workspace. If you opened Today while an erase was finishing, the page now refreshes when the erase completes.
+<!-- full:end -->
+- Voice rechecks microphone permission between turns and before passing audio or returning text. If the operating system reports a change, Aether stops and discards pending speech. The recording status announces each change once.
+- Restore checks for unsupported lock and history settings before it creates a new profile. It reopens the file even after a successful backup check.
+
+### Known issues
+
+- This is a release candidate. Use 0.7.0 for the latest published installers. The candidate still needs native desktop, accessibility and upgrade checks.
+- Some systems report a microphone interruption only after capture stops delivering audio. Audio already sent to a recognizer cannot be recalled.
+- Checking a backup does not validate every individual record or guarantee that the destination has enough space. To test recovery, restore to a separate profile and inspect the result.
+
 ## 0.7.0 · 2026-12-29
 
 ### Added

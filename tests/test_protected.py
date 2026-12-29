@@ -5,7 +5,7 @@ import secrets
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from aether.app import Workspace
 from aether.edition import FULL
@@ -67,6 +67,114 @@ class StorageTests(unittest.TestCase):
             profile.backup(self.path / "stray.txt")
         with self.assertRaises(ValueError):
             profile.write("elsewhere/file.json", {"title": "invalid"})
+
+    def test_unlocked_workspace_rejects_backup_pickers_before_reading_input(self):
+        from PySide6.QtCore import QUrl
+
+        from aether import desktop
+
+        for action in ("profile-check-backup", "profile-restore"):
+            with (
+                self.subTest(action=action),
+                patch.object(desktop.QFileDialog, "getOpenFileName") as picker,
+            ):
+                handler = Mock()
+                handler.session.locked = False
+                request = Mock()
+                request.requestUrl.return_value = QUrl("aether://app/api/" + action)
+                request.requestMethod.return_value = b"POST"
+                request.initiator.return_value = QUrl("aether://app")
+                desktop.Protocol.requestStarted(handler, request)
+                handler.reply.assert_called_once_with(
+                    request,
+                    "application/json",
+                    b'{"error":"Lock the current workspace first."}',
+                )
+                request.requestBody.assert_not_called()
+                handler.slots.acquire.assert_not_called()
+                picker.assert_not_called()
+
+    def test_check_backup_leaves_picker_locked_and_rechecks_file_on_restore(self):
+        profile = self.folder.create(
+            "Original", self.password, {"notes.json": {"text": "Private"}}
+        )
+        self.addCleanup(profile.close)
+        backup = self.path / "portable.aether"
+        profile.backup(backup)
+        original = backup.read_bytes()
+        profile.close()
+        session = ProfileSession(Workspace(self.path / "models", data_root=self.path / "new"))
+        self.addCleanup(session.close)
+        check = "profile-check-backup"
+        payload = {"confirm": True, "password": self.password}
+        with self.assertRaisesRegex(ValueError, "Lock"):
+            session.submit(check, payload, backup)
+        session.lock()
+        state = session.status()
+        generation = session.generation
+        with (
+            patch.object(ProfileFolder, "create", side_effect=AssertionError),
+            patch("aether.protected._save_new", side_effect=AssertionError),
+        ):
+            self.assertEqual(session.submit(check, payload, backup), {"verified": True})
+            for args, chosen in (
+                (payload, None),
+                (dict(payload, confirm=False), backup),
+                (dict(payload, path=str(backup)), backup),
+                (dict(payload, password=secrets.token_urlsafe(20)), backup),
+                (payload, self.path / "other.txt"),
+            ):
+                with self.subTest(chosen=chosen), self.assertRaises(ValueError):
+                    session.submit(check, args, chosen)
+        self.assertEqual(backup.read_bytes(), original)
+        self.assertFalse(session.folder.root.exists())
+        backup.write_bytes(original[:-1])
+        with self.assertRaises(ValueError):
+            session.submit(check, payload, backup)
+        with self.assertRaises(ValueError):
+            session.submit("profile-restore", dict(payload, label="Copy"), backup)
+        self.assertEqual(session.status(), state)
+        self.assertEqual(session.generation, generation)
+        self.assertFalse(session.folder.root.exists())
+
+    def test_incompatible_settings_never_create_a_restored_profile(self):
+        profile = self.folder.create("Original", self.password, {"options.json": {"days": -1}})
+        self.addCleanup(profile.close)
+        backup = self.path / "unsupported.aether"
+        profile.backup(backup)
+        profile.close()
+        session = ProfileSession(Workspace(self.path / "models", data_root=self.path))
+        self.addCleanup(session.close)
+        before = session.status()
+        payload = {"confirm": True, "password": self.password}
+        with self.assertRaisesRegex(ValueError, "unsupported profile settings"):
+            session.submit("profile-check-backup", payload, backup)
+        with self.assertRaisesRegex(ValueError, "unsupported profile settings"):
+            session.submit("profile-restore", dict(payload, label="Copy"), backup)
+        self.assertEqual(session.status(), before)
+        self.assertEqual(len(self.folder.choices()), 1)
+
+    def test_failed_backup_preserves_earlier_copy_and_allows_retry(self):
+        profile = self.folder.create("Original", self.password)
+        self.addCleanup(profile.close)
+        earlier = self.path / "earlier.aether"
+        profile.backup(earlier)
+        original = earlier.read_bytes()
+        profile.write("notes.json", {"revision": 2})
+        destination = self.path / "later.aether"
+        with (
+            patch("aether.protected.os.fsync", side_effect=OSError("No space left")),
+            self.assertRaisesRegex(ValueError, "Could not write the backup"),
+        ):
+            profile.backup(destination)
+        self.assertFalse(destination.exists())
+        profile.close()
+        reopened = self.folder.unlock(profile.uid, self.password)
+        self.addCleanup(reopened.close)
+        self.assertEqual(reopened.read("notes.json"), {"revision": 2})
+        reopened.backup(destination)
+        self.folder.check_backup(destination, self.password)
+        self.assertEqual(earlier.read_bytes(), original)
 
     def test_single_writer_and_conflict(self):
         profile = self.folder.create("Device", self.password)

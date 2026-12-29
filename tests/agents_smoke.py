@@ -4,6 +4,7 @@ import argparse
 import json
 import time
 from pathlib import Path
+from threading import Event
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -59,6 +60,73 @@ def check_managed_limit(ui, nav):
         assert ui.js("document.querySelector('#ag-generate').disabled")
         ui.write("#ag-task", "Plan a short walk.")
         assert not ui.js("document.querySelector('#ag-generate').disabled")
+
+
+def check_draft_focus(ui):
+    """A draft can finish while a user is reading the task or working elsewhere."""
+    planner = ".ag-orb.ag-c0"
+    for area in ("task", "toolbar", "other", "activity"):
+        ready, release = Event(), Event()
+
+        def delayed(*_args, **_kwargs):
+            ready.set()
+            assert release.wait(20)
+            return {"text": "Planner draft for the test."}
+
+        ui.click(planner)
+        with patch.object(generation, "generate", side_effect=delayed):
+            ui.js("document.querySelector('#ag-generate').focus()")
+            ui.click("#ag-generate")
+            try:
+                ui.wait_event(ready)
+                ui.wait("document.activeElement.id === 'ag-generate'")
+                assert ui.js("document.activeElement.textContent === 'Stop'")
+                assert ui.js("document.querySelector('#ag-read').hidden")
+                if area in ("task", "activity"):
+                    ui.click("#ag-activity")
+                    if area == "activity":
+                        ui.js("document.querySelector('#act-search').focus()")
+                    else:
+                        ui.click("button[aria-label='Open Planner in My workspace']")
+                        ui.wait("document.activeElement.id === 'ag-task'")
+                        ui.js("""{
+                            document.activeElement.setSelectionRange(1, 6);
+                            document.querySelector('.ag-prompt').open = true;
+                            const body = document.querySelector('.ag-content');
+                            body.scrollTop = 20;
+                            window.taskOffset = body.scrollTop;
+                        }""")
+                elif area == "toolbar":
+                    ui.js("document.querySelector('#ag-space').focus()")
+                else:
+                    ui.click(".ag-orb.ag-c1")
+                    ui.wait("document.activeElement.id === 'ag-choose'")
+                ui.js("window.draftFocus = document.activeElement")
+            finally:
+                release.set()
+            if area == "activity":
+                ui.wait("document.querySelector('.act-total').textContent.startsWith('0 active')")
+            else:
+                ui.wait(
+                    f"document.querySelector('{planner} .ag-status').textContent === 'Draft ready'"
+                )
+            assert ui.js("document.activeElement === window.draftFocus")
+            ui.js("delete window.draftFocus")
+            if area == "task":
+                assert ui.js("!document.activeElement.readOnly")
+                assert ui.js("document.activeElement.selectionStart === 1")
+                assert ui.js("document.activeElement.selectionEnd === 6")
+                assert ui.js("document.querySelector('.ag-prompt').open")
+                assert ui.js(
+                    "document.querySelector('.ag-content').scrollTop === window.taskOffset"
+                )
+                ui.js("delete window.taskOffset")
+            if area == "other":
+                assert ui.js(
+                    "document.querySelector('.ag-topline').textContent.includes('Analyst')"
+                )
+                assert ui.js("!document.querySelector('#ag-reply').value.includes('Planner draft')")
+    ui.click("button[aria-label='Open Planner in My workspace']")
 
 
 def check_draft_actions(ui, nav):
@@ -167,8 +235,10 @@ def check_downloads(ui):
         ui.click("#dialogactions .primary")
         ui.write("#ag-task", "Plan a hike.")
         assert not direct.called and not temporary.called
+        ui.js("document.querySelector('#ag-generate').focus()")
         ui.click("#ag-generate")
         ui.wait("document.querySelector('#ag-reply')?.value==='Active reply'")
+        assert ui.js("document.activeElement.id === 'ag-generate'")
         assert direct.call_count == 1 and direct.call_args.args[0]["provider"] == "llama"
         assert not temporary.called
 
@@ -310,6 +380,13 @@ def exercise(ui, generate):
     assert "Role: Planner\n" in request["prompt"]
     assert request["prompt"].endswith("\nTask:\nPlan a short walk.")
     assert not ui.js("!!document.querySelector('#agents b')")
+    ui.window.activateWindow()
+    ui.window.setFocus()
+    ui.js("document.querySelector('#ag-generate').focus()")
+    QTest.keyClick(ui.window.focusProxy(), Qt.Key_Backtab, Qt.ShiftModifier)
+    ui.wait("document.activeElement.id === 'ag-read'")
+    QTest.keyClick(ui.window.focusProxy(), Qt.Key_Return)
+    ui.wait("document.activeElement.id === 'ag-reply'")
     ui.capture("agents-profile")
     check_draft_actions(ui, nav)
     check_draft_identity(ui)
@@ -353,6 +430,7 @@ def exercise(ui, generate):
     ui.click("#ag-choose")
     assert ui.js("document.querySelector('#dialogbody .effort-current').textContent") == "High"
     ui.click("#dialogactions .secondary")
+    ui.js("document.querySelector('#ag-generate').focus()")
     ui.click("#ag-generate")
     ui.wait("document.querySelector('#dialogtitle').textContent==='Send to cloud?'")
     review = ui.js("document.querySelector('#dialogbody pre').textContent")
@@ -362,6 +440,7 @@ def exercise(ui, generate):
     assert review.startswith("Role: Analyst\n") and review.endswith("\nTask:\nWalk to the park.")
     assert "short walk" not in review and "river" not in review
     ui.click("#dialogactions .secondary")
+    ui.wait("document.activeElement.id === 'ag-generate' && !document.querySelector('#ag-partial')")
     assert generate.call_count == 1
     generate.return_value = {"text": "Review the <b>weather</b> first."}
     ui.click("#sidebar [data-screen=instructions]")
@@ -400,11 +479,13 @@ def exercise(ui, generate):
 
     generate.side_effect = delayed
     ui.click(".ag-orb.ag-c0")
+    ui.js("document.querySelector('#ag-generate').focus()")
     ui.click("#ag-generate")
     ui.wait("document.querySelector('#ag-partial')")
     ui.click("#ag-generate")
     ui.wait("document.querySelector('.ag-topline').textContent.includes('Stopped')")
     assert ui.js("document.querySelector('#ag-reply').value.startsWith('Walk')")
+    assert ui.js("document.activeElement.id === 'ag-generate'")
     generate.side_effect = None
     generate.return_value = {"text": ""}
     ui.click("#ag-generate")
@@ -413,6 +494,7 @@ def exercise(ui, generate):
     ui.wait("document.querySelector('.ag-topline').textContent.includes('Task ready')")
     assert not ui.js("!!document.querySelector('.ag-error')")
     assert ui.js("document.querySelector('#ag-reply').value.startsWith('Walk')")
+    check_draft_focus(ui)
     ui.click("#ag-space")
     ui.by_text("New workspace")
     ui.write("#dialogbody input[type=text]", "Weekend")

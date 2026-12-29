@@ -2,6 +2,16 @@
 
 Choose **Search** in the top bar, or press **Ctrl+K** on Windows and Linux or **Command+K** on macOS. On smaller windows, look for the magnifying glass.
 
+## Move between panes
+
+Press **F6** to move forward or **Shift+F6** to move back. The shortcut stays inside Aether and skips areas that are hidden. Some keyboards require holding **Fn** to use the function keys.
+
+- Move between navigation, the top bar, the current page and open Tips. Use **Tab** or **Shift+Tab** to move between controls in the chosen pane. A dialog keeps focus until you close it.
+- In Assistant, the conversation and message box are separate stops. From the message box, use **Shift+F6** to review the conversation and **F6** to return to your draft. A new chat skips the empty conversation.
+- Press **F1** to show Tips. On narrow screens, moving to another pane with **F6** or **Shift+F6** dismisses the overlay so it cannot cover the next control.
+
+For screen reader users, Assistant reports when a reply starts and whether it finished, failed or stopped. The automatic status omits prompts, model names, reply text and error details. You can review the messages themselves in the **Conversation** region.
+
 ## Find something or run a command
 
 Search includes the current profile’s loaded conversations, typed drafts, projects, project references and approved memories. It skips raw chat attachment contents and hidden prompt instructions. The project editor opens for matched records. Use **Profiles** to review saved chat settings.

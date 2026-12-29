@@ -23,7 +23,7 @@ import {
   commitButton,
 } from "./kit.js";
 import { icon } from "./icons.js";
-import { chatModels, modelStack } from "./chat-models.js";
+import { bindChatRow } from "./chat-models.js";
 import { promptLimit } from "./members.js";
 import {
   availableDefault,
@@ -580,28 +580,17 @@ export function initProjects(ctx) {
     const chats = ctx.chats().filter((chat) => chatScope(chat) === id);
     const list = box("project-chats");
     for (const chat of chats) {
-      const sources = chatModels(chat.turns);
-      const open = btn(
-        make("span", "truncate grow", chat.name),
-        sources.length ? null : chat.pending?.length ? "clock" : "bubble",
-        () => ctx.reopen(chat),
-        "project-chat",
-      );
-      open.append(
-        hint(
-          chat.pending?.length
-            ? "Working"
-            : chat.turns.length
-              ? count(chat.turns.length, "turn")
-              : "Draft",
-        ),
-        icon("right", 15),
-      );
+      const open = btn("", null, () => ctx.reopen(chat), "project-chat");
       open.title = chat.name;
-      const details = sources.length
-        ? modelStack(sources, () => ctx.showChatModels(chat, sources))
-        : null;
-      list.append(box("project-conversation", details, open, moveButton(chat, true)));
+      const row = box("project-conversation", open, moveButton(chat, true));
+      bindChatRow(row, chat, ctx.showChatModels, (_, details) => {
+        const pending = chat.pending?.length;
+        const status = pending ? "Working" : chat.turns.length ? count(chat.turns.length, "turn") : "Draft";
+        open.replaceChildren(make("span", "truncate grow", chat.name), hint(status), icon("right", 15));
+        if (!details) open.prepend(icon(pending ? "clock" : "bubble"));
+        else if (!details.parentNode) open.before(details);
+      });
+      list.append(row);
     }
     const moveCurrent =
       id !== active && (ctx.current() || $("prompt").value || !$("attached").hidden)
@@ -618,8 +607,7 @@ export function initProjects(ctx) {
     );
   }
 
-  // A reply can finish after the user has left Assistant. Refresh only the
-  // chat section, leaving their project selection and other editors alone.
+  // Removing a chat can also change which actions the list offers.
   function refreshChats() {
     if (ctx.active() !== "projects") return;
     const old = root.querySelector(".project-conversations");
@@ -960,7 +948,6 @@ export function initProjects(ctx) {
     isMoving,
     hasReferences: () => chosen.length > 0,
     chatLabel,
-    refreshChats,
     chatDeleted,
     moveButton,
     saveAgentNote,

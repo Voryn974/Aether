@@ -1,4 +1,24 @@
-# Aether 0.7.0 verification
+# Aether release verification
+
+## 1.0.0 candidate
+
+This branch is under review. The [published installers](install.md) are for 0.7.0. See the [candidate rehearsal](build.md#rehearse-a-release) for repeatable commands.
+
+The JavaScript test cases passed in a V8 harness with substitutes for Node’s module loading, file access and test APIs. The harness ran 137 cases from 21 Base files and 160 from 24 Full files. It reproduced the 0.7.0 counts of 136 and 159 on the previous source. Official Node, Python, Qt and installer results for 1.0 remain pending.
+
+| Area | Evidence for 1.0 | Still to verify |
+| --- | --- | --- |
+| Backup recovery | Code review and simulated picker checks in Base and Full. The new check leaves the picker locked. | Run the Python and Qt suites. Check cancellation, wrong passwords, interrupted saves and recovery to a separate profile on each desktop. |
+| Upgrade and rollback | The Linux rehearsal now checks older backups and reopens two separate copies after a candidate edit. | Run it against the candidate commit and the five older tags. Test the native installers separately. |
+| Microphone | Code review and simulated status and keyboard focus checks. | Exercise denial, revocation, reconnection and late transcripts with the Qt suite and physical audio devices. |
+| Keyboard and screen readers | Simulated forward and reverse pane navigation, brief Assistant announcements and focus during an agent response. A delayed stopped reply was discarded. | Run the Qt and Linux accessibility suites, then check spoken feedback, scaling and keyboard-only use on each desktop. |
+| Permissions | Simulated cancellation, failures, overlapping reads and changes while typing in other fields. | Repeat in Qt with the simulated key service, then check the native credential dialogs on each platform. |
+| Full planner | Reproduced a stale Today view after a delayed erase. The corrected simulation reloaded the empty view. | Exercise Standard, a protected copy and a recovered backup using the Python and Qt tests. |
+| Distribution | Both editions target the same version. | Run the [development checks](build.md#verification) on both clean exports. Check the six native jobs and the provenance, hashes and contents of all eleven assets for the same source commit. |
+
+Before general availability, record the [remaining platform checks](#remaining-platform-checks) and independent privacy review. A simulated test cannot confirm spoken output, an operating system prompt or a physical device.
+
+## 0.7.0 verification history
 
 The edition checks ran on Debian 13 x86-64 with a 16 GiB memory limit, Python 3.12, Node 24 and Qt’s offscreen renderer. Native packages use separate Windows, Intel Mac and Linux runners. Run the [verification commands](build.md#verification) from a developer checkout to repeat the offline checks. You do not need a subscription or account data.
 

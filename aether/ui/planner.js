@@ -742,23 +742,31 @@ export function initPlanner(services) {
     data = null;
     day = today();
   }
-  async function erase() {
+  async function erase(protectedProfile) {
     if (
       !(await confirmAction(
         "Erase planner data?",
         stack(
           para(
-            "This permanently removes your local calendar, food and water logs, recipes, meal plans, meal preferences, pantry stock, grocery checks, workouts, recovery, journal, habits and focus history. Goals and the Today layout reset too.",
+            protectedProfile
+              ? "Erase the planner in this protected profile only? The Standard workspace stays unchanged."
+              : "Erase the planner in Standard only? Protected profiles stay unchanged.",
           ),
-          hint("This cannot be undone. Your models, saved files and appearance stay in place."),
+          para(
+            "This removes calendar events, food and water logs, recipes, meal plans, meal preferences, pantry stock, grocery checks, workouts, recovery, journal, habits and focus history. Goals and the Today layout reset too.",
+          ),
+          hint("You cannot undo this. Backups, exported files, models and appearance stay in place."),
         ),
         "Erase planner",
         "danger",
       ))
     )
       return;
+    if (active() !== "privacy") return;
     await api("planner-clear", { confirm: true });
     clearSession();
+    // A planner page may have opened while the deletion was pending.
+    await load();
     toast("Planner data erased.");
   }
   setInterval(() => {

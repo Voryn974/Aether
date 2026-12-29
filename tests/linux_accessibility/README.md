@@ -4,6 +4,11 @@ Run `python -m tests.linux_accessibility` from a complete checkout with the deve
 
 On Debian and Ubuntu, provide `xvfb`, `xauth`, `dbus-daemon`, `libglib2.0-bin`, `at-spi2-core`, `python3-gi` and `gir1.2-atspi-2.0` along with the usual desktop libraries. The test client uses the system `/usr/bin/python3` to load the operating system’s AT-SPI bindings. The application uses the development interpreter.
 
-The walkthrough creates a task, reviews a project note, adds a private Activity note and moves a project draft. A second process asks the accessibility service for the focused element and the names of enabled controls in the test app. The final step checks that the move returns focus to the chat’s folder and keeps the draft intact. The test uses an isolated session. No accounts, models or device access are needed.
+The walkthrough uses synthetic local model discovery and replies. No account, model installation or device access is needed. A second process asks the accessibility service for focus and enabled control names as the test runs.
+
+- Save a task as a project note and add a private Activity note.
+- Reopen a running Planner from Activity. Check that **Task** keeps focus after completion and **Shift+Tab** from **Generate again** reaches **Read draft**.
+- Move a draft out of its project and check that the folder regains focus and the draft stays intact.
+- Use **Shift+F6** from **Message Aether** to reach **Conversation**, then **F6** to return to the message box.
 
 The check covers the accessibility information exposed by Qt. It does not measure the spoken result, contrast or usability of a full keyboard-only session. For keyboard behavior, also run `python -m tests.accessibility_smoke`. Check actual speech, navigation and focus indicators on the target computers.

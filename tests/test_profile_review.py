@@ -139,6 +139,45 @@ class ProfileReview(unittest.TestCase):
         self.assertEqual(self.session.app.dispatch("chat-history", {})["count"], 1)
 
     @unittest.skipUnless(FULL, "Planner is only included in Full.")
+    def test_erase_only_affects_the_open_planner(self):
+        self.action("standard")
+        water = {"kind": "water", "day": "2025-01-02", "ml": 240}
+        (entry,) = self.session.app.planner.save([water])
+
+        def entries():
+            return self.session.app.planner.snapshot()["entries"]
+
+        self.session.lock()
+        original = self.create(copyStandard=True)
+        self.assertEqual(entries(), [entry])
+        backup = self.root / "before-erase.aether"
+        self.action("backup", chosen=backup)
+        saved = backup.read_bytes()
+        with self.assertRaises(ValueError):
+            self.session.app.dispatch("planner-clear", {"confirm": False})
+        self.assertEqual(entries(), [entry])
+        self.session.app.dispatch("planner-clear", {"confirm": True})
+        self.open(original)
+        self.assertEqual(entries(), [])
+
+        self.session.lock()
+        self.action("standard")
+        self.assertEqual(entries(), [entry])
+        self.session.lock()
+        self.action("restore", chosen=backup, label="Recovered", password=self.password)
+        recovered = self.session.app.profile_id
+        self.assertEqual(entries(), [entry])
+
+        self.session.lock()
+        self.action("standard")
+        self.session.app.dispatch("planner-clear", {"confirm": True})
+        self.open(recovered)
+        self.assertEqual(entries(), [entry])
+        self.open(original)
+        self.assertEqual(entries(), [])
+        self.assertEqual(backup.read_bytes(), saved)
+
+    @unittest.skipUnless(FULL, "Planner is only included in Full.")
     def test_reassigned_habit_check_survives_reopen(self):
         uid = self.create()
         planner = self.session.app.planner

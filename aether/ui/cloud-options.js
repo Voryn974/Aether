@@ -7,67 +7,79 @@ import {
   hint,
   input,
   select,
+  options,
   toast,
   confirmAction,
-  commitButton,
 } from "./kit.js";
+import { permissionButton } from "./privacy.js";
 
-export function cloudOptions(ctx, provider, redraw) {
-  const name = provider.name,
-    id = provider.id;
+export function cloudOptions(ctx, { name, id }) {
   const model = Object.assign(input("Exact chat model ID"), { maxLength: 128, id: "cloud-id-" + id });
-  const list = select(provider.modes.chat);
+  const list = select([]);
   list.setAttribute("aria-label", name + " registered models");
+  const title = make("summary");
+  function refreshList() {
+    const models = ctx.provider(id).modes.chat;
+    options(list, models, list.value);
+    title.textContent = name + " chat models · " + models.length;
+  }
   const update = async (action, body) => {
-    await ctx.api(action, { provider: id, ...body });
-    await redraw();
-    const panel = document.getElementById("cloud-options-" + id);
-    if (panel) panel.open = true;
+    try {
+      await ctx.api(action, { provider: id, ...body });
+    } finally {
+      await ctx.refresh();
+      if (panel.isConnected) refreshList();
+    }
   };
-  const add = commitButton(
+  const add = permissionButton(
     "Add model",
-    "plus",
     async () => {
-      if (!model.value.trim()) return toast("Enter the exact API model ID.");
-      await update("cloud-model-add", { model: model.value.trim() });
+      const value = model.value.trim();
+      if (!value) return toast("Enter the exact API model ID.");
+      await update("cloud-model-add", { model: value });
+      if (!panel.isConnected) return;
+      if (model.value.trim() === value) model.value = "";
       toast("Model added for this session. The provider checks access at request time.");
     },
     "secondary",
+    "plus",
   );
-  const refresh = commitButton(
+  const refresh = permissionButton(
     "Refresh from provider",
-    "refresh",
     async () => {
       const ok = await confirmAction(
         "List available models?",
-        hint(
-          "Use your session key for a read-only request to " +
-            name +
-            ". No prompts, messages or instructions are included.",
+        box(
+          "permission-review",
+          hint(
+            "Use your session key for a read-only request to " +
+              name +
+              ". No prompts, messages or instructions are included.",
+          ),
         ),
         "Refresh list",
       );
-      if (!ok) return;
+      if (!ok || !panel.isConnected || !ctx.state.cloud || !ctx.state.keys.includes(id)) return;
       const control = {};
       const result = await ctx.job("cloud-model-list", { provider: id, confirm: id }, control);
-      if (ctx.active() !== "privacy") return;
-      await redraw();
-      const panel = document.getElementById("cloud-options-" + id);
-      if (panel) panel.open = true;
+      await ctx.refresh();
+      if (!panel.isConnected) return;
+      refreshList();
       toast("Provider returned " + result.found + " candidate chat models.");
     },
     "secondary",
+    "refresh",
   );
-  const reset = commitButton(
+  const reset = permissionButton(
     "Restore defaults",
-    "undo",
     () => update("cloud-model-reset", {}),
     "subtle",
+    "undo",
   );
   const panel = make(
     "details",
     "cloud-models",
-    make("summary", "", name + " chat models · " + provider.modes.chat.length),
+    title,
     stack(
       row(list, reset),
       box("row wrap", refresh),
@@ -78,5 +90,6 @@ export function cloudOptions(ctx, provider, redraw) {
     ),
   );
   panel.id = "cloud-options-" + id;
-  return panel;
+  refreshList();
+  return { panel, refreshList };
 }

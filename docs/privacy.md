@@ -2,6 +2,12 @@
 
 Both editions start with external access off. Open **Privacy & keys** from the sidebar or select the access indicator at the top of the window. Using an installed model does not require a cloud account.
 
+## Change settings by keyboard
+
+Use **F6** or **Shift+F6** to move between panes. **Tab** moves between controls. Press **Space** to change a switch and **Escape** to cancel a review. After confirming, listen for the switch state or check the access indicator. Aether ignores repeat activations while it saves the change. If the response is interrupted, it asks the desktop service for the current setting.
+
+Editing a different permission leaves unrelated key fields and expanded sections open. Turning Cloud APIs off clears the provider fields and session keys. Leaving the page discards unsubmitted keys. Permission reviews close when the session’s external access expires.
+
 ## Choose what can leave the app
 
 | Switch | What it enables | What it keeps separate |

@@ -109,6 +109,30 @@ python -m aether --offline --check
 - For a direct upgrade, step-by-step upgrade and recovery rehearsal, see `tests/upgrade/README.md` in the development checkout. Use trusted local revisions and a non-root Linux account with private network namespaces. The check creates temporary data and does not open your profiles.
 - To capture desktop screenshots, run `python -m tests.desktop_smoke --capture PATH`. The optional `--test-library PATH` runs a real local chat against a trusted fixture library. Add `--render` with the expected SD 1.5 EMA-only checkpoint, a compatible renderer and a working GGUF. Use `--isolated` on supported Linux hosts. See [verification notes](verification.md) for coverage and [isolation checks](isolation.md#verify-on-linux) for the kernel test.
 
+### Rehearse a release
+
+Use a clean Git checkout at the revision you intend to test. The command reads tracked files at `HEAD` and imports its helpers from the working tree. On Linux use an ordinary account with user and network namespaces, the desktop and OCR dependencies for Full, Git and Node.js 24.2 or later.
+
+```sh
+git status --short
+git rev-parse HEAD
+python -B -m tests.editions
+```
+
+The rehearsal runs in a private network namespace. It checks both source ZIPs for unexpected paths, repeated entries, links and changed bytes before creating temporary development copies. Each edition starts offline and checks its Tips before any developer files are added. The runner then adds the applicable test sources to the temporary copies and runs Python, Node and the offscreen Qt suites. Use `--jobs 2` for two desktop checks at once if memory permits. The original archives stay free of tests.
+
+Run these separate checks in a normal Linux shell with the five previous release tags available locally. The [isolation guide](isolation.md#verify-on-linux) and the development checkouts under `tests/linux_accessibility` and `tests/upgrade` list prerequisites. Keep the tested commit and results together.
+
+```sh
+AETHER_TEST_NETNS=1 python -m unittest tests.test_isolation.LiveIsolationTests
+python -m tests.linux_accessibility
+python -I -B tests/upgrade/run.py \
+  --legacy v0.3.1 --profiles v0.4.0 --studio v0.5.0 \
+  --planner v0.6.0 --transfer v0.7.0 --candidate HEAD
+```
+
+For rollback, use the backup made by the previous version. Restore into a separate older installation with its own data directory. Opening the candidate’s live profile in an older app can damage newer records. The rehearsal verifies separate restores and reopens both copies after editing the candidate.
+
 ## Build native installers from a Git checkout
 
 Use a clean checkout with the intended release committed. Check the version in `aether/__init__.py` and `pyproject.toml`, review [changes](../CHANGELOG.md) and exclude profiles, private files, downloaded weights and credentials. `python scripts/export.py` writes the two edition ZIPs under `dist/source` from `HEAD`. The desktop command creates its own fresh export from that same commit. Uncommitted app changes are absent.
@@ -119,7 +143,7 @@ Run the following on each target, replacing `Base` with `Full` for the other edi
 python -m scripts.desktop_build --edition Base
 ```
 
-This produces `dist/Aether-Base-0.7.0-<target>`. The build checks compressed Python modules, inspects the staged files and symlinks, checks edition-specific assets and launches the desktop with `--offline --check`. Compatible engines run with `--version`. Intel hosts verify the Apple silicon engine files without starting them. Older Mac systems skip image engine startup. Windows skips the Vulkan executable check when its system loader is unavailable. No generation weights are needed.
+For the 1.0 candidate this produces `dist/Aether-Base-1.0.0-<target>`. The build checks compressed Python modules, inspects the staged files and symlinks, checks edition-specific assets and launches the desktop with `--offline --check`. Compatible engines run with `--version`. Intel hosts verify the Apple silicon engine files without starting them. Older Mac systems skip image engine startup. Windows skips the Vulkan executable check when its system loader is unavailable. No generation weights are needed.
 
 On **Linux or macOS**, run `python -m scripts.installers --edition Base`. On **Windows**, supply the actual compiler path in PowerShell.
 
@@ -153,7 +177,9 @@ The startup log reports the Qt style and whether the window gained focus. Hosted
 
 ## Stage a GitHub release
 
+For a stable release, complete [verification](verification.md), remove the candidate notice from the README, set `RELEASE_STAGE` in `aether/__init__.py` to an empty string, date the release in the changelog and update the download guides. Commit those changes and repeat the checks on that exact revision. Keep the numeric version consistent with `pyproject.toml`.
+
 1. From **Actions → Desktop builds**, run the manual workflow on `main` for all platforms and both editions. The default matrix uses Windows x64, an Intel Mac for universal2 and Ubuntu x86-64. This job has read-only repository access. Its installer artifacts expire after one day.
-2. Review all six successful jobs and prepare an unpublished GitHub release draft for the matching tag, such as `v0.7.0`. Set the draft’s `target_commitish` to the exact full SHA of the reviewed commit. A branch name or conflicting tag stops staging. Review the [third-party notices and redistribution obligations](../THIRD_PARTY.md) and platform signing status before distributing.
+2. Review all six successful jobs and prepare an unpublished GitHub release draft for the matching tag, such as `v1.0.0`. Set the draft’s `target_commitish` to the exact full SHA of the reviewed commit. A branch name or conflicting tag stops staging. Review the [third-party notices and redistribution obligations](../THIRD_PARTY.md) and platform signing status before distributing.
 3. Run **Stage verified installers** on the same `main` commit. Supply the numeric draft ID and one to six comma-separated successful desktop workflow run IDs covering both editions and all three platforms exactly once. Both Mac packages must have the same architecture target. The staging job needs `actions: read` to retrieve artifacts and `contents: write` to add draft assets.
-4. Staging checks run provenance, GitHub artifact digests, filenames and sizes, then builds both source ZIPs and the checksum list. It refuses conflicting draft assets and verifies uploaded digests. Review all eight desktop packages, two named source ZIPs and `Aether-0.7.0-SHA256SUMS.txt` on the draft. The final step [attests all eleven assets through GitHub](attestations.md). Check the attestation and commit before publishing. Publishing remains a separate manual action.
+4. Staging checks run provenance, GitHub artifact digests, filenames and sizes, then builds both source ZIPs and the checksum list. It refuses conflicting draft assets and verifies uploaded digests. Review all eight desktop packages, two named source ZIPs and `Aether-1.0.0-SHA256SUMS.txt` for 1.0.0 on the draft. The final step [attests all eleven assets through GitHub](attestations.md). Check the attestation and commit before publishing. Publishing remains a separate manual action.

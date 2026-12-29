@@ -322,6 +322,17 @@ def exercise(ui):
         assert not js("document.querySelector('#dialog').open")
         click("#privacy")
         wait("document.querySelector('#privacyPage .switch')")
+        assert "Standard keeps its planner" in js("document.querySelector('#privacyPage').innerText")
+        before = records("food")
+        assert before
+        ui.by_text("Erase planner")
+        dialog("Erase planner data?")
+        details = js("document.querySelector('#dialogbody').innerText")
+        assert "Standard only" in details and "Protected profiles stay unchanged" in details
+        assert "Backups" in details
+        click("#dialogactions .secondary")
+        wait("!document.querySelector('#dialog').open")
+        assert records("food") == before
         dashboard()
         click(".energy-block .tiny-add")
         wait("document.querySelector('#food-text')")
@@ -348,6 +359,31 @@ def exercise(ui):
         close()
         assert simulate.call_count == 2
         assert len(records("food")) == 1
+    # A user can open Today while the worker is still clearing the database.
+    # Load the old habit first and confirm it disappears without a second visit.
+    erasing, finish = threading.Event(), threading.Event()
+
+    def delayed_erase(action, payload):
+        if action == "planner-clear":
+            erasing.set()
+            assert finish.wait(15)
+        return dispatch(action, payload)
+
+    click("#privacy")
+    with patch.object(ui.app, "dispatch", delayed_erase):
+        ui.by_text("Erase planner")
+        dialog("Erase planner data?")
+        try:
+            click("#dialogactions .danger")
+            ui.wait_event(erasing)
+            dashboard()
+            wait("document.querySelector('.habit-block')?.innerText.includes('Read a chapter')")
+        finally:
+            finish.set()
+        wait("document.querySelector('#toast').textContent === 'Planner data erased.'")
+        assert js("!!document.querySelector('.habit-block')")
+        assert not js("document.querySelector('.habit-block').innerText.includes('Read a chapter')")
+        assert not records("food") and not records("water")
     print("Planner smoke passed")
 
 

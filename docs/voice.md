@@ -36,6 +36,12 @@ The level meter indicates when the microphone is on. Speak for up to 30 seconds 
 
 Choose **End session**, close the dialog, or switch away from Aether to stop listening. Sessions automatically end after ten minutes. The mode, wake phrase and read-aloud choice reset when you close the dialog.
 
+## If microphone access changes
+
+Aether asks for microphone access when you start Voice. It checks permission again before each recording, during the session and before sending a clip to the recognizer or returning a transcript. If the system reports that access is unavailable, Aether ends the session, releases the microphone and discards pending speech. Your existing typed draft stays in place. Audio already sent to the local recognizer cannot be recalled.
+
+To try again, verify the default input and microphone access for Aether in your system settings. On Windows, check **Privacy & security → Microphone** and desktop app access. On macOS, check **Privacy & Security → Microphone**. On Linux, check the input device and any desktop or app restrictions. Reopen Voice and approve a fresh session. Some systems report changes only when the device stops delivering audio. End the session in Aether before changing permissions if you need capture to stop immediately.
+
 ## What stays local
 
 - Aether tests the server with a second of synthetic silence before asking to use the microphone. The speech endpoint is fixed at `http://127.0.0.1:8178/inference`. Aether sends no credentials and follows no redirects. Only proceed if you trust the process on that port. A successful check cannot prove its identity.
