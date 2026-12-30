@@ -117,6 +117,7 @@ ASSETS = {
     "/activity-log.js": ("activity-log.js", "text/javascript"),
     "/agent-tasks.js": ("agent-tasks.js", "text/javascript"),
     "/icons.js": ("icons.js", "text/javascript"),
+    "/updates.js": ("updates.js", "text/javascript"),
     "/mark.svg": ("mark.svg", "image/svg+xml"),
     "/manrope.woff2": ("manrope.woff2", "font/woff2"),
 }
@@ -382,6 +383,18 @@ class Protocol(QWebEngineUrlSchemeHandler):
                 if self.session.lock():
                     self.profile_locked.emit()
             return self.reply(request, "application/json", b"{}")
+        if path == "/api/update-quit":
+            # Close on the Qt thread. The installer starts after the workspace has closed.
+            try:
+                if body != b'{"confirm":true}' or self.picking:
+                    raise ValueError("Close the open file dialog first.")
+                self.app.commit_update()
+            except ValueError as exc:
+                answer = json.dumps({"error": str(exc)}).encode()
+                return self.reply(request, "application/json", answer)
+            self.reply(request, "application/json", b"{}")
+            QTimer.singleShot(0, QApplication.quit)
+            return
         # Only active user interactions may extend a session. Job-status
         # polling, periodic market reads and vault syncs are not activity.
         if path == "/api/activity":

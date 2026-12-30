@@ -169,6 +169,8 @@ On the manual **Desktop builds** form, enable **Rehearse upgrades** to test pack
 - macOS copies each mounted app bundle into a temporary folder, replaces the whole bundle and reopens the retained 0.7.0 copy. Finder and Gatekeeper still need device checks.
 - Linux runs dpkg in a private root with a temporary package database. It checks dependencies, package versions and the launcher link, removes the upgraded package and reinstalls 0.7.0.
 
+The same option then updates an installed RC1 to the new build with the app’s own updater. A key made for that run signs a fixture release held in the test process, so nothing is published and shipped builds do not trust it. It stops and resumes a download, refuses a corrupt one and checks the installed files. Windows confirms that Setup waits for the old app and that the new one opens. Linux covers the portable folder and APT. macOS stops at the opened disk image.
+
 The separate [data rehearsal](#rehearse-a-release) tests profile migration and recovery. Never open a newer personal profile in an older application.
 
 ### Optional phone companions
@@ -197,3 +199,24 @@ For a **stable release**, complete [verification](verification.md), remove the c
 2. Review all six successful jobs and prepare an unpublished GitHub release draft for the matching tag. Enable **Set as a pre-release** for a candidate. Leave it off for the stable tag `v1.0.0`. Set the draft’s `target_commitish` to the exact full SHA of the reviewed commit. A branch name or conflicting tag stops staging. Review the [third-party notices and redistribution obligations](../THIRD_PARTY.md) and platform signing status before distributing.
 3. Run **Stage verified installers** on the same branch and exact commit. Supply the numeric draft ID and one to six comma-separated successful desktop workflow run IDs covering both editions and all three platforms exactly once. Both Mac packages must have the same architecture target. The staging job needs `actions: read` to retrieve artifacts and `contents: write` to add draft assets.
 4. Staging checks the source revision, GitHub artifact digests, filenames and sizes. It prepares both source ZIPs, the committed changelog and the checksum list. It refuses conflicting draft assets and verifies uploaded digests. Check the eight desktop packages, two source ZIPs and changelog against the checksum list. The final step [attests all twelve files through GitHub](attestations.md). Check the attestation and commit before publishing. Publishing remains a separate manual action.
+5. Sign the draft as described below so that installed copies can update to it. A release published without this file is shown to users but cannot be installed from inside Aether. To repeat staging later, remove the `-UPDATE.json` file from the draft first.
+
+### Sign updates
+
+Only the release owner does this, on their own computer. Use a trusted checkout with the environment from [Run directly from source](#run-directly-from-source) and a signed-in [GitHub CLI](https://cli.github.com/). **Never put the private key or its passphrase in the repository, GitHub, an Actions secret or a chat.**
+
+Create the key once, before the first release that includes the updater:
+
+```sh
+python -m scripts.sign_update keygen --key ~/aether-update.key
+```
+
+Copy the printed public key into `PUBLIC_KEYS` in `aether/update_keys.py` and commit it. Keep a second copy of the encrypted key file on an offline drive and store the passphrase separately. If the key is lost, installed copies cannot verify later releases and everyone has to install one by hand. To replace a key, ship a release signed by the old key that lists both public keys.
+
+Sign each staged draft before publishing:
+
+```sh
+python -m scripts.sign_update sign --key ~/aether-update.key --tag v1.0.1
+```
+
+The command verifies the checksum list’s GitHub attestation for the draft’s commit, compares every asset digest, shows the packages and asks you to type the version. It then adds `Aether-<version>-UPDATE.json` to the draft. It does not publish.

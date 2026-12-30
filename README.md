@@ -491,6 +491,7 @@ See the [Studio walkthrough](docs/studio.md), [queue and gallery](docs/studio.md
 4. Choose Tips or press F1 to see steps for the page you are on. Press Escape to close Tips.
 5. Press F6 or Shift+F6 to move between visible panes. Tab moves between controls in a pane.
 6. Use What’s new to read about features, fixes and known issues included with this version.
+7. Choose Updates to look for a newer version. Aether contacts GitHub only when you ask, or once a day if you turn that on.
 
 </details>
 
@@ -797,6 +798,6 @@ Try “Compare BTC, ETH and SOL. Where is hourly volume unusual?” **Review res
 
 ## Privacy and release status
 
-The four network permissions for cloud AI, model downloads, Inbox and market feeds are independent. **Lock for session** or `--offline` keeps them off until exit. For OS-enforced network isolation use the [Linux isolated launcher, Windows Sandbox profile or disconnected VM instructions](docs/isolation.md). Separately operated local services, plugins and sync programs can use their own network connections.
+[Updates](docs/updates.md) are signed and never install without your approval. The four network permissions for cloud AI, model downloads, Inbox and market feeds are independent. **Lock for session** or `--offline` keeps them off until exit. For OS-enforced network isolation use the [Linux isolated launcher, Windows Sandbox profile or disconnected VM instructions](docs/isolation.md). Separately operated local services, plugins and sync programs can use their own network connections.
 
 [Security and privacy](SECURITY.md) lists data that survives a session, including unencrypted settings. Read the [verification notes](docs/verification.md) before relying on a build. Review [dependency notices](THIRD_PARTY.md) and [source and release packaging](docs/build.md) before distribution. No project-wide license has been chosen for the original application code.

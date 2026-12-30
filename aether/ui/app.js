@@ -1,3 +1,4 @@
+import { initUpdates } from "./updates.js";
 import { api } from "./desktop-api.js";
 import { profiles } from "./profiles.js";
 import { transcripts } from "./transcripts.js";
@@ -633,6 +634,16 @@ function editionLabel() {
   return [edition, state.version, state.releaseStage].filter(Boolean).join(" · ");
 }
 
+const updates = initUpdates({
+  api,
+  copy,
+  label: editionLabel,
+  close: closeModal,
+  changes: () => showChanges(),
+  closingNotice: () => profiles.closingNotice(),
+  isProtected: () => profiles.protected,
+});
+
 async function showChanges() {
   const feed = box("stack release-feed", hint("Reading release notes…"));
   modal(
@@ -672,6 +683,7 @@ function guide() {
         heading(editionLabel()),
         spacer(),
         btn("What’s new", "book", showChanges, "subtle"),
+        btn("Updates", "download", updates.open, "subtle"),
       ),
       planner && heading("Plan your day"),
       planner &&
@@ -1793,6 +1805,14 @@ function drawPrivacy() {
       cloudFeatures(workspaceTools),
       providerKeys(),
       requestMonitor(workspaceTools),
+      box(
+        "card stack",
+        heading("Aether updates"),
+        para(
+          "Aether contacts GitHub for updates only when you ask, or once a day if you turn that on.",
+        ),
+        row(btn("Updates", "download", updates.open)),
+      ),
       sessionActivity,
       planner &&
         box(
@@ -1840,6 +1860,7 @@ async function start() {
   } catch {
     $("memory").textContent = "Hardware unavailable";
   }
+  updates.startup();
 }
 
 // Model library. Browsing the built-in catalog does not perform a network lookup.
