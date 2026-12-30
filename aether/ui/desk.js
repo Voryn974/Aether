@@ -29,7 +29,7 @@ import { makeEffort } from "./effort.js";
 import { getMembers, approveMembers, createRun } from "./members.js";
 import { promptLimit } from "./chat-limits.js";
 import { reviewText } from "./sharing.js";
-import { createEdits, editedSection } from "./review-edits.js";
+import { createEdits, editedSection, lostEdit, withoutFlagged } from "./review-edits.js";
 import { icon } from "./icons.js";
 
 export const disclosure =
@@ -551,11 +551,17 @@ export function initDesk(ctx) {
       run = createRun(ctx);
       const operation = run;
       const unchanged = cleared;
+      let lost = false;
       // Later roles and the next launch start from the wording just reviewed.
       const keepEdits = (sent, approved) => {
         if (unchanged !== cleared) return;
-        const text = question && editedSection(sent, approved, questionLabel, question);
-        const source = excerpts && editedSection(sent, approved, notesLabel, excerpts);
+        const carry = (label, value) => {
+          const text = editedSection(sent, approved, label, value);
+          if (text === null) lost = true;
+          return text ?? withoutFlagged(value);
+        };
+        const text = carry(questionLabel, question);
+        const source = carry(notesLabel, excerpts);
         if (text !== question) edits.save("question", asked, (question = text));
         if (source !== excerpts) edits.save("notes", notes, (excerpts = source));
         packet = facts(snapshot, excerpts);
@@ -577,6 +583,7 @@ export function initDesk(ctx) {
           const job = await approveMembers(ctx, [m], prompt, "sequential", valid, null, {
             edited: keepEdits,
           });
+          if (lost && !job && valid()) throw Error(lostEdit);
           if (!job || job.remove || !valid()) break;
           await operation.execute(job, (_, answer) => {
             if (!valid()) return;
@@ -594,6 +601,7 @@ export function initDesk(ctx) {
             record.packet = packet;
             record.stamp = snapshot.asOf;
           });
+          if (lost && valid()) throw Error(lostEdit + " No further roles will be called.");
           if (posts.at(-1)?.error) break;
         }
       } catch (e) {

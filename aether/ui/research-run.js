@@ -17,7 +17,7 @@ import {
   contextLabel,
 } from "./research-data.js";
 import { paperScenario } from "./scenario.js";
-import { editedSection } from "./review-edits.js";
+import { editedSection, lostEdit, withoutFlagged } from "./review-edits.js";
 
 export async function localReview(ctx, assignments) {
   const downloads = new Map();
@@ -44,7 +44,8 @@ export function researchJob(ctx, round, current, edits, repaint) {
   const plan = round.plan;
   const runner = createRun(ctx);
   const reads = new Set();
-  let forgotten = false;
+  let forgotten = false,
+    lost = false;
   const cloud = plan.assignments.filter((a) => !a.model.local);
   const allowed = () =>
     (plan.demo || ctx.state.markets) &&
@@ -117,11 +118,16 @@ export function researchJob(ctx, round, current, edits, repaint) {
   function keepEdits(sent, approved) {
     // Clear session forgets edits too, even with a review still closing.
     if (forgotten) return;
+    const carry = (label, value) => {
+      const text = editedSection(sent, approved, label, value);
+      if (text === null) lost = true;
+      return text ?? withoutFlagged(value);
+    };
     const question = plan.question;
-    plan.question = editedSection(sent, approved, questionLabel, question);
+    plan.question = carry(questionLabel, question);
     if (plan.question !== question) edits.save("question", question, plan.question);
     if (!plan.context) return;
-    const context = editedSection(sent, approved, contextLabel, plan.context);
+    const context = carry(contextLabel, plan.context);
     if (context !== plan.context) edits.save("discussion", plan.discussion, context);
     plan.context = context;
   }
@@ -196,7 +202,10 @@ export function researchJob(ctx, round, current, edits, repaint) {
         // Include the grant in start()'s cleanup before checking this round.
         if (accepted?.length) approvals.set(role[0], { approval: accepted[0].approval });
         ensure();
-        if (!accepted) throw Error("Cloud request declined. Remaining roles were stopped.");
+        if (!accepted)
+          throw Error(
+            "Cloud request declined. Remaining roles were stopped." + (lost ? " " + lostEdit : ""),
+          );
         grant = accepted[0];
         prompt = grant.prompt;
       }
@@ -227,6 +236,7 @@ export function researchJob(ctx, round, current, edits, repaint) {
         truncated: answer.truncated === true,
         checks: checkReadings(answer.text, round.evidence, plan, scenario),
       });
+      if (lost) throw Error(lostEdit + " No further roles will be called.");
     }
   }
   return { start, stop, allowed };

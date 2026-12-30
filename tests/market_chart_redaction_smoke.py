@@ -34,6 +34,17 @@ def exercise(ui):
         assert js("document.querySelector('#dialogactions .primary').disabled")
         ui.by_text("Apply redactions")
 
+    def rewrite(*changes):
+        """Edit the whole prompt by hand, including the text around the question."""
+        ui.by_text("Edit text")
+        area = "#dialog textarea[aria-label='Edit prompt']"
+        text = js(f"document.querySelector({area!r}).value".replace('"', "`"))
+        for old, new in changes:
+            assert old in text
+            text = text.replace(old, new)
+        write(area, text)
+        ui.by_text("Review edits")
+
     def accept():
         click("#dialogactions .primary")
 
@@ -93,6 +104,22 @@ def exercise(ui):
         click("#close")
         assert len(requests) == 1 and ADDRESS not in requests[0]["prompt"]
 
+        # A name the local check cannot flag, hidden together with the text next
+        # to it. The edit cannot be located, so no later role may start.
+        write("#mr-question", "Run a practice check of SOL. Call Sam Rivers.")
+        click("#mr-review")
+        dialog(ui, "Review research plan")
+        click("#mr-each")
+        click("#mr-approve")
+        dialog(ui, SEND)
+        rewrite(("Sam Rivers", "[Name]"), ("Discussion being", "Talk being"))
+        accept()
+        sent(2)
+        wait("document.querySelector('#mr-stop').hidden")
+        assert not js("document.querySelector('#dialog').open")
+        assert js("document.querySelector('#mk-research').innerText.includes('not carried over')")
+        assert len(requests) == 2 and "Sam Rivers" not in requests[1]["prompt"]
+
         # Chart discussion. The question and the pasted notes both hold an address.
         click("#mk-explore")
         wait("document.querySelector('.mk-extra summary')")
@@ -110,14 +137,14 @@ def exercise(ui):
         hidden(ADDRESS, OTHER)
         click("#close")
         wait("!document.querySelector('#desk-start').disabled")
-        assert len(requests) == 1
+        assert len(requests) == 2
         assign("#desk-assign", second)
         click("#desk-start")
         dialog(ui, START)
         hidden(ADDRESS, OTHER)
         accept()
         # Every role needs its own approval and starts from the redacted text.
-        for count, role in enumerate(("Scout", "News"), 1):
+        for count, role in enumerate(("Scout", "News"), 2):
             dialog(ui, SEND)
             wait(
                 f"document.querySelector('#dialogbody').textContent.includes('You are the {role}')"
@@ -129,7 +156,7 @@ def exercise(ui):
         dialog(ui, SEND)
         click("#close")
         wait("!document.querySelector('#desk-start').disabled")
-        assert len(requests) == 3
+        assert len(requests) == 4
         assert all(r["provider"] == "anthropic" for r in requests[1:])
         assert all(ADDRESS not in r["prompt"] and OTHER not in r["prompt"] for r in requests)
 
@@ -140,11 +167,40 @@ def exercise(ui):
         assert ADDRESS in body() and OTHER not in body()
         click("#close")
 
+        # The chart discussion also stops when an edit cannot be located.
+        write("#desk-question", "Should Sam Rivers wait?")
+        click("#desk-start")
+        dialog(ui, START)
+        accept()
+        dialog(ui, SEND)
+        rewrite(("Sam Rivers", "[Name]"), ("Market · BTC", "Chart · BTC"))
+        accept()
+        sent(5)
+        wait("document.body.innerText.includes('not carried over')")
+        wait("!document.querySelector('#desk-start').disabled")
+        assert len(requests) == 5 and "Sam Rivers" not in requests[4]["prompt"]
+        click("#close") if js("document.querySelector('#dialog').open") else None
+
         # Clear session forgets the edits together with the drafts.
         click("#privacy")
         ui.by_text("Clear session")
         click("#dialogactions .danger")
-        wait("!document.querySelector('#dialog').open")
+        wait("!document.querySelector('#dialog').open && !document.querySelector('#mr-question')")
+        ui.app.dispatch("privacy", {"cloud": True})
+        ui.app.keys.update(anthropic="simulated")
+        click(NAV)
+        wait("document.querySelector('#mr-question')")
+        assign("#mr-assign", second)
+        click("#mk-explore")
+        wait("document.querySelector('.mk-extra summary')")
+        click(".mk-extra summary")
+        wait("document.querySelectorAll('.mk-candle').length===90")
+        write("#mk-headlines", f"Fictional note from {OTHER}")
+        write("#desk-question", f"Should {ADDRESS} wait?")
+        click("#desk-start")
+        dialog(ui, START)
+        assert ADDRESS in body() and OTHER in body() and "[Email]" not in body()
+        click("#close")
         feed.assert_not_called()
         news.assert_not_called()
 

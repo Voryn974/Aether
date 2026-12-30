@@ -32,16 +32,22 @@ export function createEdits() {
   };
 }
 
+export const lostEdit =
+  "Your edit to the exact prompt could not be matched to the question or notes, so it was not carried over. Edit them in the review before you continue.";
+
 // Find one labeled section of a prompt after the user edited the whole prompt,
-// so later roles start from the reviewed wording. Every prompt is still shown.
+// so later roles start from the reviewed wording. Returns null when the text
+// changed but its new wording cannot be located. Callers must stop, not guess.
 export function editedSection(sent, approved, label, value) {
-  if (!value || approved.includes(label + value)) return value;
+  if (!value) return value;
   const start = sent.indexOf(label + value);
-  if (start === -1) return value;
+  if (start === -1) return approved.includes(value) ? value : null;
   const next = sent.slice(start + label.length + value.length).slice(0, 14);
   const from = approved.indexOf(label);
   const to = !next.trim() ? approved.length : approved.indexOf(next, from + label.length);
   if (from !== -1 && to !== -1) return approved.slice(from + label.length, to).trim() || "[Removed]";
-  // The surrounding text changed too. Never bring back what the check flags.
-  return approved.includes(value) ? value : suggestRedactions(value).text;
+  return approved.includes(value) ? value : null;
 }
+
+// After a lost edit, still keep out whatever the local check can recognize.
+export const withoutFlagged = (text) => suggestRedactions(text).text;

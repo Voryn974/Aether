@@ -40,8 +40,18 @@ test("an exact prompt edit carries over only the labeled section", () => {
   // An unrelated change elsewhere leaves the section alone.
   assert.equal(section(prompt.replace("Your task", "Task")), source);
   assert.equal(section(prompt.replace(source, "")), "[Removed]");
-  // Without its label the removed address still stays out.
-  assert.equal(section("Review SOL only."), "Contact [Email] about SOL.");
+  assert.equal(section(prompt.replace(source, source + " Why?")), source + " Why?");
   const last = label + source;
   assert.equal(editedSection(last, label + "Contact A", label, source), "Contact A");
+});
+
+test("an edit that cannot be located is reported instead of undone", () => {
+  const named = prompt.replace(source, "Call Sam Rivers");
+  const section = (approved) => editedSection(named, approved, label, "Call Sam Rivers");
+  const hidden = named.replace("Sam Rivers", "[Name]");
+  assert.equal(section(hidden), "Call [Name]");
+  assert.equal(section(hidden.replace("SYNTHETIC", "Sample")), null);
+  assert.equal(section(hidden.replace(label, "")), null);
+  // The section itself is intact, so nothing was lost.
+  assert.equal(section(named.replace(label, "")), "Call Sam Rivers");
 });
