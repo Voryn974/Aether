@@ -16,6 +16,7 @@ from pathlib import Path
 from aether import __version__
 from scripts.desktop_build import PLATFORMS, ROOT, check_launch, validate
 from scripts.installers import _debian_version, _digest, _match, _run
+from tests import native_keys
 
 # Frozen at the two published, attested releases. Never run an installer
 # supplied by a moving branch, API response or dispatch argument.
@@ -210,7 +211,9 @@ def main(edition):
     with tempfile.TemporaryDirectory(prefix="aether-upgrade-") as folder:
         work = Path(folder)
         previous = [_previous(work, repo, version, edition) for version in PREVIOUS]
-        verify(work, edition, source, [*previous, candidate])
+        with native_keys.kept() as check:
+            verify(work, edition, source, [*previous, candidate])
+            check(f"{edition} upgrades and removal")
     print(f"Verified {edition} upgrades from 0.7.0 through RC1 and return to 0.7.0.")
 
 
