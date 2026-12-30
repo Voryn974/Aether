@@ -111,7 +111,7 @@ export function reviewText(original, { label = "Prompt", limit = 32768, changed 
 // Shown read-only and in full. These are the exact messages covered by the approval.
 function earlierReview(items, source) {
   if (!items.length) return hint(
-      "No earlier messages will be sent. Only recent replies from this model in the open session can be included.",
+      "No earlier messages will be sent. Only recent replies from this model can be included. In reopened chats, questions you edited during a cloud review and older saves are left out.",
     );
   const list = box(
     "shared-text shared-history stack",
