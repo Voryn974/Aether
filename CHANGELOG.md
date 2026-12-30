@@ -2,12 +2,6 @@
 
 This file tracks user-visible changes and known issues. Both editions include each change unless a section names an edition. In the app, open **Getting started → What’s new** to read the notes for your installation.
 
-## Next milestone · In development
-
-### Added
-
-- In Market desk, **Practice** offers four offline exercises with fictional prices. Start with $1,000 of pretend money, then wait, skip or confirm a simulated purchase as candles appear one at a time. If a candle reaches both your stop and your target, the exercise pauses and explains why the order is unknown. Results stay out of the paper journal. See [Practice with fictional prices](docs/market.md#practice-with-fictional-prices).
-
 ## 1.0.0 · Release candidate 2
 
 ### Before installing
@@ -32,6 +26,12 @@ This file tracks user-visible changes and known issues. Both editions include ea
 ### Known issues
 
 - Windows Setup is unsigned. macOS uses ad-hoc signing and lacks Apple notarization. See the verification guide for remaining device checks.
+
+## Next milestone · In development
+
+### Added
+
+- In Market desk, **Practice** offers four offline exercises with fictional prices. Start with $1,000 of pretend money, then wait, skip or confirm a simulated purchase as candles appear one at a time. If a candle reaches both your stop and your target, the exercise pauses and explains why the order is unknown. Results stay out of the paper journal. See [Practice with fictional prices](docs/market.md#practice-with-fictional-prices).
 
 ## 1.0.0 · Release candidate 1
 
