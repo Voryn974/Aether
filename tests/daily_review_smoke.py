@@ -4,6 +4,7 @@ import json
 import sys
 from datetime import date, timedelta
 from pathlib import Path
+from threading import Event
 from unittest.mock import patch
 
 from aether import generation
@@ -286,7 +287,30 @@ def workouts(ui):
     fill(ui, ".progression-editor [type=number]", "2.5")
     includes(ui, ".progression-preview", "Weight 50 kg")
     ui.capture("daily-progression")
-    save(ui)
+    # Hold the calendar move that follows a save. Its late completion must not
+    # replace a message in the next editor.
+    moving, release = Event(), Event()
+    dispatch = ui.app.dispatch
+
+    def delayed(name, payload):
+        if name == "planner" and "mealLinks" in payload and payload["anchor"] == day(7):
+            moving.set()
+            assert release.wait(30)
+        return dispatch(name, payload)
+
+    with patch.object(ui.app, "dispatch", delayed):
+        try:
+            save(ui)
+            ui.wait_event(moving)
+            ui.by_text("Plan progression")
+            ui.click("#dialogactions .primary")
+            includes(ui, "#dialog-status", "Already on the calendar")
+        finally:
+            release.set()
+        includes(ui, "#workouts", "1 planned")
+    assert ui.js("document.querySelector('#dialog-status').textContent").startswith("Already")
+    ui.by_text("Cancel")
+    closed(ui)
     planned = sorted(
         (row for row in records(ui, "workout") if not row["done"]), key=lambda row: row["day"]
     )
