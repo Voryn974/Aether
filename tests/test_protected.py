@@ -310,12 +310,17 @@ except (OSError, ValueError):
         app.instructions.save(rules)
         if FULL:
             app.planner.save([{"kind": "water", "day": "2026-01-02", "ml": 250}])
+        menu = {"assistant": {"order": ["studio", "chat"], "hidden": ["studio"]}}
+        app.menu.save(menu)
         session.lock()
         session.submit(
             "profile-create",
             dict(confirm=True, copyStandard=True, label="Copy", password=self.password),
         )
         self.assertEqual(session.app.instructions.read(), rules)
+        self.assertEqual(session.app.menu.read(), menu)
+        session.app.menu.reset()
+        self.assertEqual(session.app.menu.read(), {})
         session.app.instructions.reset()
         self.assertFalse(session.app.instructions.read()["enabled"])
         if FULL:

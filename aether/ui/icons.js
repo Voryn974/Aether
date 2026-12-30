@@ -54,6 +54,7 @@ const strokes = {
   wave: "M3 10v4m4.5-9v14M12 2v20m4.5-15v10M21 9v6",
   send: "M12 20V4M5 11l7-7 7 7",
   down: "m6 9 6 6 6-6",
+  up: "m6 15 6-6 6 6",
   right: "m9 6 6 6-6 6",
   back: "M20 12H4m7-7-7 7 7 7",
   download: "M12 3v12m-5-5 5 5 5-5M4 16v3q0 2 2 2h12q2 0 2-2v-3",

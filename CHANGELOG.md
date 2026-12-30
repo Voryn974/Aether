@@ -17,8 +17,10 @@ This file tracks user-visible changes and known issues. Both editions include ea
 - Both candidate and stable release checklists include the downloadable changelog in the SHA-256 list and the GitHub build attestation.
 - In Assistant, a notice marks a reply that a model cut off at its length limit. It covers OpenAI, Claude, Gemini, llama.cpp, Ollama and LM Studio, and stays with chats saved in a protected profile. If a model reaches the limit before writing any answer, the error says so.
 - Committee, Agents, Inbox, Obsidian, Market desk and Voice show the same notice. Copied or saved Market desk replies and reports say which replies were cut off. Project transfers carry the notice in a form earlier versions can still open.
+- Choose **Customize menu** beside the Aether name to pick which pages the menu shows and drag them into the order you want. Arrow buttons do the same from the keyboard. The choice is saved for each profile, and hidden pages still open from Search.
 <!-- full:start -->
 - In Full, briefings and Journal answers show the notice. If a meal plan or another drafted list is cut off, Aether explains why it could not be used and returns you to the request.
+- In Full, customize the narrow daily menu and the Assistant sidebar separately. You can add Projects, Agents, Inbox, Obsidian, Market desk and Usage to the daily menu. Its standard buttons now all fit on shorter windows.
 <!-- full:end -->
 
 ### Fixed

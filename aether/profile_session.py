@@ -45,7 +45,7 @@ def _standard_copy(app):
     # Model weights, keyrings and connected services are outside this snapshot.
     result = {
         store.name: store.read()
-        for store in (app.appearance, app.instructions, app.groups, app.paper)
+        for store in (app.appearance, app.menu, app.instructions, app.groups, app.paper)
     }
     if FULL:
         result["planner.json"] = app.planner.snapshot()
