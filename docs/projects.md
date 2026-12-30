@@ -56,4 +56,4 @@ Open the memory to edit it or change where it is available. **Forget memory** re
 
 Each session or protected profile supports 16 projects, 24 notes or snapshots per project and 64 approved memories in total. Names use up to 64 characters, briefs up to 2,400 and memories up to 800. Each note or snapshot holds at most 32 KiB of UTF-8 text. All records share 256 KiB including their metadata. A Studio handoff accepts up to 4,000 characters.
 
-The complete prompt, including references and response instructions, must fit 6,000 characters for the managed GGUF runtime or 32,768 for other chat providers. Shorten a copy or select fewer references if needed. The model may have a smaller token limit.
+The complete prompt, including references and response instructions, must fit 32,768 characters. The managed GGUF runtime allows 6,000 by default and more with a [longer context](models.md#context-and-answer-length). Shorten a copy or select fewer references if needed. The model may have a smaller token limit.

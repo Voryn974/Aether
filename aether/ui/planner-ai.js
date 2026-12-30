@@ -1,6 +1,7 @@
 import { makeEffort } from "./effort.js";
 import { releaseApprovals } from "./sharing.js";
-import { approveMembers, createRun, getMembers, promptLimit } from "./members.js";
+import { approveMembers, createRun, getMembers } from "./members.js";
+import { promptLimit } from "./chat-limits.js";
 // Only an explicit submit sends the displayed request to one chosen provider.
 // Model output is never a command. Select known fields and review them before writing.
 import {
@@ -18,6 +19,7 @@ import {
   modal,
   closeModal,
   commitButton,
+  longerAnswers,
 } from "./kit.js";
 import { round } from "./dates.js";
 
@@ -52,16 +54,20 @@ export function modelForm(
   const preview = make("pre");
   const warning = hint("");
   warning.classList.add("warn");
+  const limit = () => {
+    const chosen = installed?.find((m) => m.id === model.value);
+    return promptLimit(chosen || { provider: which.value }, chosen ? null : ctx.state.running);
+  };
   const limitMessage = () =>
     "Shorten the request or custom instructions to fit " +
-    promptLimit(which.value).toLocaleString() +
+    limit().toLocaleString() +
     " characters.";
   const request = make("details", "model-request", make("summary", "", "Review exact prompt"), preview);
   const build = () => {
     warning.hidden = true;
     try {
       preview.textContent = ctx.prepare(prompt(), "chat", !ctx.provider(which.value)?.local);
-      if (preview.textContent.length > promptLimit(which.value)) {
+      if (preview.textContent.length > limit()) {
         warning.textContent = limitMessage();
         warning.hidden = false;
       }
@@ -95,7 +101,7 @@ export function modelForm(
     const target = { provider: id, model: model.value, effort: effort.value(), prepared: true };
     if (!p || !target.model) return toast("Select an available model.");
     const text = ctx.prepare(raw, "chat", !p.local);
-    if (text.length > promptLimit(id)) return toast(limitMessage());
+    if (text.length > limit()) return toast(limitMessage());
     const d = $("dialog");
     // A different downloaded model runs in a temporary worker. Only the
     // already-tested foreground worker can use the direct streaming route.
@@ -192,7 +198,8 @@ export function modelForm(
         // A list that ends early cannot be read, so say why instead of blaming its format.
         toast(
           structured && answer?.truncated
-            ? "The draft was cut off at the length limit. Ask for less at once or use a different model."
+            ? "The draft was cut off at the length limit. Ask for less at once or use a different model." +
+                longerAnswers(id)
             : e.message,
         );
       }

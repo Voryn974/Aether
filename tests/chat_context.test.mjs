@@ -40,6 +40,16 @@ test("Earlier turns keep their order and stop at the turn and length limits", ()
   assert.deepEqual(contents(earlierMessages(turns, cloud, { cloud: true, limit: 9 })), ["Q6", "A6", "Q7", "A7"]);
 });
 
+test("An earlier message the local request cannot carry ends the history", () => {
+  const long = "x".repeat(32769);
+  for (const middle of [turn("Long answer", answer(device, long)), turn(long, answer(device, "Reply"))]) {
+    const turns = [turn("Q1", answer(device, "A1")), middle, turn("Q3", answer(device, "A3"))];
+    assert.deepEqual(contents(earlierMessages(turns, device, { limit: 126000 })), ["Q3", "A3"]);
+  }
+  const fits = [turn("Q", answer(device, long.slice(1)))];
+  assert.equal(earlierMessages(fits, device).length, 2);
+});
+
 test("Only an edited review replaces the visible message", () => {
   const complete = "Rules\n\nCurrent request\n\nHello";
   assert.equal(approvedQuestion("Hello", complete, complete), "Hello");

@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
-from . import generation, models
+from . import chat_limits, generation, models
 from .genio import COMMITTEE_LIMIT, Call, GenerationError
 
 
@@ -30,16 +30,19 @@ class Committee:
             or len(set(ids)) != len(ids)
         ):
             raise ValueError("Select distinct installed chat models.")
-        required = {}
+        limits = {}
         for uid in ids:
-            item, _ = self.hub._installed(uid)
+            item, path = self.hub._installed(uid)
             if item.category != "gguf" or item.kind != "chat":
                 raise ValueError("Only standalone GGUF chat models can join a committee.")
-            required[uid] = models.chat_memory(item.size)
+            limits[uid] = self.hub.chat_limits(item, path)
+        required = {uid: row["bytes"] for uid, row in limits.items()}
         available, safe = budget()
         current = self.hub.running()
         running = current["id"] if current else ""
         reuse = bool(current and current["status"] == "tested" and ids == [running])
+        if reuse:
+            limits[running] = current.get("limits") or chat_limits.DEFAULT
         cores = models.cpu_capacity()
         slots = min(cores, COMMITTEE_LIMIT)
         needed = sum(required.values())
@@ -50,6 +53,10 @@ class Committee:
             "budget": safe,
             "needed": needed,
             "needs": required,
+            "limits": {
+                uid: {key: row[key] for key in ("context", "answer", "prompt")}
+                for uid, row in limits.items()
+            },
             "parallel": parallel,
             "sequential": not too_large,
             "tooLarge": too_large,
@@ -119,7 +126,14 @@ class Committee:
                 call = Call("llama", runtime.local_key(), cancelled=cancelled, worker=slot)
                 text = prompt[uid] if isinstance(prompt, dict) else prompt
                 result.update(
-                    generation._local_chat(call, "aether-local", text, [], structured=structured)
+                    generation._local_chat(
+                        call,
+                        "aether-local",
+                        text,
+                        [],
+                        structured=structured,
+                        limits=plan["limits"][uid],
+                    )
                 )
             except (GenerationError, ValueError, RuntimeError) as exc:
                 result["error"] = str(exc)[:280] or "Local model could not answer."

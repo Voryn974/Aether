@@ -30,7 +30,8 @@ import { icon } from "./icons.js";
 import { agentTasks } from "./agent-tasks.js";
 import { releaseApprovals } from "./sharing.js";
 import { makeEffort } from "./effort.js";
-import { approveMembers, createRun, getMembers, promptLimit } from "./members.js";
+import { approveMembers, createRun, getMembers } from "./members.js";
+import { promptLimit } from "./chat-limits.js";
 
 const templates = [
   ["Planner", "Break the task into practical steps. Highlight dependencies, constraints and decisions."],
@@ -878,6 +879,7 @@ export function initAgents(ctx) {
       item.response = answer.text.slice(0, 64000);
       item.shortened = answer.text.length > 64000;
       item.truncated = answer.truncated === true;
+      item.responseProvider = target.provider;
       // Preserve the reviewed edit as the sent copy, without replacing the
       // original task that determines when this response is out of date.
       item.submitted = text;
@@ -939,10 +941,7 @@ export function initAgents(ctx) {
     const prompt = make("details", "ag-prompt", make("summary", "", "Review exact prompt"), exact);
     const brief = para(item.brief);
     brief.className = "ag-brief";
-    const max = promptLimit(item.target?.provider);
-    const over = hint(
-      "Shorten the task or custom instructions to fit " + max.toLocaleString() + " characters.",
-    );
+    const over = hint("");
     over.classList.add("warn");
     const noteButton = btn("Obsidian note", "crystal", () => ctx.addNote(task), "subtle");
     noteButton.id = "ag-context-note";
@@ -972,7 +971,14 @@ export function initAgents(ctx) {
     const draftTitle = title("");
     draftTitle.id = "ag-draft-title";
     function validate() {
+      const id = item.target?.localId;
+      const max = promptLimit(
+        { ...item.target, promptLimit: downloaded(id)?.promptLimit },
+        id === activeId() ? ctx.state.running : null,
+      );
       over.hidden = exact.textContent.length <= max;
+      over.textContent =
+        "Shorten the task or custom instructions to fit " + max.toLocaleString() + " characters.";
       saveTask.disabled = !!item.job || !item.task.trim();
       submit.disabled = !item.job && (!item.task.trim() || !allowed || !over.hidden);
       const phase = status(item);
@@ -1099,7 +1105,7 @@ export function initAgents(ctx) {
         row(draftTitle, spacer(), projectButton(answer, "draft"), copy),
         source,
         answer,
-        item.truncated ? cutOffNotice() : null,
+        item.truncated ? cutOffNotice(item.responseProvider) : null,
         hint(
           item.shortened
             ? "Showing the first 64,000 characters. Select a shorter passage to save or share."

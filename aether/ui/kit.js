@@ -74,8 +74,16 @@ function notice(text, glyph = "shield", cls = "") {
   return box("notice " + cls, icon(glyph), box("grow", text));
 }
 // Every tool that shows a model reply uses this when a length limit ended it early.
-function cutOffNotice(text = "This reply was cut off at the length limit and is incomplete.") {
-  return notice(text, "help", "warn truncated");
+// Only downloaded models have an answer length the user can raise.
+const longerAnswers = (provider) =>
+  provider === "llama"
+    ? " You can also allow longer answers for this model in Model library → Installed → Context and answer length."
+    : "";
+function cutOffNotice(
+  provider = "",
+  text = "This reply was cut off at the length limit and is incomplete.",
+) {
+  return notice(text + longerAnswers(provider), "help", "warn truncated");
 }
 const cutOffMark = "[This reply was cut off at the length limit and is incomplete.]";
 let toastTimer;
@@ -173,6 +181,7 @@ export {
   notice,
   cutOffNotice,
   cutOffMark,
+  longerAnswers,
   toast,
   problem,
   modal,

@@ -230,6 +230,9 @@ def main(capture_dir=None):
         assert visits[0][:2] == (ids, "sequential") and len(sends) == 2
         assert j("document.querySelectorAll('.cm-card').length") == 4
         assert j("document.querySelectorAll('.cm-card .notice.truncated').length") == 1
+        assert "allow longer answers" in j(
+            "document.querySelector('.cm-card .notice.truncated').textContent"
+        )
         ui.capture("committee-answers")
         ui.check_size()
         with patch.dict(by_id[ids[0]], size=9 << 30):

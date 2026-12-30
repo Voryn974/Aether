@@ -429,7 +429,7 @@ export function initResearch(ctx, desk, { defaults, visible, inspect }) {
           )
         : null,
       response,
-      post.truncated ? cutOffNotice() : null,
+      post.truncated ? cutOffNotice(post.provider) : null,
     );
   }
   function result(round, latest) {

@@ -23,7 +23,8 @@ import {
   cutOffNotice,
 } from "./kit.js";
 import { icon } from "./icons.js";
-import { getMembers, planText, approveMembers, createRun, promptLimit } from "./members.js";
+import { getMembers, planText, approveMembers, createRun } from "./members.js";
+import { promptLimit } from "./chat-limits.js";
 import { releaseApprovals } from "./sharing.js";
 
 import { initBudget } from "./budget.js";
@@ -259,14 +260,13 @@ export function initCommittee(ctx) {
       const targets = selected(),
         text = question.trim();
       // A round has just two prompt variants, even with many cloud members.
-      const sample = [targets.find((m) => m.local), targets.find((m) => !m.local)];
-      const over = sample.find(
-        (m) => m && ctx.prepare(text, "chat", !m.local).length > promptLimit(m.provider),
-      );
+      const smallest = targets.filter((m) => m.local).sort((a, b) => promptLimit(a) - promptLimit(b))[0];
+      const sample = [smallest, targets.find((m) => !m.local)];
+      const over = sample.find((m) => m && ctx.prepare(text, "chat", !m.local).length > promptLimit(m));
       lengthWarning.hidden = !over;
       lengthWarning.textContent = over
         ? "Shorten the question or custom instructions to fit " +
-          promptLimit(over.provider).toLocaleString() +
+          promptLimit(over).toLocaleString() +
           " characters."
         : "";
       runBtn.disabled = busy || !text || !targets.length || !!over;
@@ -553,7 +553,7 @@ export function initCommittee(ctx) {
             item.text ? tool("Copy response", "copy", () => ctx.copy(item.text)) : null,
           ),
           text,
-          item.truncated ? cutOffNotice() : null,
+          item.truncated ? cutOffNotice(conceal ? "" : m.provider) : null,
           item.text
             ? box(
                 "row wrap cm-card-actions",
@@ -630,6 +630,7 @@ export function initCommittee(ctx) {
             field(chosen === "combined" ? "Refined answer" : "Chosen answer", final),
             finalCut
               ? cutOffNotice(
+                  "",
                   "The model’s reply was cut off at the length limit. Complete this answer before you use it.",
                 )
               : null,
@@ -680,7 +681,7 @@ export function initCommittee(ctx) {
     );
     const update = () => {
       const m = chosenModel();
-      const max = promptLimit(m.provider);
+      const max = promptLimit(m);
       const prompt = ctx.prepare(editor.value.trim(), "chat", !m.local);
       const size = prompt.length;
       estimate.replaceChildren(budget.preview([{ member: m, prompt }], false).node);
@@ -818,7 +819,7 @@ export function initCommittee(ctx) {
             if (item.node && !conceal) {
               item.node.textContent = item.text || item.error;
               item.node.className = item.error ? "bad" : "cm-answer";
-              if (item.truncated) item.node.after(cutOffNotice());
+              if (item.truncated) item.node.after(cutOffNotice(m.provider));
             }
           }
         },
