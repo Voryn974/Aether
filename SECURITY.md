@@ -68,7 +68,7 @@ Both editions share `~/.aether` under the current user’s home folder (`%USERPR
 | `instructions.json` | Saved custom instructions and where they apply |
 | `committees.json` | Saved model groups and configuration |
 | `paper-journal.json` | Saved paper simulations and notes |
-| `models/` or the folder passed with `--models` | Downloaded and imported weights, verification metadata and `aether_paths.yaml` containing the library path |
+| `models/` or the folder passed with `--models` | Downloaded and imported weights, verification metadata, `aether_paths.yaml` containing the library path and `chat-limits.json` with the context and answer length chosen for each model |
 
 <!-- full:start -->
 Full also stores planner entries, health data, goals, imported activity, workouts, recipes and journal content in `planner.sqlite3`. Database side files can exist while in use. Nutrition label recognition runs locally. Review estimates before saving or including health information in an AI request. Companion exports remain wherever you save them.

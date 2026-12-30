@@ -1929,7 +1929,14 @@ class ModelHub:
                         proc = subprocess.Popen(
                             args,
                             cwd=executable.parent,
-                            env=_environment(),
+                            env={
+                                **_environment(),
+                                # Otherwise the server copies earlier prompts to RAM,
+                                # up to 8 GiB beyond the reviewed estimate. Older
+                                # versions ignore these variables.
+                                "LLAMA_ARG_CACHE_RAM": "0",
+                                "LLAMA_ARG_CTX_CHECKPOINTS": "0",
+                            },
                             shell=False,
                             stdin=subprocess.DEVNULL,
                             stdout=subprocess.DEVNULL,

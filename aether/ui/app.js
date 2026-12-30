@@ -1156,7 +1156,8 @@ function history(chat, t, length) {
     );
     if (!a) continue;
     remaining -= turn.prompt.length + a.text.length;
-    if (remaining < 0) break;
+    // The backend accepts up to 32,768 characters in each earlier message.
+    if (remaining < 0 || Math.max(turn.prompt.length, a.text.length) > 32768) break;
     items.unshift({ role: "user", content: turn.prompt }, { role: "assistant", content: a.text });
   }
   return items;
@@ -1904,13 +1905,15 @@ function meter(ctrl) {
   };
   return outer;
 }
-async function libraryOp(action, data, destination = "browse") {
+async function libraryOp(action, data, destination = "browse", prepare = null) {
   if (transfer || libraryHealth.busy()) return toast("Wait for the current operation first.");
   const session = epoch,
     ctrl = { download: action === "download" };
   transfer = ctrl;
   drawLibrary();
   try {
+    await prepare?.();
+    if (session !== epoch || ctrl.stop) return;
     const answer = await jobsFor("library")(action, data, ctrl, (res) => ctrl.update?.(res));
     if (session !== epoch) return;
     if (action === "checkpoint-import") {
@@ -2178,10 +2181,8 @@ function fileCard(item, installed = false, plan = null) {
                 ),
                 "Start & test",
               )
-            ) {
-              await limits.save();
-              libraryOp("start", { id: item.id, confirm: item.id });
-            }
+            )
+              libraryOp("start", { id: item.id, confirm: item.id }, "browse", limits.save);
           },
           "primary",
         );

@@ -228,24 +228,33 @@ export function initLibraryHealth(ctx) {
     const chosen = () => choices.find((choice) => choice.context === Number(context.value));
     function update(wanted) {
       const { answers, bytes } = chosen();
-      const { budget } = ctx.library().resources;
+      const { resources, hardware } = ctx.library();
+      const budget = resources.budget;
+      const known = Number.isFinite(hardware.available);
       options(
         answer,
         answers.map((n) => label(n, 512)),
         String(answerFor(chosen(), wanted)),
       );
+      const over = known && bytes > budget;
       detail.textContent =
-        "Estimated RAM " +
+        "Answers up to " +
+        Number(answer.value).toLocaleString() +
+        " tokens · Estimated RAM " +
         format(bytes) +
-        " · Budget " +
-        format(budget) +
-        (bytes > budget ? ". Choose a shorter context or free memory first." : "");
-      detail.classList.toggle("warn", bytes > budget);
+        " · " +
+        (known ? "Budget " + format(budget) : "Available memory could not be measured") +
+        (!over
+          ? ""
+          : context.value === "2048"
+            ? ". Free memory first."
+            : ". Choose a shorter context or free memory first.");
+      detail.classList.toggle("warn", over);
     }
     // Remember the preferred answer length while comparing contexts.
     let wanted = item.limits.answer;
     context.onchange = () => update(wanted);
-    answer.onchange = () => (wanted = Number(answer.value));
+    answer.onchange = () => update((wanted = Number(answer.value)));
     update(wanted);
     return {
       node: stack(
@@ -272,9 +281,12 @@ export function initLibraryHealth(ctx) {
   function limitsDialog(item) {
     if (ctx.busy() || current) return toast("Finish the current operation first.");
     const fields = limitFields(item);
+    const ticket = generation;
     const save = commitButton("Save", "check", async () => {
       await fields.save();
-      closeModal();
+      if (ticket !== generation) return;
+      // A slow save must not close a dialog opened in the meantime.
+      if (fields.node.isConnected) closeModal();
       ctx.redraw();
       toast("Saved for this model’s next start.");
     });

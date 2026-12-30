@@ -177,6 +177,8 @@ class WorkspaceLimitTests(unittest.TestCase):
             spawn.return_value.poll.return_value = None
             self.hub.start(self.uid)
         self.addCleanup(self.hub.stop)
+        # The server's own prompt cache would grow past the reviewed estimate.
+        self.assertEqual(spawn.call_args.kwargs["env"]["LLAMA_ARG_CACHE_RAM"], "0")
         args = spawn.call_args.args[0]
         return int(args[args.index("--ctx-size") + 1])
 

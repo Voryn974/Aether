@@ -16,6 +16,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Fixed
 
+- The managed chat server no longer keeps copies of earlier prompts in RAM. They could use up to 8 GiB beyond the memory estimate.
 - In Assistant, choosing a replacement attachment immediately retires the previous file. Sending waits for the new file to finish loading. A failed or canceled read leaves the message editable.
 
 ### Known issues

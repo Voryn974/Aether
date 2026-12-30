@@ -5,10 +5,12 @@ import sys
 from pathlib import Path
 from unittest.mock import patch
 
+from PySide6.QtTest import QTest
+
 from aether import chat_limits, models
 from aether.genio import Call
 
-from .desktop_case import desktop_case
+from .desktop_case import desktop_case, hold_reply
 from .instructions_smoke import choose
 from .test_chat_limits import TOKEN_BYTES, gguf
 from .test_library_health import install
@@ -21,7 +23,8 @@ def main():
 
     def reply(call, path, body, **kwargs):
         requests.append((body, kwargs))
-        return {"choices": [{"message": {"content": "A longer reply."}}]}
+        text = "x" * 33000 if len(requests) == 2 else "A longer reply."
+        return {"choices": [{"message": {"content": text}}]}
 
     with (
         patch.object(models, "_memory", return_value=(16 * GIB, 10 * GIB)) as memory,
@@ -96,6 +99,35 @@ def main():
             ui.wait(card(item.id) + ".innerText.includes('16,384 context · 4,096 answer tokens')")
             assert "16,384-token" in ui.js(card(item.id) + ".innerText")
 
+            # A slow save leaves a newer dialog open.
+            press(item.id, "Context and answer length")
+            choose(ui, "[name=chatContext]", "8192")
+            with hold_reply(ui, "chat-limits") as saved:
+                ui.by_text("Save")
+                ui.wait_event(saved)
+                ui.click("#close")
+                press(plain.id, "Context and answer length")
+            ui.wait(card(item.id) + ".innerText.includes('8,192 context')")
+            assert ui.js(dialog + "?.innerText.includes('Plain-chat')")
+            ui.by_text("Cancel")
+
+            # Ending the session while the limits are saved never starts the model.
+            press(item.id, "Start & test")
+            choose(ui, "[name=chatContext]", "16384")
+            choose(ui, "[name=chatAnswer]", "4096")
+            with hold_reply(ui, "chat-limits") as saved:
+                ui.click("#dialogactions .primary")
+                ui.wait_event(saved)
+                ui.js("document.querySelector('#privacy').click()")
+                ui.by_text("Clear session")
+                ui.click("#dialogactions .danger")
+                ui.wait("!document.querySelector('#dialog').open")
+            QTest.qWait(500)
+            assert loaded is None
+            ui.click("#models")
+            ui.by_text("Installed (2)")
+            ui.wait(card(item.id) + "?.innerText.includes('16,384 context')")
+
             # Low memory is visible before starting. The dialog opens on the saved choice.
             memory.return_value = (16 * GIB, GIB)
             ui.click("[title='Refresh hardware']")
@@ -128,6 +160,11 @@ def main():
             # The earlier turn is far beyond the previous 3,800-character history.
             assert len(second["messages"]) == 3
             assert options["timeout"] > 600
+            # An answer beyond the per-message limit is left out of later requests.
+            ui.write("#prompt", "Still working?")
+            ui.click("#send")
+            ui.wait("document.querySelectorAll('.turn .prose').length === 3", 15)
+            assert len(requests[2][0]["messages"]) == 1
 
 
 if __name__ == "__main__":
