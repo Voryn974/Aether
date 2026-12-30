@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 import threading
+import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 
@@ -21,6 +22,13 @@ _KEEP = timedelta(days=30)
 _LIMIT = 1000
 _ID = re.compile("[0-9a-f]{32}")
 _UNREADABLE = "Saved reminders are unreadable. Your calendar is unchanged. Back up and remove reminders.json from Aether’s data folder."
+
+
+def local_now() -> datetime:
+    """Read the wall clock in the current time zone, which can change while Aether runs."""
+    if hasattr(time, "tzset"):
+        time.tzset()
+    return datetime.now()
 
 
 def _stamp(value: datetime) -> str:
@@ -142,7 +150,7 @@ class Reminders:
         """Refresh the times the desktop waits for, without any event text."""
         items = data["items"]
         events = self._events(items) if events is None else events
-        now = datetime.now()
+        now = local_now()
         due, upcoming = [], []
         for uid, item in items.items():
             event = events.get(uid)
@@ -175,7 +183,7 @@ class Reminders:
             data = self.store.read()
             change(data)
             events = self._events(data["items"])
-            cutoff = datetime.now() - _KEEP
+            cutoff = local_now() - _KEEP
             for uid, item in list(data["items"].items()):
                 due = _due(events.get(uid), item["lead"])
                 again = _parse(item["again"]) if item["again"] else due
@@ -217,7 +225,7 @@ class Reminders:
         saved = self._planner.save(entries, previous=previous)
 
         def assign(data):
-            now = datetime.now()
+            now = local_now()
             for event, lead in zip(saved, leads, strict=True):
                 uid = event["id"]
                 item = data["items"].pop(uid, None)
@@ -250,7 +258,7 @@ class Reminders:
 
         def change(data):
             # Round up, so a ten minute snooze never ends early.
-            again = datetime.now() + SNOOZE + timedelta(seconds=59)
+            again = local_now() + SNOOZE + timedelta(seconds=59)
             for row in rows:
                 item, event = data["items"].get(row["id"]), events.get(row["id"])
                 at = _next(event, item) if item and event else None

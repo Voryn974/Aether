@@ -38,6 +38,8 @@ export function clock(time) {
   const [h, m] = time.split(":").map(Number);
   return (h % 12 || 12) + ":" + pad(m) + (h < 12 ? " AM" : " PM");
 }
+// Minutes before an event, matching LEADS in reminders.py.
+export const reminderLeads = [0, 5, 10, 15, 30, 60, 120, 1440];
 // Subtract on the wall clock, as the desktop does, so a daylight saving change
 // between the reminder and the event cannot shift it by an hour.
 export function dueAt({ day, time }, lead) {

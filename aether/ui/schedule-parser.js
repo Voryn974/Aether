@@ -1,6 +1,6 @@
 // Offline quick entry. The selected civil day anchors every explicit relative date.
 // A date on one task carries forward until the next explicit date.
-import { dateOf, iso, shift, validDay } from "./dates.js";
+import { dateOf, iso, reminderLeads, shift, validDay } from "./dates.js";
 
 const weekdays = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 const months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
@@ -261,27 +261,75 @@ function takeTime(text) {
   return { text: time ? title.replace(evening, " ") : title, time, end };
 }
 
-// “Remind me at 5pm to call” names the time first. Move it behind the task.
-function taskFirst(text) {
+// “Remind me at 5pm to call” names the time first. Move it behind the task, but only
+// when nothing except a time or date comes before “to”.
+function taskFirst(text, base) {
   const match = /^((?:please\s+)?remind me)\s+(?!to\b)(.+?)\s+to\s+(.+)$/i.exec(text);
-  return match ? match[1] + " to " + match[3] + " " + match[2] : text;
+  if (!match) return text;
+  try {
+    const { text: rest } = takeDate(takeRepeat(match[2]).text, base, base);
+    if (/[^\s,]/.test(takeTime(rest).text)) return text;
+  } catch {
+    return text; // The same words are read again below, with their own message.
+  }
+  return match[1] + " to " + match[3] + " " + match[2];
+}
+
+const numbers = {
+  a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9,
+  ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, forty: 40, "forty-five": 45,
+  "forty five": 45, fifty: 50, sixty: 60, ninety: 90,
+};
+const amount =
+  "(?:\\d{1,4}(?:\\.\\d+)?|" + Object.keys(numbers).sort((a, b) => b.length - a.length).join("|") + ")";
+const hourUnit = "(?:hours?|hrs?|h)\\b";
+const minuteUnit = "(?:minutes?|mins?)\\b";
+const span =
+  "(?:(half)\\s+an?\\s+hour\\b|(" + amount + ")(\\s+and\\s+a\\s+half)?\\s*" + hourUnit +
+  "(?:(\\s+and\\s+a\\s+half\\b)|(?:\\s+and)?\\s+(" + amount + ")\\s*" + minuteUnit + ")?" +
+  "|(" + amount + ")\\s*" + minuteUnit + "|(" + amount + "|the)\\s+days?\\b)";
+const count = (word) => numbers[word.toLowerCase()] ?? Number(word);
+function spanMinutes([, half, hours, halfBefore, halfAfter, extra, minutes, days]) {
+  if (half) return 30;
+  if (days) return (/^the$/i.test(days) ? 1 : count(days)) * 1440;
+  if (minutes) return count(minutes);
+  return (count(hours) + (halfBefore || halfAfter ? 0.5 : 0)) * 60 + (extra ? count(extra) : 0);
+}
+// “10 minutes before my 3pm meeting” asks for an early alert, not a 3pm one.
+const early = new RegExp("^((?:please\\s+)?remind me)\\s+" + span + "\\s+before\\s+", "i");
+const anyEarly = new RegExp(
+  "\\b(?:minutes?|mins?|hours?|hrs?|days?|weeks?)\\s+(?:before|early|earlier|ahead|prior|beforehand)\\b",
+  "i",
+);
+function takeLead(text) {
+  const match = early.exec(text);
+  if (!match) {
+    if (anyEarly.test(text))
+      throw Error("Start with how early to alert, such as “remind me 10 minutes before my 3pm meeting”.");
+    return { text, lead: 0 };
+  }
+  const lead = spanMinutes([match[0], ...match.slice(2)]);
+  if (!reminderLeads.includes(lead))
+    throw Error("Reminders can alert 5, 10, 15 or 30 minutes, 1 or 2 hours, or 1 day before.");
+  return { text: match[1] + " about " + text.slice(match[0].length), lead };
 }
 // “In 20 minutes” counts from the clock, even when another day is selected. Round
 // up to the next whole minute so the time cannot pass while it is being reviewed.
-const soon = /\bin\s+(an?|half an|\d{1,3})\s*(minutes?|mins?|hours?|hrs?)\b/i;
+const soon = new RegExp("\\bin\\s+" + span, "i");
+const vagueSoon = /\bin\s+(?:[\w.-]+\s+){0,4}?(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)\b/i;
 function takeSoon(text, now) {
   const match = soon.exec(text);
-  if (!match) return { text };
-  const word = match[1].toLowerCase();
-  const count = word === "half an" ? 0.5 : /^an?$/.test(word) ? 1 : Number(word);
-  const minutes = count * (/^h/i.test(match[2]) ? 60 : 1);
-  if (!Number.isInteger(minutes) || !minutes) throw Error("Check the time. Try “in 20 minutes”.");
+  // Days have no clock time. The date rules read “in 3 days”.
+  const found = match && !match[7];
+  const rest = found
+    ? text.slice(0, match.index) + " " + text.slice(match.index + match[0].length)
+    : text;
+  const minutes = found ? spanMinutes(match) : 0;
+  if (vagueSoon.test(rest) || (found && !(minutes >= 1)))
+    throw Error("Check the time. Try “in 20 minutes” or “in 1 hour 30 minutes”.");
+  if (!found) return { text };
   const at = new Date(Math.ceil((now.getTime() + minutes * 60000) / 60000) * 60000);
-  return {
-    text: text.slice(0, match.index) + " " + text.slice(match.index + match[0].length),
-    day: iso(at),
-    time: pad(at.getHours()) + ":" + pad(at.getMinutes()),
-  };
+  return { text: rest, day: iso(at), time: pad(at.getHours()) + ":" + pad(at.getMinutes()) };
 }
 
 function parseTask(text, base, previous) {
@@ -348,7 +396,12 @@ export function parseEvents(text, base, now = new Date()) {
     // “Remind me to” covers the tasks after it until another command starts one.
     if (wantsReminder(raw)) remind = true;
     else if (/^(?:please )?(?:schedule\b|add\b|event:|task:)/i.test(raw)) remind = false;
-    const found = remind ? takeSoon(taskFirst(raw), now) : { text: raw };
+    const early = remind ? takeLead(raw) : { text: raw };
+    const found = remind ? takeSoon(early.text, now) : { text: raw };
+    if (remind) {
+      found.lead = early.lead;
+      found.text = taskFirst(found.text.replace(/\s+/g, " ").trim(), base);
+    }
     const clause = found.text.replace(/\s+/g, " ").trim();
     // Check before splitting, so “every Monday and Friday” stays in one piece.
     // A repeat that opens a clause also covers its other tasks.
@@ -386,7 +439,7 @@ export function parseEvents(text, base, now = new Date()) {
     if (sharedRepeats.has(index)) item.repeat = sharedRepeats.get(index);
     if (reminders.has(index)) {
       const at = reminders.get(index);
-      item.remind = 0;
+      item.remind = at.lead;
       if (at.time) {
         if (item.time || item.repeat || hasDay(task))
           throw Error("Use one time for this reminder, such as “in 20 minutes” or “at 5pm”.");

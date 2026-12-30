@@ -9,12 +9,13 @@ from __future__ import annotations
 import json
 import threading
 import time
-from datetime import datetime
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 from shiboken6 import isValid
+
+from .reminders import local_now
 
 _TICK = 5000
 # Also notice changes made by another copy of Aether using Standard.
@@ -104,7 +105,7 @@ class ReminderAlerts(QObject):
             if not session.locked:
                 self._until = None
                 self.dismiss()
-        now = datetime.now()
+        now = local_now()
         # Times up to here were handled. Follow a clock that was set back.
         until = self._until = min(self._until or now, now)
         if session.locked:

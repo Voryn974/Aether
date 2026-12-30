@@ -47,7 +47,7 @@ When a reminder is due, a panel in the Aether window names the event. It stays u
 | Aether was closed, or restarted and still at the profile picker | Nothing alerts. Reminders missed in the last 7 days are listed when you open that workspace. Older ones are dropped. |
 | You move, complete or delete the event | The reminder follows the new time, stays quiet while the event is complete, or is removed. |
 
-Reminders cannot wake a computer, start Aether, reach your phone or alert for a workspace that is not open. Alerts can arrive a few seconds after the minute. They follow the computer’s local clock, so a 9 AM event alerts at 9 AM wherever the clock is set. Do not rely on them for medication, emergencies or anything where a missed alert would cause harm.
+Reminders cannot wake a computer, start Aether, reach your phone or alert for a workspace that is not open. Alerts can arrive a few seconds after the minute. They follow the computer’s local clock, so a 9 AM event alerts at 9 AM local time. If you change the time zone while Aether is open, restart it so the calendar and quick entry follow too. Do not rely on them for medication, emergencies or anything where a missed alert would cause harm.
 
 Use **Calendar → Reminders** to see what is coming up and send a test notification. If the test does not appear, check notification permission and focus or do-not-disturb settings in your system. Some Linux desktops, including GNOME without a tray extension, do not offer notifications to Aether. The panel in the window still works there.
 

@@ -1,8 +1,10 @@
 """Reminder timing, storage and privacy, using temporary planners and invented events."""
 
 import json
+import os
 import secrets
 import tempfile
+import time
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -124,6 +126,16 @@ class ReminderTests(unittest.TestCase):
         self.save(saved, remind=[None])
         self.assertEqual(self.planner.reminders.alarms, ())
         self.assertEqual(handle(self.planner, "planner", window)["reminders"], {})
+
+    @unittest.skipUnless(hasattr(time, "tzset"), "This system has no tzset")
+    def test_a_time_zone_change_is_followed_without_a_restart(self):
+        self.addCleanup(time.tzset)
+        clock = patch.object(reminders, "datetime", datetime)
+        with patch.dict(os.environ, {"TZ": "UTC0"}), clock:
+            first = reminders.local_now()
+            os.environ["TZ"] = "JST-9"
+            moved = reminders.local_now() - first
+        self.assertAlmostEqual(moved.total_seconds(), 9 * 3600, delta=30)
 
     def test_missed_reminders_are_listed_for_a_week(self):
         self.save(event(), event(NOW + timedelta(days=5)), remind=[0, 0])

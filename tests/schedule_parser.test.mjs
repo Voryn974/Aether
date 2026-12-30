@@ -252,6 +252,36 @@ test("a request to be reminded sets a reminder at the start time", () => {
   ])
     assert.deepEqual(read(text), expected, text);
   assert.throws(() => read("remind me to call in 20 minutes at 5pm"), /one time/);
+  for (const [phrase, day, time] of [
+    ["an hour and a half", "2026-12-30", "01:21"],
+    ["one and a half hours", "2026-12-30", "01:21"],
+    ["1.5 hours", "2026-12-30", "01:21"],
+    ["1 hour 30 minutes", "2026-12-30", "01:21"],
+    ["an hour and 15 minutes", "2026-12-30", "01:06"],
+    ["two hours", "2026-12-30", "01:51"],
+    ["forty-five mins", "2026-12-30", "00:36"],
+  ]) {
+    assert.deepEqual(read(`remind me in ${phrase} to stretch`), [["stretch", day, time, 0, 0]], phrase);
+    assert.deepEqual(read(`remind me to stretch in ${phrase}`), [["stretch", day, time, 0, 0]], phrase);
+  }
+  for (const text of ["in a couple of hours", "in a few minutes", "in 30 seconds", "in 0 minutes"])
+    assert.throws(() => read(`remind me ${text} to stretch`), /Check the time/, text);
+  // Only a leading time moves behind the task. Other uses of “to” stay put.
+  assert.deepEqual(read("remind me about the trip to Paris tomorrow at 5pm"), [
+    ["the trip to Paris", "2026-12-30", "17:00", 0, 0],
+  ]);
+  assert.deepEqual(read("remind me that I need to call Bob at 5pm"), [
+    ["I need to call Bob", base, "17:00", 0, 0],
+  ]);
+  assert.deepEqual(read("remind me in 3 days to call Bob"), [["call Bob", "2027-01-01", "", 0, 0]]);
+  assert.deepEqual(read("remind me 10 minutes before my 3pm meeting"), [
+    ["my meeting", base, "15:00", 0, 10],
+  ]);
+  assert.deepEqual(read("remind me the day before my trip tomorrow at 9am"), [
+    ["my trip", "2026-12-30", "09:00", 0, 1440],
+  ]);
+  assert.throws(() => read("remind me 25 minutes before my 3pm meeting"), /Reminders can alert/);
+  assert.throws(() => read("remind me to pack 1 day before my trip on friday"), /how early/);
 });
 test("reminder times follow the wall clock", () => {
   assert.equal(dueAt({ day: "2027-01-01", time: "00:05" }, 10), "2026-12-31T23:55");

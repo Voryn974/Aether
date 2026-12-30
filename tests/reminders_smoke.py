@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
-from aether import reminder_alerts, reminders
+from aether import reminders
 from tests.desktop_case import desktop_case
 
 PICKER = "document.getElementById('profile-picker')?.open"
@@ -176,7 +176,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     with (
         patch.object(reminders, "datetime", Clock),
-        patch.object(reminder_alerts, "datetime", Clock),
         desktop_case(capture_dir=args.capture) as window,
     ):
         exercise(window)
