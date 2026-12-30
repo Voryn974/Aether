@@ -23,6 +23,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 - In Full, a quick entry such as “Gym every Monday at 6pm” now opens a repeating event with the right title. It used to propose a single event named “Gym every”. Phrases the calendar cannot save, such as “every weekday”, now ask for a change.
 - In Full, a focus timer now survives a profile lock. The automatic lock used to erase it after 15 minutes without input, before any preset timer could finish. A timer that ends behind the lock is recorded when you unlock.
 - In Full, filling in a manual food entry no longer moves the cursor back to an empty food name.
+- In Workouts, the confirmation for a saved progression appears right away. It could previously arrive late and replace a warning in the next plan you opened.
 - In Assistant, choosing a replacement attachment immediately retires the previous file. Sending waits for the new file to finish loading. A failed or canceled read leaves the message editable.
 
 ### Known issues

@@ -101,8 +101,10 @@ function builder(ctx, records, metrics) {
     await ctx.save(entries);
     if (!save.closest("dialog[open]")) return;
     closeModal();
-    if (ctx.active() === "workouts") await ctx.navigate(start);
+    // Confirm before moving the calendar. A late message would replace a warning
+    // in an editor opened during the move.
     toast("Planned " + entries.length + (entries.length === 1 ? " session." : " weekly sessions."));
+    if (ctx.active() === "workouts") await ctx.navigate(start);
   }
   function draw() {
     preview.replaceChildren();
