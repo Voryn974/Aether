@@ -75,24 +75,47 @@ export function eventInputs(item) {
   }
   return { panel, record, name };
 }
+// Recurring events are saved as separate entries. Fill in the dates from the
+// first one, which can still be edited in the same form.
+export function repeatInputs(initial = 0) {
+  const repeat = select(
+    [
+      ["0", "Once"],
+      ["1", "Daily"],
+      ["7", "Weekly"],
+    ],
+    String(initial),
+  );
+  const count = Object.assign(input("", { 1: "7", 7: "4" }[initial] || "2", "number"), {
+    min: 2,
+    max: 52,
+    required: true,
+  });
+  const occurrences = field("Occurrences", count);
+  const update = () => (occurrences.hidden = repeat.value === "0");
+  repeat.onchange = update;
+  update();
+  return {
+    nodes: [
+      box("pair", field("Repeat", repeat), occurrences),
+      hint("Recurring tasks become individual calendar entries that you can edit separately."),
+    ],
+    expand(record) {
+      if (repeat.value === "0") return [record];
+      if (!count.reportValidity()) return null;
+      return Array.from({ length: count.valueAsNumber }, (_, i) => ({
+        ...record,
+        day: shift(record.day, i * Number(repeat.value)),
+      }));
+    },
+  };
+}
 export function editEvent(ctx, item = {}, { originalTime, conflicts } = {}) {
   const data = eventInputs({ day: ctx.day, ...item });
   if (originalTime)
     data.panel.prepend(hint("Originally " + originalTime + ". Review this later time before saving."));
-  const repeat = select([
-    ["0", "Once"],
-    ["1", "Daily"],
-    ["7", "Weekly"],
-  ]);
-  const count = Object.assign(input("", "2", "number"), { min: 2, max: 52, required: true });
-  const occurrences = field("Occurrences", count);
-  occurrences.hidden = true;
-  repeat.onchange = () => (occurrences.hidden = repeat.value === "0");
-  if (!item.id)
-    data.panel.append(
-      box("pair", field("Repeat", repeat), occurrences),
-      hint("Recurring tasks become individual calendar entries that you can edit separately."),
-    );
+  const repeat = repeatInputs();
+  if (!item.id) data.panel.append(...repeat.nodes);
   const remove = item.id
     ? btn(
         "Delete",
@@ -114,11 +137,8 @@ export function editEvent(ctx, item = {}, { originalTime, conflicts } = {}) {
   const approved = checkSchedule(ctx, data.panel, conflicts && { item, conflicts });
   const save = commitButton(item.id ? "Save changes" : "Add to calendar", "check", async () => {
     const record = data.record();
-    if (repeat.value !== "0" && !count.reportValidity()) return;
-    const entries = Array.from({ length: repeat.value === "0" ? 1 : count.valueAsNumber }, (_, i) => ({
-      ...record,
-      day: shift(record.day, i * Number(repeat.value)),
-    }));
+    const entries = repeat.expand(record);
+    if (!entries) return;
     if (item.id) entries[0].id = item.id;
     if (!(await approved(entries))) return;
     const result = await ctx.save(entries);
