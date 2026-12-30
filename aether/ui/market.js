@@ -1,5 +1,6 @@
 // The dashboard owns this session's charts, public data consent and notes.
 // Discussion and paper fills have independent controls in desk.js and paper.js.
+// Practice trades in practice.js use fictional prices and share none of this data.
 import {
   make,
   box,
@@ -24,6 +25,7 @@ import {
 } from "./kit.js";
 import { initDesk } from "./desk.js";
 import { initPaper } from "./paper.js";
+import { initPractice } from "./practice.js";
 import { initResearch } from "./research.js";
 import { scenarioCard } from "./scenario.js";
 
@@ -264,6 +266,7 @@ function sections(root) {
   const notes = box("card mk-notes");
   const scenario = panel("mk-scenario");
   const research = panel("mk-research");
+  const practice = panel("mk-practice-view");
   const switcher = box("mk-head");
   const desk = panel("market-desk"),
     paper = panel("market-paper");
@@ -283,7 +286,7 @@ function sections(root) {
       stack(notes, desk),
     ),
   );
-  root.replaceChildren(box("page stack mk-page", switcher, disclaimer, research, explore));
+  root.replaceChildren(box("page stack mk-page", switcher, disclaimer, research, explore, practice));
   return {
     head,
     controls,
@@ -298,12 +301,14 @@ function sections(root) {
     research,
     explore,
     scenario,
+    practice,
   };
 }
 
 export function initMarket(ctx) {
   const desk = initDesk(ctx),
-    paper = initPaper(ctx);
+    paper = initPaper(ctx),
+    practice = initPractice(ctx);
   let view = "research";
   let currentSnapshot = null;
   const research = initResearch(ctx, desk, {
@@ -361,6 +366,7 @@ export function initMarket(ctx) {
     ctx.root.replaceChildren();
     desk.clearSession();
     paper.clearSession();
+    practice.clearSession();
   }
   async function open(mode) {
     if (research.busy && view === "research") return;
@@ -396,24 +402,29 @@ export function initMarket(ctx) {
       [
         ["research", "Research team", "committee"],
         ["explore", "Charts & journal", "chart"],
+        ["practice", "Practice", "play"],
       ],
       view,
       show,
     );
-    choose.firstChild.id = "mk-team";
-    choose.lastChild.id = "mk-explore";
+    ["mk-team", "mk-explore", "mk-practice"].forEach((id, i) => (choose.children[i].id = id));
     ui.switcher.replaceChildren(
       box("mk-heading", make("h2", "", "Market research"), chip("Paper only")),
       choose,
     );
     ui.explore.hidden = next !== "explore";
     ui.research.hidden = next !== "research";
+    ui.practice.hidden = next !== "practice";
     ctx.root.scrollTop = 0;
     if (next === "research") {
       desk.leave();
       return research.open(ui.research);
     }
     research.leave();
+    if (next === "practice") {
+      desk.leave();
+      return ui.practice.replaceChildren(practice.render());
+    }
     await loadSource({ keepWarnings: true });
   }
   async function showResearchChart(round, symbol, scenario = null) {

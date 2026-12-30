@@ -97,6 +97,7 @@ ASSETS = {
     "/linked-plan.js": ("linked-plan.js", "text/javascript"),
     "/linked.css": ("linked.css", "text/css"),
     "/graph-layout.js": ("graph-layout.js", "text/javascript"),
+    "/practice-plan.js": ("practice-plan.js", "text/javascript"),
     "/research-plan.js": ("research-plan.js", "text/javascript"),
     "/research-run.js": ("research-run.js", "text/javascript"),
     "/research-review.js": ("research-review.js", "text/javascript"),
@@ -141,6 +142,7 @@ for stem in (
     "paper",
     "research",
     "scenario",
+    "practice",
 ):
     ASSETS[f"/{stem}.js"] = (f"{stem}.js", "text/javascript")
     ASSETS[f"/{stem}.css"] = (f"{stem}.css", "text/css")

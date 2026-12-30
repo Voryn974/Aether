@@ -48,6 +48,19 @@ Hover over the chart or use the arrow keys to inspect a bar. **Home** and **End*
 
 **Range exercise** illustrates a hypothetical long position at the latest completed close, with a stop at the lowest low and a target at the highest high of the last 20 bars. The displayed reward to risk is `(target − entry) ÷ (entry − stop)` before costs. It says nothing about the likelihood of success. An incomplete, stale or degenerate range cannot prefill the simulator. **Review simulation** opens an editable draft with one illustrative unit. Only verified chart fields populate it. A number invented by a model cannot fill a trade.
 
+## Practice with fictional prices
+
+**Practice** holds four short exercises. Every price is fictional and stored in the app, so they work offline and in isolated sessions. They use no AI, send no order and need no Market data permission.
+
+1. Each exercise starts with $1,000 of pretend money and 14 visible candles. The suggested units, stop, target and fee can be changed.
+2. Choose **Wait one candle** to see one more, **Skip** to pass on the exercise, or **Confirm simulated buy** to buy at the last close. The panel shows the cost and the balance at your stop and target before you confirm.
+3. After a purchase, **Next candle** reveals one candle at a time. The exercise sells when a later candle reaches your stop or target. **Sell at last close** ends it early. If the candles run out, it sells at the final close.
+4. If one candle reaches both levels, the exercise pauses. A candle records its open, high, low and close, not whether the high or the low came first. Choose **Assume stop first**, **Assume target first** or **Leave it open**. The result is labeled as your assumption.
+
+The ending balance is `starting balance − entry × units × (1 + fee) + exit × units × (1 − fee)`, with the fee as a fraction. Buying two units at $100 and selling both at $110 with a 0.1% fee on each side turns $1,000 into $1,019.58. Fees are not rounded, so a balance can show fractions of a cent.
+
+The exercises are simpler than a real market. They buy first and sell later, with no short positions. Every candle opens at the previous close, and sales happen exactly at the chosen level. Real prices can jump past a stop. Results last until you clear the session or quit and never enter the paper journal or its statistics.
+
 ## Keep a paper journal
 
 1. Choose **Paper trades** or **Synthetic examples**. The groups have separate statistics. Select **New simulation** or review a chart exercise.
@@ -58,4 +71,4 @@ For a long the gross result is `(exit − entry) × quantity`. For a short it is
 
 **Save page to Obsidian** prepares a note with up to ten visible entries. The unencrypted journal can hold 1,000 entries and survives **Clear session**. Use the trash button on one entry or **Clear paper journal** to remove both groups after confirmation. Saved notes remain separate files.
 
-Run `python -m tests.research_smoke` and `python -m tests.market_smoke` with the desktop dependencies installed. They use temporary profiles and simulated services. The research planner, evidence handoffs and paper calculation also have Node tests in `tests/`.
+Run `python -m tests.research_smoke`, `python -m tests.market_smoke` and `python -m tests.practice_smoke` with the desktop dependencies installed. They use temporary profiles and simulated services. The research planner, evidence handoffs, paper calculation and practice exercises also have Node tests in `tests/`.

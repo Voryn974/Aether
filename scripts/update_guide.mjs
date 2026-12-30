@@ -153,6 +153,7 @@ for (const key of [
   "graph",
   "market",
   "paper",
+  "practice",
   "usage",
   "machine",
   "privacy",

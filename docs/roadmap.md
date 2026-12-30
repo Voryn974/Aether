@@ -26,3 +26,7 @@ The [verification record](verification.md#100-candidate) covers published RC1, b
 ## Before general availability
 
 The next milestone is confidence in everyday use across the supported desktops. The [remaining device checks](verification.md#remaining-platform-checks) distinguish the work possible on build runners from checks that require actual devices. The priorities are reliable upgrades and recovery, keyboard and screen reader use, native device permissions, and independent review of how the app handles private information.
+
+## After 1.0
+
+Both editions gain [practice trades](market.md#practice-with-fictional-prices), an offline exercise with fictional prices.
