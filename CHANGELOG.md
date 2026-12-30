@@ -12,14 +12,21 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 - In Model library, choose **Context and answer length** for a downloaded chat model. Pick a context of up to 32,768 tokens where the model supports it, and answers of up to 4,096. The defaults stay at 2,048 and 512. Memory estimates, prompt limits, chat history, Committee and the chat speed check follow your choice.
 - Getting started and the command-line version now identify the exact candidate. Windows Setup shows the prerelease version in Installed apps.
-- In Assistant, **Cloud context** lets a cloud model follow up on its own earlier replies in the open chat. It is off by default. When you turn it on, the review shows every earlier message in full before you approve each send. See [Privacy & keys](docs/privacy.md#earlier-messages-in-assistant).
+- In Assistant, **Cloud context** lets a cloud model follow up on its own earlier replies in the open chat. It is off by default. When you turn it on, the review shows every earlier message in full before you approve each send. It also works in chats reopened from saved history, except for questions you edited during a cloud review. See [Privacy & keys](docs/privacy.md#earlier-messages-in-assistant).
 - Both candidate and stable release checklists include the downloadable changelog in the SHA-256 list and the GitHub build attestation.
 - In Assistant, a notice marks a reply that a model cut off at its length limit. It covers OpenAI, Claude, Gemini, llama.cpp, Ollama and LM Studio, and stays with chats saved in a protected profile. If a model reaches the limit before writing any answer, the error says so.
+- Committee, Agents, Inbox, Obsidian, Market desk and Voice show the same notice. Copied or saved Market desk replies and reports say which replies were cut off. Project transfers carry the notice in a form earlier versions can still open.
+<!-- full:start -->
+- In Full, briefings and Journal answers show the notice. If a meal plan or another drafted list is cut off, Aether explains why it could not be used and returns you to the request.
+<!-- full:end -->
 
 ### Fixed
 
 - The managed chat server no longer keeps copies of earlier prompts in RAM. They could use up to 8 GiB beyond the memory estimate.
 - A saved chat that this version cannot read, such as one from an unknown provider, no longer stops its protected profile from opening. The chat’s data stays in the profile, and **Profiles** shows how many chats are affected.
+- In Full, a quick entry such as “Gym every Monday at 6pm” now opens a repeating event with the right title. It used to propose a single event named “Gym every”. Phrases the calendar cannot save, such as “every weekday”, now ask for a change.
+- In Full, a focus timer now survives a profile lock. The automatic lock used to erase it after 15 minutes without input, before any preset timer could finish. A timer that ends behind the lock is recorded when you unlock.
+- In Full, filling in a manual food entry no longer moves the cursor back to an empty food name.
 - In Workouts, the confirmation for a saved progression appears right away. It could previously arrive late and replace a warning in the next plan you opened.
 - If free memory drops after you approve a Committee round, Aether now asks whether to run the downloaded models one at a time. The round previously ended with an error on each of those models.
 - In Inbox, a suggestion that arrives while you type no longer moves the cursor out of your draft. A refresh also keeps a message whose reply is still being written, so the suggestion is not lost.

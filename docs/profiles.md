@@ -14,7 +14,7 @@ Aether starts in **Standard** on a new installation. It keeps chats in memory an
 ## Lock and switch
 
 - In a **protected profile**, press **Ctrl + L** or **Command + L** to lock immediately. The app closes the session, stops its managed work, clears unsaved drafts and returns to the picker. The host can request cancellation of work already dispatched. Other applications and external providers can still finish processing a request.
-- In a protected profile, select **Profiles → Lock or switch** to review the warning first. You can choose automatic lock after 1, 5, 15, 30 or 60 minutes without interaction. Default is 15 minutes. The app checks every 15 seconds. Background jobs do not keep the profile unlocked.
+- In a protected profile, select **Profiles → Lock or switch** to review the warning first. You can choose automatic lock after 1, 5, 15, 30 or 60 minutes without interaction. Default is 15 minutes. The app checks every 15 seconds. Background jobs do not keep the profile unlocked. In Full, a running focus timer keeps counting. Only its length and end time stay in memory, and the lock screen does not show them.
 - In **Standard**, open **Profiles → Create, restore or switch** to change workspaces. The profile lock shortcut is unavailable. Use your operating system’s screen lock before stepping away.
 - A switch uses the same installed model library. External permissions start off. An existing offline or isolated lock carries over.
 - **Clear session** removes in-memory information. Standard loses its projects, saved note text, snapshots, approved memories, Studio presets and chats. A protected profile keeps its stored projects, approved memories and retained chats. Use the removal controls for each type of saved information.
@@ -23,7 +23,7 @@ Aether starts in **Standard** on a new installation. It keeps chats in memory an
 ## Keep or delete chats
 
 1. In a protected profile open **Profiles**. Check **Save new Assistant conversations**, choose a retention period and select **Apply settings**. The default is off. Turning it on starts with the next typed turn.
-2. Submit a message in Assistant. Completed answers save the visible question, reply text and model attribution. Open a saved chat from the sidebar after unlocking. Live drafts, failed answers and the attachment or reference bodies are omitted. A model may quote part of a reference in its answer.
+2. Submit a message in Assistant. Completed answers save the visible question, reply text and model attribution. For cloud replies, Aether also records whether you approved the question exactly as written, for [Cloud context](privacy.md#earlier-messages-in-assistant). It does not save the edited copy. Open a saved chat from the sidebar after unlocking. Live drafts, failed answers and the attachment or reference bodies are omitted. A model may quote part of a reference in its answer.
 3. Use the delete control next to one conversation, or **Profiles → Erase saved chats** to remove them all from disk. Clear the session or lock to remove open conversations from view.
 4. Turning off saving keeps old records hidden after the next unlock. A shorter retention period immediately prunes older turns. Expiration is checked when opening, reading, saving, changing retention and backing up. It is based on each saved turn. It does not modify a backup you previously saved.
 

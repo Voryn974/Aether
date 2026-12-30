@@ -407,6 +407,49 @@ class ProjectTransferTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.open()
 
+    def test_length_limit_flag_travels_as_text_released_versions_accept(self):
+        turn = {
+            "id": secrets.token_hex(16),
+            "question": "Which lens?",
+            "answers": [
+                {
+                    "text": text,
+                    "source": {"provider": "ollama", "model": "Waterline 1B", "identity": "local"},
+                    **flag,
+                }
+                for text, flag in (("Start with a", {"truncated": True}), ("A long lens.", {}))
+            ],
+        }
+        self.left.dispatch(
+            "chat-record",
+            {"id": secrets.token_hex(16), "project": self.uid, "turn": turn, "confirm": True},
+        )
+        self.save()
+        data = transfer._read_project(self.file, self.password, self.left.providers)
+        (sent,) = [
+            t["answers"]
+            for item in data["items"]
+            if item["kind"] == "chat"
+            for t in item["turns"]
+            if t["question"] == "Which lens?"
+        ]
+        # Released importers accept exactly these three fields.
+        self.assertTrue(all(set(a) == {"text", "provider", "model"} for a in sent))
+        self.assertEqual(sent[0]["text"], "Start with a" + records.CUT_OFF)
+        self.assertEqual(sent[1]["text"], "A long lens.")
+        self.apply(self.open())
+        (answers,) = [
+            t["answers"]
+            for chat in self.right.dispatch("chat-history", {})["chats"]
+            for t in chat["turns"]
+            if t["question"] == "Which lens?"
+        ]
+        self.assertEqual([a["text"] for a in answers], ["Start with a", "A long lens."])
+        self.assertEqual([a.get("truncated") for a in answers], [True, None])
+        # Importing the same file again still recognizes the chat.
+        review = self.open()
+        self.assertEqual({p["op"] for p in review["plans"]["merge"]}, {"skip"})
+
     def test_unexpected_documents_paths_and_chat_fields_are_rejected(self):
         offer = self.start(self.left, self.uid)
         original = {"format": records.FORMAT, "title": offer["title"], "items": offer["items"]}

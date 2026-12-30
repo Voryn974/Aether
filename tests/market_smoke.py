@@ -209,7 +209,10 @@ def discussion(ui):
 
     def reply(request, **kwargs):
         requests.append(request)
-        return {"text": f"Simulated research response {len(requests)}."}
+        return {
+            "text": f"Simulated research response {len(requests)}.",
+            "truncated": len(requests) == 12,
+        }
 
     click, wait, js = ui.click, ui.wait, ui.js
     prompt_context = "Use SI units and flag uncertainty."
@@ -340,7 +343,8 @@ def discussion(ui):
         ui.write("#desk-question", "Unsent question")
         note = export_note(ui, "#desk-save", "discussion.md")
         assert "What else would need checking?" in note and "Unsent question" not in note
-        assert "Simulated research response 12." in note
+        assert "Simulated research response 12.\n\n[This reply was cut off" in note
+        assert js("document.querySelectorAll('.desk-post .notice.truncated').length") == 1
 
         # A later role must fit its context before an earlier cloud call starts.
         local = dict(id="a" * 64, file="Test.gguf", size=10**9, kind="chat", category="gguf")

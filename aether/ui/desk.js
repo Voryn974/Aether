@@ -21,6 +21,8 @@ import {
   closeModal,
   notice,
   commitButton,
+  cutOffNotice,
+  cutOffMark,
 } from "./kit.js";
 import { makeEffort } from "./effort.js";
 import { getMembers, approveMembers, createRun } from "./members.js";
@@ -148,6 +150,8 @@ function planRequest(ctx, member, role, packet, question, earlierRoles) {
     return prompt + contextHeading + excerpts.join("\n");
   };
 }
+// Copies and reports leave the page, so the mark has to travel with the text.
+const replyText = (post) => post.text + (post.truncated ? "\n\n" + cutOffMark : "");
 function initChoice() {
   return { key: "", effort: "default" };
 }
@@ -226,7 +230,7 @@ export function initDesk(ctx) {
     let previous = "";
     for (const post of record.posts) {
       if (previous !== post.question && post.question) lines.push("Question\n" + post.question);
-      lines.push(post.role + " · " + post.model + "\n" + (post.text || post.error));
+      lines.push(post.role + " · " + post.model + "\n" + (post.text ? replyText(post) : post.error));
       previous = post.question;
     }
     return lines.join("\n\n");
@@ -523,9 +527,11 @@ export function initDesk(ctx) {
             posts.push({
               role: role[0],
               model: m.title,
+              provider: m.provider,
               icon: role[2],
               question,
               text: answer.text,
+              truncated: answer.truncated === true,
               error: answer.error,
             });
             record.posts = posts.slice(-18);
@@ -622,7 +628,7 @@ export function initDesk(ctx) {
       const transcript = box("desk-transcript");
       for (const post of record.posts) {
         const copy = tool("Copy research note", "copy", () =>
-          ctx.copy(disclosure + "\n\n" + post.text),
+          ctx.copy(disclosure + "\n\n" + replyText(post)),
         );
         const response = box(post.error ? "bad" : "desk-text", post.error || post.text);
         transcript.append(
@@ -633,7 +639,7 @@ export function initDesk(ctx) {
               heading(post.role),
               box("grow truncate", hint(post.model)),
               post.text && !run
-                ? ctx.linked("Market · " + post.role, () => post.text, {
+                ? ctx.linked("Market · " + post.role, () => replyText(post), {
                     node: response,
                     disclosure,
                     compact: true,
@@ -642,6 +648,7 @@ export function initDesk(ctx) {
               post.text ? copy : null,
             ),
             response,
+            post.truncated ? cutOffNotice(post.provider) : null,
           ),
         );
       }

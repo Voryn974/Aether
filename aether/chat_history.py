@@ -82,6 +82,9 @@ class ChatHistory:
             "text": text,
             # Only a reply cut off by a length limit carries this flag.
             **({"truncated": True} if answer.get("truncated") is True else {}),
+            # A cloud review approved the saved question word for word. The flag
+            # never says what an edited request contained.
+            **({"unedited": True} if answer.get("unedited") is True and not info["local"] else {}),
             "source": {
                 "provider": provider,
                 "identity": field(source, "identity", 1024),

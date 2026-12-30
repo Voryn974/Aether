@@ -137,7 +137,7 @@ def dashboard(ui):
 def briefing(ui):
     before = ui.app.planner.snapshot()
     with patch.object(
-        generation, "generate", return_value={"text": "One <em>suggestion</em>"}
+        generation, "generate", return_value={"text": "One <em>suggestion</em>", "truncated": True}
     ) as generate:
         ui.click("#day-brief")
         includes(ui, ".brief-agenda", "Overlapping")
@@ -169,6 +169,7 @@ def briefing(ui):
         generate.assert_not_called()
         ui.by_text("Send once")
         includes(ui, ".brief-output", "One <em>suggestion</em>")
+        assert ui.js("!!document.querySelector('#dialog .notice.truncated')")
         assert not ui.js("!!document.querySelector('.brief-output em')")
         generate.assert_called_once()
         assert generate.call_args.args[0]["prompt"] == exact
