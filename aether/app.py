@@ -27,6 +27,7 @@ from .image_inputs import ImageInputs
 from .inbox import SERVICES, Inbox
 from .instructions import Instructions
 from .jobs import Jobs
+from .menu import MenuStore
 from .paper import PaperJournal
 from .privacy import CloudReviews, earlier_messages, key_value
 from .project_transfer import ProjectTransfers
@@ -58,6 +59,7 @@ class Workspace:
         # Updates belong to the device, not to the open profile.
         self.updater = Updater(self.data_root)
         self.appearance = AppearanceStore(data_root)
+        self.menu = MenuStore(data_root)
         self.vault = Vault()
         self.device = DeviceMonitor()
         self.paper = PaperJournal(data_root)
@@ -764,6 +766,10 @@ class Workspace:
             if p.get("confirm") is not True:
                 raise ValueError("Confirm deleting the saved instructions.")
             return self.instructions.reset()
+        if action == "menu":
+            return self.menu.read()
+        if action == "menu-save":
+            return self.menu.change(p)
         if action == "appearance":
             return {
                 "preferences": self.appearance.read(),

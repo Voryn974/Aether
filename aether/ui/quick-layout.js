@@ -99,8 +99,10 @@ function paneNavigation(ctx) {
     // Read the current layout on each press. Collapsing the sidebar, floating
     // Assistant or switching to the planner changes which controls exist.
     const nav = document.body.dataset.workspace === "planner" ? $("rail") : $("sidebar");
+    // The current page may be hidden from a customized menu.
+    const current = nav?.querySelector("nav [aria-current=page]");
     const groups = [
-      [nav, nav?.querySelector("nav [aria-current=page]")],
+      [nav, visible(current) ? current : Array.from(nav?.querySelectorAll("nav button") || []).find(visible)],
       [header, Array.from(header.querySelectorAll("button")).find(visible)],
     ];
     if (ctx.active() === "chat") {

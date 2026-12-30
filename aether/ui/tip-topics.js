@@ -298,6 +298,7 @@ export const topics = {
     "Try a starting point in Saved or name your own theme. JSON exports omit names, local pictures and other presets.",
     "Undo a change or choose Cancel to return to your saved look. Reset restores the defaults while keeping your collection.",
     "Select Save changes to keep these settings on this device.",
+    "Choose Customize menu beside the Aether name to show, hide or reorder the pages in the menu. Hidden pages still open from Search.",
     "Choose Search → Keyboard & layout to adjust session density or opt into the Windows shortcut. Drag the sidebar edge on wide screens.",
   ],
 };

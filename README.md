@@ -626,7 +626,8 @@ See the [Studio walkthrough](docs/studio.md), [queue and gallery](docs/studio.md
 5. Try a starting point in Saved or name your own theme. JSON exports omit names, local pictures and other presets.
 6. Undo a change or choose Cancel to return to your saved look. Reset restores the defaults while keeping your collection.
 7. Select Save changes to keep these settings on this device.
-8. Choose Search → Keyboard & layout to adjust session density or opt into the Windows shortcut. Drag the sidebar edge on wide screens.
+8. Choose Customize menu beside the Aether name to show, hide or reorder the pages in the menu. Hidden pages still open from Search.
+9. Choose Search → Keyboard & layout to adjust session density or opt into the Windows shortcut. Drag the sidebar edge on wide screens.
 
 </details>
 
