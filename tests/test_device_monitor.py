@@ -1,6 +1,7 @@
 """Check device readings against simulated drivers, and the real system where present."""
 
 import ctypes
+import os
 import plistlib
 import sys
 import tempfile
@@ -14,6 +15,7 @@ from aether import device_monitor as d
 GIB = 1 << 30
 
 
+@unittest.skipIf(os.name == "nt", "Windows folder names cannot hold PCI addresses")
 class LinuxTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -206,6 +208,26 @@ class WindowsTests(unittest.TestCase):
         self.assertEqual(values["memoryMhz"], 10)
         self.assertTrue(all(v is None for v in d._sensors(d._Performance(), None).values()))
         self.assertEqual(d._sensors(None, None), {})
+
+
+@unittest.skipUnless(os.name == "nt", "Requires the Windows graphics interfaces")
+class NativeWindowsTests(unittest.TestCase):
+    def test_adapter_calls(self):
+        # Hosted runners have no graphics card. Windows still lists its software
+        # adapters there, which proves the calls and layouts without a driver.
+        source = d._Windows()
+        self.addCleanup(source.close)
+        with patch.multiple(d, _RENDER=0xFFFFFFFF, _SOFTWARE=0, _INDIRECT=0, _COMPUTE_ONLY=0):
+            found = source._survey(True)
+        print("\nAdapters:", found, file=sys.stderr)
+        print("Counters:", source.memory.collect(), len(source.memory.counters), file=sys.stderr)
+        for name in ("dedicated", "shared"):
+            print(name, source.memory.values(name), file=sys.stderr)
+        source._busy(True)
+        print("Engines:", len(source.engines.values("usage")), file=sys.stderr)
+        self.assertTrue(found)
+        for name, _, _ in found.values():
+            self.assertNotEqual(name, "Graphics adapter")
 
 
 class MonitorTests(unittest.TestCase):
