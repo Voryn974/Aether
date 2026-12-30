@@ -153,7 +153,9 @@ def _digests(root):
 
 
 def _setup_pages(tour, setup, target, env):
-    process = subprocess.Popen([setup, "/SP-", f"/DIR={target}"], env=env)
+    process = subprocess.Popen(
+        [setup, "/SP-", f"/DIR={target}", f"/LOG={target.parent / 'setup.log'}"], env=env
+    )
     tour.see("Install " + tour.product, "setup-start")
     tour.click("Change...")
     tour.see("Browse*", "setup-folder")
@@ -171,8 +173,16 @@ def _setup_pages(tour, setup, target, env):
     if process.wait(60):
         raise AssertionError("Setup reported an error.")
     assert (target / "Aether/Aether.exe").is_file()
-    link = Path(env["USERPROFILE"]) / "Desktop" / (tour.product + ".lnk")
-    assert link.is_file(), "Setup did not create the chosen shortcut."
+    # Windows takes the desktop from the account, not from the temporary home folder.
+    links = [
+        Path(place["USERPROFILE"]) / "Desktop" / (tour.product + ".lnk")
+        for place in (os.environ, env)
+    ]
+    found = [link for link in links if link.is_file()]
+    if len(found) != 1:
+        print((target.parent / "setup.log").read_text("utf-8-sig", errors="replace")[-6000:])
+        raise AssertionError("Setup did not create the chosen shortcut.")
+    link = found[0]
 
     process = subprocess.Popen([setup, "/SP-"], env=env)
     tour.see("Update " + tour.product, "setup-update")
