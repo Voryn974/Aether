@@ -16,6 +16,7 @@ Write the prompt and optionally choose **Obsidian note** to add a reviewed excer
 Choose **Together if possible** or **Consecutively**, then **Ask committee**. For managed downloads Aether estimates each worker’s memory from its file size, chosen context and runtime overhead. It reserves at least 512 MiB or 20% of available RAM for other work, whichever is greater, and allows at most six simultaneous workers subject to CPU capacity. The plan is checked again at execution. Free memory can change while a model loads.
 
 - If all selected downloads fit individually but the group is too large, Aether offers to load them one at a time. Cancelling leaves the selection available for editing.
+- If free memory drops after you approve the round, Aether pauses before any download starts and shows **Run one at a time** and **Skip downloaded models**. The choice stays on the page if you open another tab. Cloud models in the round continue. **Stop** ends the round and keeps your question.
 - When a single download exceeds the budget, free memory or remove it from your selection. This leaves the installed file intact. Aether can offer to stop an active model and measure again.
 - Review whether the current local model will be stopped. A single matching tested model can be reused. Other local workers are temporary. Cloud calls use their own schedule and approval.
 - Review the exact prompt and cloud destinations before approving. A refusal cancels the proposed batch. **Stop** requests cancellation after the run has started. External services can still receive or charge for calls already made.
@@ -51,4 +52,4 @@ The board counts only the **latest included reply per model** for each claim. A 
 
 **New round** clears the question, answers, ratings, private feedback, weights and claim records. Closing the app or clearing the session also removes these. Saved groups, exported notes and rules you explicitly saved persist. Use **Usage** to inspect the session’s requests and estimated costs.
 
-For repeatable checks in a development checkout, run `python -m tests.committee_smoke`, `python -m tests.committee_rounds_smoke`, `python -m tests.committee_budget_smoke` and `python -m tests.committee_review_smoke`. They use simulated providers.
+For repeatable checks in a development checkout, run `python -m tests.committee_smoke`, `python -m tests.committee_memory_smoke`, `python -m tests.committee_rounds_smoke`, `python -m tests.committee_budget_smoke` and `python -m tests.committee_review_smoke`. They use simulated providers.
