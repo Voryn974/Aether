@@ -278,7 +278,7 @@ def exercise(ui):
     close()
     ui.by_text("New event")
     write(".event-form input", "Design review")
-    select("#dialogbody select", "7")
+    select("#dialogbody select:not([data-reminder])", "7")
     save()
     assert [e["name"] for e in records("event")].count("Design review") == 1
     next_week = (day + timedelta(days=7)).isoformat()

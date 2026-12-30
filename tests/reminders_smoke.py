@@ -62,6 +62,7 @@ def exercise(ui):
     quick("Remind me in 20 minutes to check the oven")
     assert ui.js("document.querySelector('[data-reminder]').value") == "0"
     assert ui.js("document.querySelector('#dialog input[type=time]').value")
+    ui.capture("reminder-review")
     save()
     assert not ui.js("!!" + OPEN) and not sent
 

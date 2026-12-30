@@ -229,7 +229,7 @@ def calendar(ui):
     ui.by_text("New event")
     fill(ui, ".event-form input", "Weekly plan")
     fill(ui, ".event-form [type=time]", "13:30")
-    fill(ui, ".event-form select", "7")
+    fill(ui, ".event-form select:not([data-reminder])", "7")
     fill(ui, ".event-form [type=number]", 8)
     ui.click("#dialog[open] #dialogactions .primary")
     includes(ui, "#dialog[open] .busy-review", "Later event")
