@@ -28,6 +28,10 @@ This file tracks user-visible changes and known issues. Both editions include ea
 - In Full, a focus timer now survives a profile lock. The automatic lock used to erase it after 15 minutes without input, before any preset timer could finish. A timer that ends behind the lock is recorded when you unlock.
 - In Full, filling in a manual food entry no longer moves the cursor back to an empty food name.
 - In Workouts, the confirmation for a saved progression appears right away. It could previously arrive late and replace a warning in the next plan you opened.
+<!-- full:start -->
+- In Full, correcting the date or servings of a logged meal keeps the calories and nutrients you logged, even if you later changed its meal plan. Previously, saving the correction replaced them with the plan’s new values. Choose **Use the meal plan’s current values** when you want the update.
+- In Full, transferring a workout again after renaming it or changing its activity type now shows a possible match to review. It was previously offered as a new workout, for both encrypted phone transfers and CSV files.
+<!-- full:end -->
 - In Assistant, choosing a replacement attachment immediately retires the previous file. Sending waits for the new file to finish loading. A failed or canceled read leaves the message editable.
 
 ### Known issues
