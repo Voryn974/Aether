@@ -1,12 +1,7 @@
 // Chat-capable models only. No automatic discovery of local HTTP services.
 import { make, box, row, stack, para, hint, chip, format, notice, confirmAction } from "./kit.js";
 import { releaseApprovals } from "./sharing.js";
-
-// The managed llama.cpp worker has a 2,048-token context. Keep an approximate
-// text allowance after adding instructions. Other runtimes set their own limits.
-export function promptLimit(provider) {
-  return provider === "llama" ? 6000 : 32768;
-}
+import { limitLabel, promptLimit } from "./chat-limits.js";
 
 export async function getMembers(ctx, extras = false) {
   await ctx.refresh();
@@ -22,7 +17,12 @@ export async function getMembers(ctx, extras = false) {
       model: "aether-local",
       name: file,
       title: file + " · Downloaded",
-      detail: (entry.repo || "Local GGUF") + " · " + format(entry.size),
+      detail:
+        (entry.repo || "Local GGUF") +
+        " · " +
+        format(entry.size) +
+        (entry.limits ? " · " + limitLabel(entry.limits) : ""),
+      promptLimit: entry.limits?.prompt,
       ready: !!hardware.llama_server || ctx.state.running?.id === entry.id,
       local: true,
     });
@@ -77,11 +77,11 @@ export async function approveMembers(
   const prepared = new Map(
     members.map((m) => [m.key, ctx.prepare(prompts?.get(m.key) || prompt, "chat", !m.local)]),
   );
-  const over = members.find((m) => prepared.get(m.key).length > promptLimit(m.provider));
+  const over = members.find((m) => prepared.get(m.key).length > promptLimit(m));
   if (over)
     throw Error(
       "Shorten the prompt or custom instructions to fit " +
-        promptLimit(over.provider).toLocaleString() +
+        promptLimit(over).toLocaleString() +
         " characters.",
     );
   const locals = members.filter((m) => m.id);
@@ -159,7 +159,12 @@ export async function approveMembers(
       stack(
         intro,
         hint(planText(plan, strategy)),
-        ...locals.map((m) => row(box("grow", m.name), chip(format(plan.needs[m.id])))),
+        ...locals.map((m) =>
+          row(
+            box("grow", m.name, plan.limits?.[m.id] ? hint(limitLabel(plan.limits[m.id])) : null),
+            chip(format(plan.needs[m.id])),
+          ),
+        ),
         plan.release
           ? notice(
               "This will stop your current local model. You can restart it later in Model library.",

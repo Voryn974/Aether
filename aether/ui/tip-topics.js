@@ -71,6 +71,7 @@ export const topics = {
   installed: [
     "Use installed models",
     "For a chat GGUF, choose Start & test. Stop a running model before switching to another GGUF.",
+    "Choose Context and answer length for longer chats and replies. Check the estimated RAM before saving. The change applies the next time the model starts.",
     "For an image checkpoint, choose Use in studio. For a split model, open its File set and finish missing downloads.",
     "File details shows the saved path and checksum. Keep the generated filenames intact.",
     "Review storage shows dependencies and possible duplicates. Verify copies checks matching files locally. Show file locates a copy without deleting it.",

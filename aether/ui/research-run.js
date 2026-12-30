@@ -1,6 +1,7 @@
 // A user approves a single frozen plan. Only its fixed list of roles can run.
 // Feed content and AI output never choose a route, invoke tools or start a new round.
-import { createRun, promptLimit } from "./members.js";
+import { createRun } from "./members.js";
+import { promptLimit } from "./chat-limits.js";
 import { approveRound, releaseApprovals } from "./sharing.js";
 import { chooseHeadlines } from "./research-plan.js";
 import {
@@ -146,7 +147,7 @@ export function researchJob(ctx, round, current, repaint) {
       const fact = facts[role[0]];
       const compose = (earlier) =>
         ctx.prepare(rolePrompt(role, plan, round.packet, earlier, fact), "chat", !model.local);
-      const prompt = responseRoom(compose, peers, promptLimit(model.provider));
+      const prompt = responseRoom(compose, peers, promptLimit(model));
       if (!prompt)
         throw Error(
           role[0] +

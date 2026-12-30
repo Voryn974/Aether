@@ -31,7 +31,7 @@ import {
   savedProgress,
 } from "./library-sets.js";
 import { checkpointProblem, familyLabel } from "./studio-families.js";
-import { promptLimit } from "./members.js";
+import { historyRoom, limitLabel, promptLimit } from "./chat-limits.js";
 import { initInstructions } from "./instructions.js";
 import { initProjects } from "./projects.js";
 import { makeEffort } from "./effort.js";
@@ -1168,7 +1168,7 @@ function history(chat, t, length) {
   return earlierMessages(
     chat.turns,
     t,
-    t.provider === "llama" ? { limit: Math.min(3800, 6000 - length) } : {},
+    t.provider === "llama" ? { limit: historyRoom(state.running?.limits, length) } : {},
   );
 }
 function answerFrame(answer, count, out) {
@@ -1187,7 +1187,10 @@ function completeAnswer(answer, count, { head, panel }, out, chat) {
   if (answer.truncated)
     response.after(
       notice(
-        "This reply was cut off at the length limit and is incomplete. Ask for a shorter answer or split your question into parts.",
+        "This reply was cut off at the length limit and is incomplete. Ask for a shorter answer or split your question into parts." +
+          (answer.source.provider === "llama"
+            ? " You can also allow longer answers for this model in Model library → Installed → Context and answer length."
+            : ""),
         "help",
         "warn truncated",
       ),
@@ -1282,9 +1285,11 @@ async function send(spoken = null) {
     return toast(
       "Shorten the message, references, attachment or instructions to fit 32,768 characters.",
     );
-  if (selection.some((t, i) => prompts[i].length > promptLimit(t.provider)))
+  if (selection.some((t, i) => prompts[i].length > promptLimit(t, state.running)))
     return toast(
-      "Shorten the message, references or instructions to fit 6,000 characters for the downloaded model.",
+      "Shorten the message, references or instructions to fit " +
+        promptLimit({ provider: "llama" }, state.running).toLocaleString() +
+        " characters for the downloaded model, or start it with a longer context.",
     );
   const targets = selection.map((t) => ({
     ...t,
@@ -1932,13 +1937,15 @@ function meter(ctrl) {
   };
   return outer;
 }
-async function libraryOp(action, data, destination = "browse") {
+async function libraryOp(action, data, destination = "browse", prepare = null) {
   if (transfer || libraryHealth.busy()) return toast("Wait for the current operation first.");
   const session = epoch,
     ctrl = { download: action === "download" };
   transfer = ctrl;
   drawLibrary();
   try {
+    await prepare?.();
+    if (session !== epoch || ctrl.stop) return;
     const answer = await jobsFor("library")(action, data, ctrl, (res) => ctrl.update?.(res));
     if (session !== epoch) return;
     if (action === "checkpoint-import") {
@@ -2164,6 +2171,7 @@ function fileCard(item, installed = false, plan = null) {
     details(item),
   );
   const footer = box("row wrap", chip(format(item.size)), chip(item.category), spacer());
+  if (installed && item.limits) footer.prepend(chip(limitLabel(item.limits)));
   if (item.source === "local") footer.append(chip("Local import"));
   if (installed) {
     card.dataset.model = item.id;
@@ -2182,6 +2190,9 @@ function fileCard(item, installed = false, plan = null) {
     else {
       footer.append(tool("Remove file", "trash", () => libraryHealth.remove(item)));
       if (item.category === "gguf") {
+        footer.append(
+          tool("Context and answer length", "sliders", () => libraryHealth.limitsDialog(item)),
+        );
         const launch = btn(
           "Start & test",
           "play",
@@ -2189,12 +2200,13 @@ function fileCard(item, installed = false, plan = null) {
             if (state.running) return toast("Stop your current model before starting another.");
             if (!library.hardware.llama_server)
               return toast("Install llama-server on PATH or use a desktop build with the runtime.");
+            const limits = libraryHealth.limitFields(item);
             if (
               await confirmAction(
                 "Start local model?",
                 stack(
                   heading(item.file),
-                  para(item.fit.reason),
+                  limits.node,
                   hint(
                     "Aether will recheck the file, load it with llama.cpp and run a one-token test. Only load models from trusted publishers.",
                   ),
@@ -2202,7 +2214,7 @@ function fileCard(item, installed = false, plan = null) {
                 "Start & test",
               )
             )
-              libraryOp("start", { id: item.id, confirm: item.id });
+              libraryOp("start", { id: item.id, confirm: item.id }, "browse", limits.save);
           },
           "primary",
         );

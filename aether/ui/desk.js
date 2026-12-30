@@ -23,7 +23,8 @@ import {
   commitButton,
 } from "./kit.js";
 import { makeEffort } from "./effort.js";
-import { getMembers, approveMembers, createRun, promptLimit } from "./members.js";
+import { getMembers, approveMembers, createRun } from "./members.js";
+import { promptLimit } from "./chat-limits.js";
 import { icon } from "./icons.js";
 
 export const disclosure =
@@ -123,7 +124,7 @@ function planRequest(ctx, member, role, packet, question, earlierRoles) {
     .filter(Boolean)
     .join("\n\n");
   const prepared = ctx.prepare(prompt, "chat", !member.local);
-  const remaining = promptLimit(member.provider) - prepared.length;
+  const remaining = promptLimit(member) - prepared.length;
   if (remaining < 0) return null;
   if (!earlierRoles.length) return () => prompt;
   const contextHeading = "\n\nEarlier views in this discussion\n";
@@ -471,7 +472,7 @@ export function initDesk(ctx) {
       });
       const over = prompts.indexOf(null);
       if (over !== -1) {
-        const limit = promptLimit(targets[over].provider).toLocaleString();
+        const limit = promptLimit(targets[over]).toLocaleString();
         return toast(
           roles[indices[over]][0] +
             " needs more than " +

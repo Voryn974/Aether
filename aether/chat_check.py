@@ -16,7 +16,7 @@ MAX_TOKENS = 48
 
 
 def _check(hub, uid, reuse):
-    item, _ = hub._installed(uid)
+    item, path = hub._installed(uid)
     if item.category != "gguf" or item.kind != "chat":
         raise ValueError("Choose a standalone, installed chat GGUF.")
     running = hub.running()
@@ -26,7 +26,7 @@ def _check(hub, uid, reuse):
     else:
         if running:
             raise ValueError("Unload the active model or check that model instead.")
-        if models.chat_memory(item.size) > committee.budget()[1]:
+        if hub.chat_limits(item, path)["bytes"] > committee.budget()[1]:
             raise ValueError("This check exceeds available RAM. Free memory or try a smaller file.")
 
 
