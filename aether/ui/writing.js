@@ -176,7 +176,7 @@ export function initWriting(ctx) {
         await run.execute(request, (_, answer) => {
           if (!current() || run.stopped) return;
           if (answer.error || !answer.text) return toast(answer.error || "No text returned.");
-          finish(answer.text, model.title);
+          finish(answer.text, model.title, answer.truncated === true);
         });
       } catch (e) {
         if (current()) problem(e);

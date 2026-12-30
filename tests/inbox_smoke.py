@@ -222,6 +222,7 @@ def exercise(ui, reads, writes, started, stopped, first_mail):
     ui.click("#write-go")
     ui.wait("document.querySelector('.in-suggestion .in-body')", 15)
     assert len(writes) == 1 and writes[0]["provider"] == "ollama" and writes[0]["prompt"] == review
+    assert ui.js("!!document.querySelector('.in-suggestion .notice.truncated')")
     assert ui.js("document.querySelector('#in-draft').value") == _DRAFT
     ui.by_text("Use suggestion")
     assert (
@@ -242,6 +243,7 @@ def exercise(ui, reads, writes, started, stopped, first_mail):
     cloud(ui, exact, True)
     ui.wait("document.querySelector('.in-suggestion .in-body')", 15)
     assert len(writes) == 2 and writes[-1]["prompt"] == refined
+    assert not ui.js("!!document.querySelector('.in-suggestion .notice.truncated')")
     assert writes[-1]["options"]["effort"] == "medium"
     assert ui.js("document.querySelector('#in-draft').value") == _DRAFT
     ui.capture("inbox-refine")
@@ -312,6 +314,7 @@ def exercise(ui, reads, writes, started, stopped, first_mail):
     ui.wait("document.body.dataset.page==='inbox'&&document.querySelector('.in-suggestion')")
     assert ui.js("document.querySelector('#in-draft').value") == _DRAFT
     assert "Committee" in ui.js("document.querySelector('.in-suggestion').textContent")
+    assert ui.js("!!document.querySelector('.in-suggestion .notice.truncated')")
     ui.click("button[aria-label='Dismiss suggestion']")
     ui.write("#in-search", "")
     ui.click("#in-sources")
@@ -369,7 +372,8 @@ def main():
         return {
             "text": "Thank you for the update. I look forward to the workshop."
             if len(writes) == 3
-            else "Please save a seat for the afternoon session."
+            else "Please save a seat for the afternoon session.",
+            "truncated": len(writes) in (1, 5),
         }
 
     with (

@@ -249,6 +249,19 @@ def exercise(ui):
         assert all(s in preview for s in ["2140", "rolled oats", "sesame"])
         assert "Private stock" not in preview and "Family lunch" not in preview
         sent.assert_not_called()
+        # A list that ends early explains the limit and returns to the request.
+        complete = sent.return_value
+        sent.return_value = {"text": complete["text"][:60], "truncated": True}
+        text("Send once")
+        wait(
+            "document.querySelector('#dialog-status').textContent.includes('cut off at the length limit')"
+        )
+        title("Plan with AI")
+        sent.return_value = complete
+        sent.reset_mock()
+        click("#draft-go")
+        title("Send to cloud?")
+        assert js("document.querySelector('#dialogbody pre').textContent") == preview
         text("Send once")
         title("Review suggested meals")
         sent.assert_called_once()

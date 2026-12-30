@@ -131,7 +131,9 @@ def exercise(ui):
     with (
         patch.object(generation, "discover", return_value=["local-test"]),
         patch.object(
-            generation, "generate", return_value={"text": "<b>Plain model response</b>"}
+            generation,
+            "generate",
+            return_value={"text": "<b>Plain model response</b>", "truncated": True},
         ) as model,
     ):
         ui.by_text("Ask selected (2)")
@@ -158,6 +160,7 @@ def exercise(ui):
         ui.capture("journal-question")
         ui.click("#draft-go")
         contains(".journal-answer", "<b>Plain model response</b>")
+        assert ui.js("!!document.querySelector('#dialog .notice.truncated')")
         assert not ui.js("Boolean(document.querySelector('.journal-answer b'))")
         assert model.call_args.args[0]["prompt"] == preview
         assert not model.call_args.args[0].get("history")
