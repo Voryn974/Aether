@@ -14,6 +14,7 @@ from .health_packet import open_packet
 from .planner import _decode, _entry, _write_entry
 
 _LIFETIME = 600
+_MATCHES = 12
 _READINGS = ("sleep", "hr", "hrv", "energy", "stress")
 _INVALID = "Review the selected records before importing."
 _EXPIRED = "This transfer review has expired. Choose the file again."
@@ -35,7 +36,6 @@ def _fingerprint(record):
 
 
 def _existing(db, incoming):
-    groups = {_group(record) for record in incoming}
     results = defaultdict(list)
     for day in sorted({record["day"] for record in incoming}):
         for row in db.execute(
@@ -43,10 +43,29 @@ def _existing(db, incoming):
             (day,),
         ):
             entry = _decode(row)
-            key = _group(entry)
-            if key in groups:
-                results[key].append(entry)
+            results[_group(entry)].append(entry)
     return results
+
+
+def _lookalikes(incoming, existing, claimed):
+    """Find a completed session that was probably renamed or recategorized after an import."""
+    if incoming["kind"] == "recovery" or not (incoming["minutes"] or incoming["distance"]):
+        return []
+    group, key = _group(incoming), _fingerprint(incoming)
+    return [
+        entry
+        for other, entries in existing.items()
+        # A renamed session keeps its type, or a recategorized one keeps its name.
+        if other[0] == "workout"
+        and other != group
+        and other[1] == group[1]
+        and (other[2] == group[2] or other[3] == group[3])
+        for entry in entries
+        if entry["done"]
+        and _fingerprint(entry)[4:] == key[4:]
+        # Another row in this file already accounts for this session.
+        and _fingerprint(entry) not in claimed
+    ]
 
 
 def _summary(record):
@@ -76,7 +95,7 @@ def _merge(local, incoming, operation):
     return {**local, **updates}
 
 
-def _actions(incoming, matches, seen, key, unique):
+def _actions(incoming, matches, seen, key, unique, similar):
     if key in seen:
         return "repeat", []
     seen.add(key)
@@ -96,13 +115,13 @@ def _actions(incoming, matches, seen, key, unique):
         return "conflict", choices
     if any(item["done"] and key == _fingerprint(item) for item in matches):
         return "matched", []
-    if len(matches) > 12:
+    if len(matches) > _MATCHES:
         return "crowded", []
     choices = ["add"]
     for index, local in enumerate(matches):
         if _merge(local, incoming, "update") != local:
             choices.append(f"update-{index}")
-    return ("conflict" if matches or not unique else "new"), choices
+    return ("conflict" if matches or similar or not unique else "new"), choices
 
 
 def _report(incoming, existing):
@@ -110,13 +129,17 @@ def _report(incoming, existing):
     for record in incoming:
         signatures[_group(record)].add(_fingerprint(record))
     groups = {group: index for index, group in enumerate(signatures)}
+    claimed = {_fingerprint(record) for record in incoming}
     seen = set()
     rows = []
     for item in incoming:
         group = _group(item)
         matches = existing.get(group, [])
         unique = len(signatures[group]) == 1
-        state, choices = _actions(item, matches, seen, _fingerprint(item), unique)
+        # These can only be compared. Updates always target the same name and type.
+        similar = _lookalikes(item, existing, claimed)[: max(0, _MATCHES - len(matches))]
+        state, choices = _actions(item, matches, seen, _fingerprint(item), unique, similar)
+        shown = [*matches, *similar] if state == "conflict" else []
         rows.append(
             {
                 "incoming": _summary(item),
@@ -124,9 +147,9 @@ def _report(incoming, existing):
                 "choices": choices,
                 "multiple": not unique,
                 "group": groups[group],
-                "matches": [_summary(entry) for entry in matches] if state == "conflict" else [],
+                "matches": [_summary(entry) for entry in shown],
                 # Bind the review to the actual local rows even if two have the same display values.
-                "targets": [entry["id"] for entry in matches] if state == "conflict" else [],
+                "targets": [entry["id"] for entry in shown],
             }
         )
     return rows

@@ -347,7 +347,11 @@ function choiceCard(record, index, update) {
           : "This file has different readings on the same date. Choose only one.",
       ),
     );
-  if (record.matches.length > 1)
+  if (entry.kind === "workout" && record.matches.length && record.choices.join() === "add")
+    main.append(
+      hint("You may already have this workout. Add it only if it was a separate session."),
+    );
+  else if (record.matches.length > 1)
     main.append(
       hint(
         "Unsure which session to update? Skip this row and check notes and strength details in Workouts.",

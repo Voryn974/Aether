@@ -167,14 +167,17 @@ def _unseal(data: bytes, password: str, *, magic=_MAGIC, object_pairs_hook=None)
 
 
 def _save_new(path, data):
-    # Backups and new profiles never overwrite another file.
+    # Backups and project files never overwrite another file.
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
     fd = os.open(path, flags, 0o600)
-    with os.fdopen(fd, "wb") as stream:
+    # Without a buffer, closing a file after a failed write cannot fail again
+    # and skip the cleanup below.
+    with os.fdopen(fd, "wb", buffering=0) as stream:
         created = os.fstat(fd)
         try:
-            stream.write(data)
-            stream.flush()
+            rest = memoryview(data)
+            while rest:
+                rest = rest[stream.write(rest) :]
             os.fsync(fd)
             stream.close()
         except BaseException:
@@ -226,6 +229,8 @@ class ProfileFolder:
         lock = QLockFile(str(self.root / (uid + ".lock")))
         lock.setStaleLockTime(0)
         if not lock.tryLock(0):
+            if lock.error() != QLockFile.LockError.LockFailedError:
+                raise ValueError("Could not open this profile. Check free space and file access.")
             raise ValueError("Close this profile in the other Aether window and try again.")
         return lock
 
@@ -241,7 +246,10 @@ class ProfileFolder:
         uid, head, cipher, sealed = _new_archive(label, password, docs)
         lock = self._lock(uid)
         try:
-            _save_new(self.root / _filename(uid), sealed)
+            # Move a complete file into place. An interrupted create or restore must
+            # not leave a profile in the picker that cannot be opened.
+            with _location(self.root, _filename(uid), create=False) as (path, folder):
+                _write(path, folder, sealed)
             return ProtectedProfile(self, lock, uid, label, head, cipher, docs, sealed)
         except BaseException:
             lock.unlock()

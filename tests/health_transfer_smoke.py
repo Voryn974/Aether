@@ -310,6 +310,21 @@ def stale(ui):
     assert ui.app.planner.snapshot() == saved
 
 
+def renamed(ui):
+    value = packet(["2024-03-02,Swim,cardio,30,,"])
+    swim = next(e for e in ui.app.planner.snapshot()["entries"] if e.get("name") == "Swim")
+    ui.app.planner.save([{**swim, "name": "Pool laps"}])
+    choose(ui, value)
+    enter(ui, value)
+    ui.wait("document.querySelector('.health-record')")
+    includes(ui, ".health-record", "Pool laps")
+    includes(ui, ".health-record", "Add it only if it was a separate session")
+    assert ui.js("document.querySelector('.health-record').dataset.state") == "conflict"
+    ui.capture("transfer-possible-match")
+    ui.click("#close")
+    closed(ui)
+
+
 if __name__ == "__main__":
     with desktop_case(
         capture_dir=Path(sys.argv[1]) if len(sys.argv) > 1 else None, isolated=True
@@ -324,4 +339,5 @@ if __name__ == "__main__":
         overlapping_previews(case)
         import_file(case, records)
         stale(case)
+        renamed(case)
         print("Reviewed local phone transfer passed")

@@ -58,7 +58,7 @@ A check belongs to that week and displayed amount. Changing a quantity can cause
 
 ## Record what you ate
 
-Planning leaves your food log unchanged. Select **Log** beside a dish in Meal plan or Calendar, review the date eaten and actual servings, then choose **Add to food log**. For a future plan, the proposed date eaten is today. **Logged** opens the existing record for review and replacement. Moving or deleting a plan leaves the actual food record intact.
+Planning leaves your food log unchanged. Select **Log** beside a dish in Meal plan or Calendar, review the date eaten and actual servings, then choose **Add to food log**. For a future plan, the proposed date eaten is today. **Logged** opens the existing record for review and replacement. Editing, moving or deleting a plan or its recipe leaves the actual food record intact. If the plan and the log differ when you open **Logged**, correcting the date or servings keeps the values you logged. Select **Use the meal plan’s current values** to replace them.
 
 Open a dish and choose **Schedule prep** to review a separate event with the planned servings and ingredients. Edit the date, time and notes before choosing **Add to calendar**. Later plan changes leave that event intact.
 
