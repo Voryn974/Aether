@@ -5,12 +5,31 @@ from .validation import field
 
 def handle(planner, action, p):
     if action == "planner":
-        return planner.read(
+        result = planner.read(
             field(p, "start", 10),
             field(p, "end", 10),
             field(p, "anchor", 10),
             meal_links=p.get("mealLinks", False),
         )
+        events = [item["id"] for item in result["entries"] if item["kind"] == "event"]
+        try:
+            result["reminders"] = planner.reminders.leads(events)
+        except ValueError:
+            # The calendar still opens. The reminder list reports this problem.
+            result["reminders"] = {}
+        return result
+    if action == "planner-reminders":
+        if p:
+            raise ValueError("Unexpected reminder options.")
+        return planner.reminders.scan()
+    if action == "planner-reminder-answer":
+        if set(p) != {"items", "snooze"}:
+            raise ValueError("Choose a reminder to dismiss.")
+        return planner.reminders.answer(p["items"], p["snooze"])
+    if action == "planner-reminder-titles":
+        if set(p) != {"show"}:
+            raise ValueError("Choose whether notifications show event titles.")
+        return planner.reminders.titles(p["show"])
     if action == "planner-busy":
         if set(p) != {"days"}:
             raise ValueError("Choose calendar dates to check for overlapping events.")
@@ -20,9 +39,11 @@ def handle(planner, action, p):
             raise ValueError("Provide a calendar search term.")
         return {"matches": planner.search(field(p, "query", 128))}
     if action == "planner-save":
-        return {"entries": planner.save(p.get("entries"), previous=p.get("previous"))}
+        return planner.reminders.save(p.get("entries"), p.get("remind"), previous=p.get("previous"))
     if action == "planner-delete":
-        return {"deleted": planner.delete(p.get("ids"), previous=p.get("previous"))}
+        deleted = planner.delete(p.get("ids"), previous=p.get("previous"))
+        planner.reminders.touch()
+        return {"deleted": deleted}
     if action == "planner-meal-week":
         if set(p) != {"entries", "undo", "confirm", "preferences"} or p["confirm"] is not True:
             raise ValueError("Review and confirm the meal plan first.")
@@ -43,7 +64,9 @@ def handle(planner, action, p):
     if action == "planner-clear":
         if p.get("confirm") is not True:
             raise ValueError("Confirm clearing your planner.")
-        return {"deleted": planner.clear()}
+        deleted = planner.clear()
+        planner.reminders.clear()
+        return {"deleted": deleted}
     if action == "nutrition":
         from .nutrition import estimate
 

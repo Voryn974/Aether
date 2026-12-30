@@ -11,6 +11,7 @@ export const dailyTopics = {
   calendar: [
     "Schedule an event",
     "Pick the day and select New event. Choose the time and optional repeat schedule, then Add to calendar.",
+    "Choose a Reminder on an event with a start time, or type “remind me to” in Quick entry. Keep Aether running for it to alert. Calendar → Reminders lists what is coming up and what notifications show.",
     "Choose Review overlaps to try a later time. Save a new time or confirm that you want to keep an overlap.",
     "Use Ctrl+K or Command+K to find calendar events, workouts and meal plans by name or date. Open a result to jump to its day.",
     "For a proposed schedule, use Plan with AI → Generate draft. Review the dates and times before adding events.",

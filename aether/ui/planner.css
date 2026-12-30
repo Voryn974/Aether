@@ -1386,3 +1386,32 @@ i.dot-focus {
     min-width: 110px;
   }
 }
+#reminder-alerts {
+  position: fixed;
+  inset: 14px 14px auto auto;
+  margin: 0;
+  width: min(370px, calc(100vw - 28px));
+  max-height: calc(100vh - 28px);
+  overflow: auto;
+  padding: 14px 16px;
+  border: 1px solid var(--accent);
+  border-radius: 15px;
+  background: var(--lift);
+  color: var(--text);
+  box-shadow: 0 8px 50px #0007;
+  font-size: 13px;
+}
+.reminder-title {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.reminder-item {
+  padding-top: 10px;
+  margin-top: 10px;
+  border-top: 1px solid var(--stroke);
+  overflow-wrap: anywhere;
+}
+.reminder-item .row {
+  justify-content: flex-start;
+  margin-top: 6px;
+}

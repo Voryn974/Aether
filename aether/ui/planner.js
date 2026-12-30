@@ -27,6 +27,7 @@ import {
 import { iso, today, pretty, clock, validDay, shift, monday, waterSummary, toMl } from "./dates.js";
 import { icon } from "./icons.js";
 import { briefing, customize, dashboard } from "./daily-board.js";
+import { initReminders } from "./reminders.js";
 import { toggleScheduled } from "./calendar-conflicts.js";
 
 const totals = (items, key) => items.reduce((n, item) => n + item[key], 0);
@@ -688,9 +689,13 @@ export function initPlanner(services) {
     .restore()
     .then((restored) => restored && draw())
     .catch(() => {});
-  async function save(entries, previous) {
-    const result = await api("planner-save", { entries, previous });
+  const reminders = initReminders(services);
+  // “remind” gives one lead time, or null, for each entry. Without it, saved reminders stay.
+  async function save(entries, previous, remind) {
+    const result = await api("planner-save", { entries, previous, remind });
     session.undo = null;
+    if (result.reminderProblem)
+      reminders.warn("Saved without a reminder", result.reminderProblem);
     await load();
     return result.entries;
   }
@@ -787,7 +792,7 @@ export function initPlanner(services) {
               : "Erase the planner in Standard only? Protected profiles stay unchanged.",
           ),
           para(
-            "This removes calendar events, food and water logs, recipes, meal plans, meal preferences, pantry stock, grocery checks, workouts, recovery, journal, habits and focus history. Goals and the Today layout reset too.",
+            "This removes calendar events and reminders, food and water logs, recipes, meal plans, meal preferences, pantry stock, grocery checks, workouts, recovery, journal, habits and focus history. Goals and the Today layout reset too.",
           ),
           hint("You cannot undo this. Backups, exported files, models and appearance stay in place."),
         ),

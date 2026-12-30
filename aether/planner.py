@@ -501,7 +501,9 @@ class Planner:
 
     def __init__(self, root: Path | None = None):
         from .protected import ProtectedProfile
+        from .reminders import Reminders
 
+        self.reminders = Reminders(self, root)
         self._protected = root if isinstance(root, ProtectedProfile) else None
         self._root = Path(root).absolute() if root is not None and not self._protected else None
         self._health_review = None
@@ -565,6 +567,20 @@ class Planner:
     def snapshot(self) -> dict:
         with self._transaction() as db:
             return _snapshot(db)
+
+    def pick(self, ids: list[str]) -> dict:
+        """Return the calendar events that still exist, by ID."""
+        found = {}
+        with self._transaction() as db:
+            for start in range(0, len(ids), 400):
+                part = ids[start : start + 400]
+                rows = db.execute(
+                    "SELECT * FROM entries WHERE kind='event' AND id IN "
+                    f"({','.join('?' for _ in part)})",
+                    part,
+                )
+                found.update((event["id"], event) for event in map(_decode, rows))
+        return found
 
     def busy(self, days: list[str]) -> list[dict]:
         """Return only active time slots for the exact dates in an event draft."""

@@ -146,6 +146,7 @@ for stem in (
     ASSETS[f"/{stem}.css"] = (f"{stem}.css", "text/css")
 if FULL:
     from .label_scan import MAX_LABEL_BODY
+    from .reminder_alerts import ReminderAlerts
 
     for stem in ("label", "meals", "workouts", "planner", "insights", "journal"):
         ASSETS[f"/{stem}.css"] = (f"{stem}.css", "text/css")
@@ -168,6 +169,7 @@ if FULL:
         "food",
         "calendar",
         "quick",
+        "reminders",
         "workouts",
         "insights",
         "health-transfer",
@@ -388,6 +390,9 @@ class Protocol(QWebEngineUrlSchemeHandler):
             if body == b"{}":
                 self.last_activity = time.monotonic()
             return self.reply(request, "application/json", b"{}")
+        if FULL and path == "/api/reminder-desktop":
+            result = self.parent().parent().reminders.reply(body)
+            return self.reply(request, "application/json", result)
         if not self.slots.acquire(blocking=False):
             return self.reply(
                 request, "application/json", b'{"error":"Too many requests. Try again."}'
@@ -552,6 +557,8 @@ class Window(QWebEngineView):
         self.setPage(page)
         self.quick = QuickWindow(self)
         self.loadStarted.connect(self.quick.dismiss)
+        if FULL:
+            self.reminders = ReminderAlerts(self, self.handler.session, UI / "mark.svg")
         self.handler.expired.connect(
             lambda: page.runJavaScript("window.dispatchEvent(new Event('aether-expired'))")
         )
@@ -608,6 +615,9 @@ class Window(QWebEngineView):
     def closeEvent(self, event):
         self.handler.voice.cancel()
         self.quick.dismiss()
+        if FULL:
+            self.reminders.timer.stop()
+            self.reminders.dismiss()
         self.handler.session.close()
         super().closeEvent(event)
 

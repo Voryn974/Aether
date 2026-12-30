@@ -33,10 +33,12 @@ import {
 } from "./dates.js";
 import { closeAfterSave, guardWorkoutCheck } from "./planner.js";
 import { conflictGroups } from "./daily-plan.js";
+import { leadText, manageReminders, reminderInput } from "./reminders.js";
 import { checkSchedule, conflictButton, toggleScheduled } from "./calendar-conflicts.js";
 
 export const timeValid = (t) => typeof t === "string" && (!t || /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t));
-export function eventInputs(item) {
+// “remind” is the saved or suggested lead time in minutes, or null for none.
+export function eventInputs(item, remind = item.remind ?? null) {
   const name = Object.assign(input("Event or task", item.name || ""), {
     required: true,
     maxLength: 180,
@@ -48,12 +50,14 @@ export function eventInputs(item) {
   });
   const time = input("", item.time || "", "time"),
     end = input("", item.end || "", "time");
-  const note = editArea(item.note || "", "Details, location or reminder", 2000, 2);
+  const note = editArea(item.note || "", "Details or location", 2000, 2);
   const done = Object.assign(input("", "", "checkbox"), { checked: item.done === true });
+  const reminder = reminderInput(remind, item);
   const panel = stack(
     field("Title", name),
     field("Date", day),
     box("pair", field("Start · optional", time), field("End · optional", end)),
+    reminder.panel,
     field("Notes", note),
     make("label", "row", done, box("grow", "Completed")),
   );
@@ -73,7 +77,7 @@ export function eventInputs(item) {
       done: done.checked,
     };
   }
-  return { panel, record, name };
+  return { panel, record, name, leads: reminder.leads };
 }
 // Recurring events are saved as separate entries. Fill in the dates from the
 // first one, which can still be edited in the same form.
@@ -111,7 +115,7 @@ export function repeatInputs(initial = 0) {
   };
 }
 export function editEvent(ctx, item = {}, { originalTime, conflicts } = {}) {
-  const data = eventInputs({ day: ctx.day, ...item });
+  const data = eventInputs({ day: ctx.day, ...item }, item.remind ?? ctx.reminders?.[item.id]);
   if (originalTime)
     data.panel.prepend(hint("Originally " + originalTime + ". Review this later time before saving."));
   const repeat = repeatInputs();
@@ -140,8 +144,9 @@ export function editEvent(ctx, item = {}, { originalTime, conflicts } = {}) {
     const entries = repeat.expand(record);
     if (!entries) return;
     if (item.id) entries[0].id = item.id;
+    const leads = data.leads(entries);
     if (!(await approved(entries))) return;
-    const result = await ctx.save(entries);
+    const result = await ctx.save(entries, undefined, leads);
     if (!(await closeAfterSave(ctx, save, record.day))) return;
     if (!item.id)
       ctx.undo(
@@ -215,6 +220,7 @@ function scheduleRow(ctx, item) {
     item.kind === "workout"
       ? "Workout" + (item.minutes ? " · " + item.minutes + " min" : "")
       : clock(item.time) + (item.end ? " – " + clock(item.end) : "");
+  const lead = ctx.reminders?.[item.id];
   const edit = () => (item.kind === "workout" ? workout(ctx, item) : editEvent(ctx, item));
   const linked = ctx.linked(
     item.kind === "workout" ? "Workout" : "Calendar item",
@@ -228,6 +234,7 @@ function scheduleRow(ctx, item) {
       "grow",
       make("strong", item.done ? "done" : "", item.name),
       hint(time),
+      lead === undefined || item.done ? null : hint("Reminder " + leadText(lead)),
       item.note ? hint(item.note) : null,
     ),
     row(linked, tool("Edit " + item.name, "edit", edit)),
@@ -405,6 +412,7 @@ export function renderCalendar(ctx) {
         "Plan your time and see each day’s activity.",
         box(
           "row wrap",
+          btn("Reminders", "bell", () => manageReminders(ctx)),
           plan,
           btn("New event", "plus", () => editEvent(ctx), "primary"),
         ),

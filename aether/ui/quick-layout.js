@@ -108,8 +108,10 @@ function paneNavigation(ctx) {
     } else {
       groups.push([main, main]);
     }
+    const alerts = $("reminder-alerts");
+    groups.push([alerts, alerts?.querySelector("button")]);
     groups.push([tips, $("tips-close")]);
-    const panes = groups.filter(([, target]) => visible(target));
+    const panes = groups.filter(([, target]) => target && visible(target));
     if (!panes.length) return;
     const here = panes.findIndex(([pane]) => pane.contains(document.activeElement));
     const start = here < 0 && event.shiftKey ? 0 : here;

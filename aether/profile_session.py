@@ -49,6 +49,9 @@ def _standard_copy(app):
     }
     if FULL:
         result["planner.json"] = app.planner.snapshot()
+        reminders = app.planner.reminders.store.read()
+        if reminders["items"]:
+            result["reminders.json"] = reminders
     return result
 
 
@@ -66,6 +69,8 @@ class ProfileSession:
         self.generation = 0
         self._focus = {}
         self._focus_lock = threading.Lock()
+        # Due times only, for the workspace that was just locked. See lock().
+        self.alarms = ()
         self.locked = bool(self._choices())
 
     def _choices(self):
@@ -205,6 +210,7 @@ class ProfileSession:
             if self._closed:
                 raise ValueError("Session ended.")
             self.options = options
+            self.alarms = ()
             self.app = replacement
             self.generation += 1
             self.locked = False
@@ -222,6 +228,10 @@ class ProfileSession:
         self.locked = True
         self.generation += 1
         self.options = DEFAULT_OPTIONS.copy()
+        if FULL:
+            # The desktop can still say that a reminder is due. It has no event
+            # text to show, and opening any workspace forgets these times.
+            self.alarms = self.app.planner.reminders.alarms
         self._closing = threading.Thread(
             target=self.app.close, name="aether-profile-close", daemon=True
         )
@@ -231,6 +241,7 @@ class ProfileSession:
     def close(self):
         self._closed = True
         self._focus.clear()
+        self.alarms = ()
         self.locked = True
         self.generation += 1
         with self._change:

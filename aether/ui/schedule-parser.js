@@ -1,6 +1,6 @@
 // Offline quick entry. The selected civil day anchors every explicit relative date.
 // A date on one task carries forward until the next explicit date.
-import { dateOf, shift, validDay } from "./dates.js";
+import { dateOf, iso, shift, validDay } from "./dates.js";
 
 const weekdays = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 const months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
@@ -49,6 +49,8 @@ const phraseEnd =
 const ordinal =
   oneOf("other", "alternate", "first", "second", "third", "fourth", "fifth", "last", "next", "few") +
   "|couple(?:\\s+of)?|\\d{1,3}(?:st|nd|rd|th)?|two|three|four|five|six|seven|eight|nine|ten|twelve";
+const reminding = /^(?:please\s+)?remind me\b/i;
+export const wantsReminder = (text) => reminding.test(text.trim());
 const leading = "^(?:please\\s+)?(?:(?:schedule|add|remind me to|event:|task:)\\s+)?";
 const atStart = (body) => new RegExp(leading + "(?:every|each)\\s+(?:" + body + ")\\b", "i");
 const supported = "(day|week)|(" + dayName + ")s?";
@@ -259,8 +261,34 @@ function takeTime(text) {
   return { text: time ? title.replace(evening, " ") : title, time, end };
 }
 
+// “Remind me at 5pm to call” names the time first. Move it behind the task.
+function taskFirst(text) {
+  const match = /^((?:please\s+)?remind me)\s+(?!to\b)(.+?)\s+to\s+(.+)$/i.exec(text);
+  return match ? match[1] + " to " + match[3] + " " + match[2] : text;
+}
+// “In 20 minutes” counts from the clock, even when another day is selected. Round
+// up to the next whole minute so the time cannot pass while it is being reviewed.
+const soon = /\bin\s+(an?|half an|\d{1,3})\s*(minutes?|mins?|hours?|hrs?)\b/i;
+function takeSoon(text, now) {
+  const match = soon.exec(text);
+  if (!match) return { text };
+  const word = match[1].toLowerCase();
+  const count = word === "half an" ? 0.5 : /^an?$/.test(word) ? 1 : Number(word);
+  const minutes = count * (/^h/i.test(match[2]) ? 60 : 1);
+  if (!Number.isInteger(minutes) || !minutes) throw Error("Check the time. Try “in 20 minutes”.");
+  const at = new Date(Math.ceil((now.getTime() + minutes * 60000) / 60000) * 60000);
+  return {
+    text: text.slice(0, match.index) + " " + text.slice(match.index + match[0].length),
+    day: iso(at),
+    time: pad(at.getHours()) + ":" + pad(at.getMinutes()),
+  };
+}
+
 function parseTask(text, base, previous) {
-  const task = text.replace(/^(?:please )?(?:schedule|add|remind me to|event:|task:)\s+/i, "");
+  const task = text.replace(
+    /^(?:please )?(?:schedule|add|remind me(?:\s+(?:to|about|of|that))?|event:|task:)\s+/i,
+    "",
+  );
   const { text: once, repeat } = takeRepeat(task);
   const dated = takeDate(once, base, repeat ? base : previous);
   const timed = takeTime(dated.text);
@@ -309,12 +337,19 @@ function splitAnd(text) {
   return [...result, current];
 }
 
-export function parseEvents(text, base) {
+export function parseEvents(text, base, now = new Date()) {
   const normalized = normalize(text);
   const clauses = normalized.split(/\s*;\s*|,?\s+(?:and )?then\s+|,\s+and\s+/i);
   const tasks = [];
   const sharedRepeats = new Map();
-  for (const clause of clauses) {
+  const reminders = new Map();
+  let remind = false;
+  for (const raw of clauses) {
+    // “Remind me to” covers the tasks after it until another command starts one.
+    if (wantsReminder(raw)) remind = true;
+    else if (/^(?:please )?(?:schedule\b|add\b|event:|task:)/i.test(raw)) remind = false;
+    const found = remind ? takeSoon(taskFirst(raw), now) : { text: raw };
+    const clause = found.text.replace(/\s+/g, " ").trim();
     // Check before splitting, so “every Monday and Friday” stays in one piece.
     // A repeat that opens a clause also covers its other tasks.
     const { repeat } = takeRepeat(clause);
@@ -339,6 +374,7 @@ export function parseEvents(text, base) {
       }
     }
     tasks.push(...splitAnd(current));
+    if (remind) for (let i = first; i < tasks.length; i++) reminders.set(i, found);
     for (let i = first + 1; i < tasks.length; i++)
       if (shared && !hasDay(tasks[i])) sharedRepeats.set(i, shared);
   }
@@ -348,6 +384,15 @@ export function parseEvents(text, base) {
     if (!task) continue;
     const item = parseTask(task, base, day);
     if (sharedRepeats.has(index)) item.repeat = sharedRepeats.get(index);
+    if (reminders.has(index)) {
+      const at = reminders.get(index);
+      item.remind = 0;
+      if (at.time) {
+        if (item.time || item.repeat || hasDay(task))
+          throw Error("Use one time for this reminder, such as “in 20 minutes” or “at 5pm”.");
+        Object.assign(item, { day: at.day, time: at.time });
+      }
+    }
     result.push(item);
     day = item.day;
   }

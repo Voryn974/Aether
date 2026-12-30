@@ -17,7 +17,7 @@ import { eventInputs, repeatInputs, timeValid } from "./calendar.js";
 import { checkSchedule } from "./calendar-conflicts.js";
 import { foodEditor, reviewFoods, waterEditor, foodAI } from "./food.js";
 import { listFromModel, modelForm, plain } from "./planner-ai.js";
-import { parseEvents, relativeDate } from "./schedule-parser.js";
+import { parseEvents, relativeDate, wantsReminder } from "./schedule-parser.js";
 
 export function reviewEvents(ctx, items, back) {
   const forms = items.map((item) => {
@@ -37,8 +37,9 @@ export function reviewEvents(ctx, items, back) {
     if (groups.includes(null)) return;
     const values = groups.flat();
     if (values.length > 64) return toast("Add up to 64 entries at a time. Lower the occurrences.");
+    const leads = forms.flatMap((form, i) => form.leads(groups[i]));
     if (!(await approved(values))) return;
-    const records = await ctx.save(values);
+    const records = await ctx.save(values, undefined, leads);
     if (!(await closeAfterSave(ctx, add, ctx.active() === "calendar" ? values[0].day : ctx.day))) return;
     ctx.undo(
       records,
@@ -116,6 +117,8 @@ export function quickAI(ctx, value = "", purpose = "events") {
           throw Error("Couldn’t read that date or time. Please try again.");
         return { kind: "event", day: v.day, name: plain(v.name), time, end, note: "", done: false };
       });
+      // The model only drafts events. A request to be reminded stays a local choice.
+      if (wantsReminder(prompt.value)) for (const record of records) record.remind = 0;
       const anchored = relativeDate(prompt.value, ctx.day);
       if (records.length === 1 && anchored) records[0].day = anchored;
       reviewEvents(ctx, records, back || again);

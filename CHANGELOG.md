@@ -40,6 +40,14 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 - Windows Setup is unsigned. macOS uses ad-hoc signing and lacks Apple notarization. See the verification guide for remaining device checks.
 
+## Next milestone · In development
+
+### Added
+
+<!-- full:start -->
+- In Full, calendar events can have reminders, up to one day before they start. Quick entries such as “Remind me to call the dentist tomorrow at 10am” set one for you to review. Previously, Aether accepted that wording but never alerted. Due reminders stay in the window until you dismiss or snooze them, and a desktop notification appears where the system supports it. Notifications leave out the event’s name unless you choose to show it. Aether must be running. See [Reminders](docs/planner.md#reminders) for what happens while it is locked, asleep or closed.
+<!-- full:end -->
+
 ## 1.0.0 · Release candidate 1
 
 ### Before installing

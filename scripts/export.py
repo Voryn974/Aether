@@ -51,6 +51,8 @@ _PLANNER_PY = {
     "label_scan",
     "planner",
     "planner_api",
+    "reminder_alerts",
+    "reminders",
 }
 _PLANNER_UI = {
     "daily-tips",
@@ -73,6 +75,7 @@ _PLANNER_UI = {
     "planner",
     "planner-ai",
     "quick",
+    "reminders",
     "schedule-parser",
     "workouts",
 }

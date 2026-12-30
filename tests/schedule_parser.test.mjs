@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parseEvents, parseEvent, relativeDate } from "../aether/ui/schedule-parser.js";
+import { dueAt, wallClock } from "../aether/ui/dates.js";
 
 const base = "2026-12-29"; // Tuesday
 const quick = (text, day = base) =>
@@ -222,4 +223,39 @@ test("repeats that cannot be saved ask for a correction", () => {
     "Call every second year student",
   ])
     assert.deepEqual(quick(title), [[title, base, "", ""]], title);
+});
+
+test("a request to be reminded sets a reminder at the start time", () => {
+  const now = new Date("2026-12-29T23:50:20");
+  const read = (text) =>
+    parseEvents(text, base, now).map(({ name, day, time, repeat, remind }) =>
+      [name, day, time, repeat ?? 0, remind],
+    );
+  for (const [text, ...expected] of [
+    ["remind me to call mom tomorrow at 5pm", ["call mom", "2026-12-30", "17:00", 0, 0]],
+    ["Please remind me at 5pm to call mom", ["call mom", base, "17:00", 0, 0]],
+    ["remind me about the call at 3pm", ["the call", base, "15:00", 0, 0]],
+    ["remind me every day at 8am to stretch", ["stretch", base, "08:00", 1, 0]],
+    // A missing time is left for the review form to ask about.
+    ["remind me to pay rent", ["pay rent", base, "", 0, 0]],
+    [
+      "remind me to call at 5pm and walk at 6pm; add gym at 7pm",
+      ["call", base, "17:00", 0, 0],
+      ["walk", base, "18:00", 0, 0],
+      ["gym", base, "19:00", 0, undefined],
+    ],
+    // Relative times use the clock, cross midnight and round up.
+    ["remind me in 20 minutes to check the oven", ["check the oven", "2026-12-30", "00:11", 0, 0]],
+    ["remind me to stand up in an hour", ["stand up", "2026-12-30", "00:51", 0, 0]],
+    ["remind me to stand up in half an hour", ["stand up", "2026-12-30", "00:21", 0, 0]],
+    ["bake bread in 20 minutes at 3pm", ["bake bread in 20 minutes", base, "15:00", 0, undefined]],
+  ])
+    assert.deepEqual(read(text), expected, text);
+  assert.throws(() => read("remind me to call in 20 minutes at 5pm"), /one time/);
+});
+test("reminder times follow the wall clock", () => {
+  assert.equal(dueAt({ day: "2027-01-01", time: "00:05" }, 10), "2026-12-31T23:55");
+  // The clocks change on this date in the United States.
+  assert.equal(dueAt({ day: "2027-03-14", time: "09:00" }, 1440), "2027-03-13T09:00");
+  assert.equal(wallClock(new Date(2027, 0, 3, 23, 50, 59)), "2027-01-03T23:50");
 });

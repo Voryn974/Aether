@@ -647,9 +647,10 @@ See the [Studio walkthrough](docs/studio.md), [queue and gallery](docs/studio.md
 <summary>Schedule an event</summary>
 
 1. Pick the day and select New event. Choose the time and optional repeat schedule, then Add to calendar.
-2. Choose Review overlaps to try a later time. Save a new time or confirm that you want to keep an overlap.
-3. Use Ctrl+K or Command+K to find calendar events, workouts and meal plans by name or date. Open a result to jump to its day.
-4. For a proposed schedule, use Plan with AI → Generate draft. Review the dates and times before adding events.
+2. Choose a Reminder on an event with a start time, or type “remind me to” in Quick entry. Keep Aether running for it to alert. Calendar → Reminders lists what is coming up and what notifications show.
+3. Choose Review overlaps to try a later time. Save a new time or confirm that you want to keep an overlap.
+4. Use Ctrl+K or Command+K to find calendar events, workouts and meal plans by name or date. Open a result to jump to its day.
+5. For a proposed schedule, use Plan with AI → Generate draft. Review the dates and times before adding events.
 
 </details>
 

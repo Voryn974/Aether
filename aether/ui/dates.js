@@ -38,6 +38,16 @@ export function clock(time) {
   const [h, m] = time.split(":").map(Number);
   return (h % 12 || 12) + ":" + pad(m) + (h < 12 ? " AM" : " PM");
 }
+// Subtract on the wall clock, as the desktop does, so a daylight saving change
+// between the reminder and the event cannot shift it by an hour.
+export function dueAt({ day, time }, lead) {
+  const at = new Date(day + "T" + time + ":00Z");
+  at.setUTCMinutes(at.getUTCMinutes() - lead);
+  return at.toISOString().slice(0, 16);
+}
+export function wallClock(now = new Date()) {
+  return new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
 export const slots = ["breakfast", "lunch", "dinner", "snack"];
 export const capitalize = (str) => str[0].toUpperCase() + str.slice(1);
 export const round = (n) => Math.round(n * 10) / 10;
