@@ -108,6 +108,27 @@ export function reviewText(original, { label = "Prompt", limit = 32768, changed 
   };
 }
 
+// Shown read-only and in full. These are the exact messages covered by the approval.
+function earlierReview(items, source) {
+  if (!items.length) return hint(
+      "No earlier messages will be sent. Only recent replies from this model in the open session can be included.",
+    );
+  const list = box(
+    "shared-text shared-history stack",
+    heading("Earlier messages · " + items.length),
+    hint("Sent exactly as shown. To leave them out, cancel and turn off Cloud context."),
+    ...items.map(({ role, content }) => {
+      const label = role === "user" ? "You" : source;
+      const text = make("pre", "shared-earlier", content);
+      text.setAttribute("aria-label", "Earlier message · " + label);
+      return stack(hint(label), text);
+    }),
+  );
+  list.setAttribute("role", "group");
+  list.setAttribute("aria-label", "Earlier messages to send");
+  return list;
+}
+
 function recipient(target, mode, voice = "") {
   return {
     provider: target.provider,
@@ -144,12 +165,17 @@ export async function reviewCloud(
     const entries = cloud.map((target) => {
       const text = (target.perPrompt || prompt).trim();
       const model = recipient(target, mode, voice);
-      if (!grouped.has(text))
-        grouped.set(text, {
+      // Set only while Cloud context is on. Different histories need their own review.
+      const { earlier } = target;
+      // Attribute each reply to the model that wrote it, even when the text matches.
+      const key = JSON.stringify([text, earlier, earlier?.length ? [target.provider, target.model] : ""]);
+      if (!grouped.has(key))
+        grouped.set(key, {
           labels: [],
+          history: earlier ? earlierReview(earlier, target.model) : null,
           review: reviewText(text, { limit, changed: ready }),
         });
-      const group = grouped.get(text);
+      const group = grouped.get(key);
       group.labels.push(
         row(
           chip(ctx.provider(target.provider).name, "warn"),
@@ -162,17 +188,21 @@ export async function reviewCloud(
           ),
         ),
       );
-      return { model, review: group.review };
+      return { model, earlier, review: group.review };
     });
     const preview = feature === "committee" && estimate ? box("shared-estimate") : null;
     const detail = box(
       "stack sharing-review",
       para(
         label +
-          " · Only the text and generation settings below go to the listed APIs. Your chat history stays here.",
+          (entries.some(({ earlier }) => earlier?.length)
+            ? " · Only the earlier messages, text and generation settings below go to the listed APIs. The rest of your chat history stays here."
+            : " · Only the text and generation settings below go to the listed APIs. Your chat history stays here."),
       ),
       hint("Edits affect this send only. Review details yourself even after a local check."),
-      ...[...grouped.values()].map(({ labels, review }) => stack(...labels, review.root)),
+      ...[...grouped.values()].map(({ labels, history, review }) =>
+        stack(...labels, history, history && heading("New message"), review.root),
+      ),
       preview,
       mode === "video" ? para("One 3-second, 360p landscape video with generated audio.") : null,
       notice(
@@ -207,7 +237,7 @@ export async function reviewCloud(
     if (!(await accepted) || !valid() || entries.some(({ review }) => !review.ready())) return null;
     const issued = [];
     try {
-      for (const { model, review } of entries) {
+      for (const { model, earlier, review } of entries) {
         if (!valid()) {
           await releaseApprovals(ctx, issued);
           return null;
@@ -216,10 +246,10 @@ export async function reviewCloud(
         const { approvals } = await ctx.api("cloud-approve", {
           feature,
           round: false,
-          recipients: [{ ...model, prompt }],
+          recipients: [{ ...model, prompt, ...(earlier?.length ? { earlier } : {}) }],
           confirm: true,
         });
-        issued.push({ prompt, feature, approval: approvals[0] });
+        issued.push({ prompt, feature, approval: approvals[0], ...(earlier?.length ? { earlier } : {}) });
       }
       return issued;
     } catch (err) {

@@ -22,7 +22,7 @@ export const topics = {
     "Use the model menu to switch models. Compare sends one prompt to several selected models.",
     "Select the icons beside a chat for the full model names, where they ran and how many replies each contributed.",
     "Choose Use in… on a reply or select a passage first. Review the text and destination before creating a draft.",
-    "Choose Session context to include recent messages with a local model. Cloud requests use the reviewed prompt.",
+    "Choose Session context to include recent messages with a local model. Cloud models get only the reviewed prompt unless you turn on Cloud context and approve the earlier messages shown.",
     "Choose Search to jump to an earlier reply or draft. Start a query with > to show actions only.",
     "Press Shift+F6 from the message box to review the conversation. Press F6 to return to your draft.",
     "Press Enter to send or Shift+Enter for a new line. Save anything you need before you clear the session.",
@@ -71,6 +71,7 @@ export const topics = {
   installed: [
     "Use installed models",
     "For a chat GGUF, choose Start & test. Stop a running model before switching to another GGUF.",
+    "Choose Context and answer length for longer chats and replies. Check the estimated RAM before saving. The change applies the next time the model starts.",
     "For an image checkpoint, choose Use in studio. For a split model, open its File set and finish missing downloads.",
     "File details shows the saved path and checksum. Keep the generated filenames intact.",
     "Review storage shows dependencies and possible duplicates. Verify copies checks matching files locally. Show file locates a copy without deleting it.",

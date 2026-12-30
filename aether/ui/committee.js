@@ -22,7 +22,8 @@ import {
   closeModal,
 } from "./kit.js";
 import { icon } from "./icons.js";
-import { getMembers, planText, approveMembers, createRun, promptLimit } from "./members.js";
+import { getMembers, planText, approveMembers, createRun } from "./members.js";
+import { promptLimit } from "./chat-limits.js";
 import { releaseApprovals } from "./sharing.js";
 
 import { initBudget } from "./budget.js";
@@ -256,14 +257,13 @@ export function initCommittee(ctx) {
       const targets = selected(),
         text = question.trim();
       // A round has just two prompt variants, even with many cloud members.
-      const sample = [targets.find((m) => m.local), targets.find((m) => !m.local)];
-      const over = sample.find(
-        (m) => m && ctx.prepare(text, "chat", !m.local).length > promptLimit(m.provider),
-      );
+      const smallest = targets.filter((m) => m.local).sort((a, b) => promptLimit(a) - promptLimit(b))[0];
+      const sample = [smallest, targets.find((m) => !m.local)];
+      const over = sample.find((m) => m && ctx.prepare(text, "chat", !m.local).length > promptLimit(m));
       lengthWarning.hidden = !over;
       lengthWarning.textContent = over
         ? "Shorten the question or custom instructions to fit " +
-          promptLimit(over.provider).toLocaleString() +
+          promptLimit(over).toLocaleString() +
           " characters."
         : "";
       runBtn.disabled = busy || !text || !targets.length || !!over;
@@ -667,7 +667,7 @@ export function initCommittee(ctx) {
     );
     const update = () => {
       const m = chosenModel();
-      const max = promptLimit(m.provider);
+      const max = promptLimit(m);
       const prompt = ctx.prepare(editor.value.trim(), "chat", !m.local);
       const size = prompt.length;
       estimate.replaceChildren(budget.preview([{ member: m, prompt }], false).node);

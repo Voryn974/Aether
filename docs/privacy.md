@@ -49,7 +49,23 @@ If a store is unavailable, locked or fails, use a session key. Aether has no pla
 3. Choose **Apply redactions** to use the proposed placeholders, or **Keep current text**. **Edit text** lets you make your own changes. Choose **Review edits** and read the final copy. **Restore original** discards your changes.
 4. Choose **Send once**, or cancel. No cloud request starts while an edit or redaction preview is awaiting your choice.
 
-Edits in a single-send review apply to that outgoing copy. Your original draft, notes, custom instructions and local model inputs remain separate. If several cloud recipients share the same prompt, one edit applies to the group shown above it. Committee recalculates a configured budget after edits. Each approved cloud call is bound to its feature, provider, model, settings and reviewed text. A new send needs a new review.
+Edits in a single-send review apply to that outgoing copy. Your original draft, notes, custom instructions and local model inputs remain separate. If several cloud recipients share the same prompt, one edit applies to the group shown above it. Committee recalculates a configured budget after edits. Each approved cloud call is bound to its feature, provider, model, settings, reviewed text and any earlier messages shown. A new send needs a new review.
+
+### Earlier messages in Assistant
+
+Cloud models receive only the new prompt by default. Aether never sends earlier messages from a chat unless you turn on **Cloud context** for that chat.
+
+1. In Assistant, select a cloud model and choose **Cloud context off** beside the message box. It changes to **Cloud context on**. This step sends nothing.
+2. Write your next message and send it. The review lists every earlier message under **Earlier messages**, in full and in order, above the new prompt. Those messages and the new prompt are the only chat text covered by the approval.
+3. Choose **Send once**, or cancel. To leave the earlier messages out, cancel and choose **Cloud context on** to turn it off again. The list is read-only, and **Check sensitive data** covers only the new prompt.
+
+What Aether includes:
+
+- Each cloud model gets only its own completed replies and the questions it answered, from the last six turns of the open chat and up to 40,000 characters. Replies from local models or other cloud models stay out.
+- If you edited or redacted a prompt in its review, the whole approved copy is repeated instead of your original message, including any project references or custom instructions it contained. Otherwise only your message is repeated, without its one-time project references or custom instructions. A reply can still quote them.
+- Turns reopened from saved chats stay out because Aether does not store which text you approved.
+
+Aether checks that the request matches the reviewed messages exactly and refuses it if anything changed. Cloud context turns off when you open another chat, move the chat to a project, clear the session, select only local models or turn off Cloud APIs. Repeated messages count as input again, so longer chats can cost more. Committee, Agents and other features never use this setting.
 
 ### Market research
 

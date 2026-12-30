@@ -205,7 +205,7 @@ def main():
     response = "The shaded trail follows the water."
     with (
         desktop_case(capture_dir=parser.parse_args().capture) as ui,
-        patch.object(generation, "generate", return_value={"text": response}) as model,
+        patch.object(generation, "generate", return_value={"text": response, "truncated": True}) as model,
         patch.object(generation, "discover", return_value=["sample-chat"]),
     ):
         handler = ui.window.handler
@@ -328,6 +328,12 @@ def main():
         ui.click("#sessions .session-open")
         ui.wait("document.querySelector('#messages .prose')")
         assert response in ui.js("document.querySelector('#messages').innerText")
+        # A reply cut off by its length limit is still flagged after a lock and reopen.
+        replies, notices = (
+            ui.js(f"document.querySelectorAll('#messages {name}').length")
+            for name in (".prose", ".notice.truncated")
+        )
+        assert replies == notices > 0, (replies, notices)
         assert ui.js("document.getElementById('prompt').value") == ""
         assert model.call_count == 3
         ui.click("#quick-open")

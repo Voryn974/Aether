@@ -16,6 +16,7 @@ import {
   replySummary,
   sourceLabel,
 } from "./chat-models.js";
+import { approvedQuestion, earlierMessages } from "./chat-context.js";
 import { initQuickAccess } from "./quick-access.js";
 import { draftTitle } from "./quick-search.js";
 import { initActivity } from "./activity.js";
@@ -30,7 +31,7 @@ import {
   savedProgress,
 } from "./library-sets.js";
 import { checkpointProblem, familyLabel } from "./studio-families.js";
-import { promptLimit } from "./members.js";
+import { historyRoom, limitLabel, promptLimit } from "./chat-limits.js";
 import { initInstructions } from "./instructions.js";
 import { initProjects } from "./projects.js";
 import { makeEffort } from "./effort.js";
@@ -134,7 +135,7 @@ function track(body, result, control, started) {
   const measured = result?.usage;
   const estimate = (text) => Math.ceil((text || "").length / 4);
   const incoming =
-    estimate(body.prompt) + (body.history || []).reduce((sum, v) => sum + estimate(v.content), 0);
+    estimate(body.prompt) + (body.history || body.earlier || []).reduce((sum, v) => sum + estimate(v.content), 0);
   const model = String(body.label || labelModel(body) || "")
     .split("/")
     .pop()
@@ -178,6 +179,8 @@ let screen = document.getElementById("rail") ? "today" : "chat",
   library = null,
   selection = [],
   context = true,
+  // Off for every chat until the user turns it on beside the message box.
+  cloudContext = false,
   attachment = null,
   readingAttachment = null,
   reviewingChat = false;
@@ -402,6 +405,7 @@ const projects = initProjects({
   studio: (text) => linked.studio(text),
   disableHistory() {
     context = false;
+    cloudContext = false;
     sync();
   },
   applyModel(target) {
@@ -468,17 +472,19 @@ function sync() {
   );
   $("compare").classList.toggle("on", selection.length > 1);
   $("note").textContent = selectedCloud().length
-    ? "Review the full prompt and any custom instructions before sending to the cloud."
+    ? cloudContext
+      ? "Review the full prompt and each earlier message before sending to the cloud."
+      : "Review the full prompt and any custom instructions before sending to the cloud."
     : transcripts.enabled
       ? "Completed chats are saved in this encrypted profile."
       : "Aether keeps chats in memory for this session.";
-  $("context").disabled = selection.length > 0 && selectedCloud().length === selection.length;
-  $("context").setAttribute("aria-pressed", String(context && !$("context").disabled));
-  $("context").lastChild.textContent = $("context").disabled
-    ? "Prompt only"
-    : context
-      ? "Session context"
-      : "No context";
+  $("context").hidden = selection.length > 0 && selectedCloud().length === selection.length;
+  $("context").setAttribute("aria-pressed", String(context));
+  $("context").lastChild.textContent = context ? "Session context" : "No local context";
+  if (!selectedCloud().length) cloudContext = false;
+  $("cloud-context").hidden = !selectedCloud().length;
+  $("cloud-context").setAttribute("aria-pressed", String(cloudContext));
+  $("cloud-context").lastChild.textContent = cloudContext ? "Cloud context on" : "Cloud context off";
   $("attach").disabled = selectedCloud().length > 0;
   for (const n of document.querySelectorAll("[data-screen]")) {
     const active = n.dataset.screen === screen;
@@ -960,6 +966,7 @@ function sessions() {
       if (wasCurrent) {
         resetPrompt();
         current = null;
+        cloudContext = false;
       }
       projects.chatDeleted(wasCurrent);
       renderChat();
@@ -1076,6 +1083,7 @@ function switchChat(next, project = next?.project || "") {
   }
   resetPrompt();
   current = next;
+  cloudContext = false;
   projects.selectProject(project);
   if (current?.draft) {
     $("prompt").value = current.draft.text;
@@ -1124,7 +1132,16 @@ $("context").onclick = () => {
   toast(
     context
       ? "Local models receive recent turns from this chat."
-      : "Earlier chat turns will be omitted.",
+      : "Local models receive only the new prompt.",
+  );
+};
+$("cloud-context").onclick = () => {
+  cloudContext = !cloudContext;
+  sync();
+  toast(
+    cloudContext
+      ? "Each cloud model can receive its own earlier turns from this chat. You review them before every send."
+      : "Cloud models receive only the new prompt.",
   );
 };
 $("prompt").oninput = () => {
@@ -1147,19 +1164,12 @@ function authorize(targets, prompt, mode, feature, voice, review) {
   return reviewCloud(workspaceTools, targets, prompt, mode, feature, voice, review);
 }
 function history(chat, t, length) {
-  if (!context || !local(t.provider)) return [];
-  const items = [];
-  let remaining = t.provider === "llama" ? Math.min(3800, 6000 - length) : 40000;
-  for (const turn of chat.turns.slice(-6).reverse()) {
-    const a = turn.answers.find(
-      (x) => x.target.provider === t.provider && x.target.identity === t.identity && x.text,
-    );
-    if (!a) continue;
-    remaining -= turn.prompt.length + a.text.length;
-    if (remaining < 0) break;
-    items.unshift({ role: "user", content: turn.prompt }, { role: "assistant", content: a.text });
-  }
-  return items;
+  if (!context) return [];
+  return earlierMessages(
+    chat.turns,
+    t,
+    t.provider === "llama" ? { limit: historyRoom(state.running?.limits, length) } : {},
+  );
 }
 function answerFrame(answer, count, out) {
   const model = box(
@@ -1174,6 +1184,17 @@ function answerFrame(answer, count, out) {
 function completeAnswer(answer, count, { head, panel }, out, chat) {
   const response = prose(answer.text);
   out.replaceWith(response);
+  if (answer.truncated)
+    response.after(
+      notice(
+        "This reply was cut off at the length limit and is incomplete. Ask for a shorter answer or split your question into parts." +
+          (answer.source.provider === "llama"
+            ? " You can also allow longer answers for this model in Model library → Installed → Context and answer length."
+            : ""),
+        "help",
+        "warn truncated",
+      ),
+    );
   if (count > 1)
     panel.append(
       make("span", "answer-host", answer.source.name + (answer.source.local ? " · Local" : " · Cloud")),
@@ -1264,9 +1285,11 @@ async function send(spoken = null) {
     return toast(
       "Shorten the message, references, attachment or instructions to fit 32,768 characters.",
     );
-  if (selection.some((t, i) => prompts[i].length > promptLimit(t.provider)))
+  if (selection.some((t, i) => prompts[i].length > promptLimit(t, state.running)))
     return toast(
-      "Shorten the message, references or instructions to fit 6,000 characters for the downloaded model.",
+      "Shorten the message, references or instructions to fit " +
+        promptLimit({ provider: "llama" }, state.running).toLocaleString() +
+        " characters for the downloaded model, or start it with a longer context.",
     );
   const targets = selection.map((t) => ({
     ...t,
@@ -1282,7 +1305,15 @@ async function send(spoken = null) {
     reviewingChat = true;
     updateSend();
     try {
-      approvals = await authorize(targets, prompts[firstCloud], "chat", "chat");
+      // The review shows and approves this copy. The request below sends the same one.
+      const reviewed = cloudContext
+        ? targets.map((t) =>
+            local(t.provider)
+              ? t
+              : { ...t, earlier: earlierMessages(conversation?.turns || [], t, { cloud: true }) },
+          )
+        : targets;
+      approvals = await authorize(reviewed, prompts[firstCloud], "chat", "chat");
       if (!approvals) return;
       if (
         session !== epoch ||
@@ -1336,6 +1367,8 @@ async function send(spoken = null) {
       out = box("waiting", "Thinking…");
     const { head, panel } = answerFrame(answer, targets.length, out);
     answers.append(panel);
+    const approval = local(target.provider) ? null : approvals.shift();
+    if (approval) answer.approved = approvedQuestion(prompt, prompts[index], approval.prompt);
     chat.pending.push(control);
     turn.answers.push(answer);
     reply = job(
@@ -1344,8 +1377,7 @@ async function send(spoken = null) {
         ...target,
         mode: "chat",
         prompt: prompts[index],
-        ...(!local(target.provider) ? approvals.shift() : {}),
-        history: history(chat, target, prompts[index].length),
+        ...(approval || { history: history(chat, target, prompts[index].length) }),
         confirm: target.provider,
       },
       control,
@@ -1364,6 +1396,7 @@ async function send(spoken = null) {
       .then((result) => {
         if (control.stop) throw Error("Reply stopped.");
         answer.text = result.text;
+        answer.truncated = result.truncated === true;
         completeAnswer(answer, targets.length, { head, panel }, out, chat);
         return control.stop ? null : answer.text;
       })
@@ -1395,8 +1428,9 @@ async function send(spoken = null) {
         if (!chats.includes(chat)) return;
         if (remaining === 0) {
           record?.(turn.answers);
+          const truncated = turn.answers.filter((a) => a.truncated).length;
           if (current === chat)
-            updateSend(screen === "chat" ? replySummary(targets.length, failed, stopped) : "");
+            updateSend(screen === "chat" ? replySummary(targets.length, failed, stopped, truncated) : "");
         }
         // Streaming and completion already updated the answer in place. A
         // full repaint would interrupt focus, scrolling and text selection.
@@ -1432,6 +1466,7 @@ function clearMemory() {
   usage.clearSession();
   chats = [];
   current = null;
+  cloudContext = false;
   selection = [];
   studio.clearSession();
   libraryHealth.clearSession();
@@ -1902,13 +1937,15 @@ function meter(ctrl) {
   };
   return outer;
 }
-async function libraryOp(action, data, destination = "browse") {
+async function libraryOp(action, data, destination = "browse", prepare = null) {
   if (transfer || libraryHealth.busy()) return toast("Wait for the current operation first.");
   const session = epoch,
     ctrl = { download: action === "download" };
   transfer = ctrl;
   drawLibrary();
   try {
+    await prepare?.();
+    if (session !== epoch || ctrl.stop) return;
     const answer = await jobsFor("library")(action, data, ctrl, (res) => ctrl.update?.(res));
     if (session !== epoch) return;
     if (action === "checkpoint-import") {
@@ -2134,6 +2171,7 @@ function fileCard(item, installed = false, plan = null) {
     details(item),
   );
   const footer = box("row wrap", chip(format(item.size)), chip(item.category), spacer());
+  if (installed && item.limits) footer.prepend(chip(limitLabel(item.limits)));
   if (item.source === "local") footer.append(chip("Local import"));
   if (installed) {
     card.dataset.model = item.id;
@@ -2152,6 +2190,9 @@ function fileCard(item, installed = false, plan = null) {
     else {
       footer.append(tool("Remove file", "trash", () => libraryHealth.remove(item)));
       if (item.category === "gguf") {
+        footer.append(
+          tool("Context and answer length", "sliders", () => libraryHealth.limitsDialog(item)),
+        );
         const launch = btn(
           "Start & test",
           "play",
@@ -2159,12 +2200,13 @@ function fileCard(item, installed = false, plan = null) {
             if (state.running) return toast("Stop your current model before starting another.");
             if (!library.hardware.llama_server)
               return toast("Install llama-server on PATH or use a desktop build with the runtime.");
+            const limits = libraryHealth.limitFields(item);
             if (
               await confirmAction(
                 "Start local model?",
                 stack(
                   heading(item.file),
-                  para(item.fit.reason),
+                  limits.node,
                   hint(
                     "Aether will recheck the file, load it with llama.cpp and run a one-token test. Only load models from trusted publishers.",
                   ),
@@ -2172,7 +2214,7 @@ function fileCard(item, installed = false, plan = null) {
                 "Start & test",
               )
             )
-              libraryOp("start", { id: item.id, confirm: item.id });
+              libraryOp("start", { id: item.id, confirm: item.id }, "browse", limits.save);
           },
           "primary",
         );

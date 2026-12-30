@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import secrets
 import time
 from dataclasses import dataclass
@@ -50,6 +51,34 @@ def key_value(key):
     return key
 
 
+def earlier_messages(rows):
+    """Check earlier chat turns without altering the text shown in the review."""
+    if not isinstance(rows, list) or len(rows) > 12 or len(rows) % 2:
+        raise ValueError("Review the earlier messages again.")
+    size = 0
+    for index, row in enumerate(rows):
+        if (
+            not isinstance(row, dict)
+            or set(row) != {"role", "content"}
+            or row["role"] != ("assistant" if index % 2 else "user")
+            or not isinstance(row["content"], str)
+            or not row["content"].strip()
+        ):
+            raise ValueError("Review the earlier messages again.")
+        size += len(row["content"])
+    if size > 40000:
+        raise ValueError(
+            "The earlier messages are too long. Turn off Cloud context or start a new chat."
+        )
+    return [{"role": row["role"], "content": row["content"]} for row in rows]
+
+
+def _earlier_digest(rows):
+    if not rows:
+        return b""
+    return hashlib.sha256(json.dumps([[r["role"], r["content"]] for r in rows]).encode()).digest()
+
+
 @dataclass(frozen=True)
 class Grant:
     provider: str
@@ -62,6 +91,7 @@ class Grant:
     prefix_length: int
     digest: bytes
     expires: float
+    earlier: bytes = b""
 
 
 class CloudReviews:
@@ -139,9 +169,13 @@ class CloudReviews:
         for row in recipients:
             required = {"provider", "mode", "model", "effort", "voice"}
             required.update(("role", "prefix") if batch else ("prompt",))
-            if not isinstance(row, dict) or set(row) != required:
+            if not isinstance(row, dict) or set(row) - {"earlier"} != required:
                 raise ValueError("Review the cloud model and settings.")
             mode = field(row, "mode")
+            # Only Assistant can repeat earlier turns, and only after showing them.
+            if "earlier" in row and feature != "chat":
+                raise ValueError("Review the cloud model and settings.")
+            earlier = earlier_messages(row.get("earlier", []))
             self.require(feature, mode)
             provider = field(row, "provider")
             model = field(row, "model")
@@ -173,7 +207,17 @@ class CloudReviews:
                 prompt = field(row, "prompt", 4000 if mode in ("video", "speech") else 32768)
             digest = hashlib.sha256(prompt.encode()).digest()
             grants[secrets.token_urlsafe(24)] = Grant(
-                provider, feature, mode, model, effort, voice, role, prefix_length, digest, expires
+                provider,
+                feature,
+                mode,
+                model,
+                effort,
+                voice,
+                role,
+                prefix_length,
+                digest,
+                expires,
+                _earlier_digest(earlier),
             )
         self._grants.update(grants)
         return {"approvals": list(grants)}
@@ -207,6 +251,7 @@ class CloudReviews:
             or grant.effort != options.get("effort", "default")
             or grant.voice != options.get("voice", "")
             or grant.role != data.get("role", "")
+            or grant.earlier != _earlier_digest(request.get("earlier", []))
         ):
             raise ValueError(_REVIEW)
         prompt = request["prompt"]

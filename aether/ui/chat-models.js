@@ -74,12 +74,20 @@ export function refreshChatRows(chat) {
 }
 
 // No model, chat or error text belongs in the live announcement.
-export function replySummary(total, failed, stopped) {
-  if (total === 1) return stopped ? "Reply stopped." : failed ? "Reply failed." : "Reply ready.";
+export function replySummary(total, failed, stopped, truncated = 0) {
+  if (total === 1)
+    return stopped
+      ? "Reply stopped."
+      : failed
+        ? "Reply failed."
+        : truncated
+          ? "Reply cut off at the length limit."
+          : "Reply ready.";
   return [
     (total - failed - stopped) + " of " + total + " replies ready.",
     failed && failed + " failed.",
     stopped && stopped + " stopped.",
+    truncated && truncated + " cut off at the length limit.",
   ].filter(Boolean).join(" ");
 }
 

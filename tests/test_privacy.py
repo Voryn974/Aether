@@ -69,6 +69,59 @@ class CloudTests(unittest.TestCase):
         self.assertNotIn("feature", self.send.call_args.args[0])
         self.assertNotIn("approval", self.send.call_args.args[0])
 
+    def test_earlier_messages_need_their_own_exact_approval(self):
+        turns = [
+            {"role": "user", "content": "First question \n"},
+            {"role": "assistant", "content": "  First answer"},
+        ]
+        # Unreviewed turns stop the request. They are never dropped or sent.
+        for changed in (
+            turns,
+            [turns[0], {**turns[1], "content": "Changed"}],
+            turns * 2,
+            [],
+        ):
+            approved = reviewed(
+                self.api, self.prompt if changed is turns else {**self.prompt, "earlier": turns}
+            )
+            with self.assertRaisesRegex(ValueError, "Review this request again"):
+                self.api("generate", {**approved, "earlier": changed})
+            with self.assertRaises(ValueError):
+                self.api("generate", approved)
+        self.send.assert_not_called()
+        approved = reviewed(self.api, {**self.prompt, "earlier": turns})
+        self.wait(self.api("generate", approved))
+        self.assertEqual(self.send.call_args.args[0]["earlier"], turns)
+        with self.assertRaises(ValueError):
+            self.api("generate", approved)
+        # An empty list means the same as no earlier messages and is absent from the call.
+        self.wait(self.api("generate", {**reviewed(self.api, self.prompt), "earlier": []}))
+        self.assertNotIn("earlier", self.send.call_args.args[0])
+        self.assertEqual(self.send.call_count, 2)
+
+    def test_earlier_messages_are_bounded_and_limited_to_assistant(self):
+        user = {"role": "user", "content": "Question"}
+        answer = {"role": "assistant", "content": "Answer"}
+        for rows in (
+            "Question",
+            [user],
+            [answer, user],
+            [user, user],
+            [{**user, "role": "system"}, answer],
+            [{**user, "note": "hidden"}, answer],
+            [user, {**answer, "content": " "}],
+            [user, {**answer, "content": 1}],
+            [user, answer] * 7,
+            [user, {**answer, "content": "x" * 40000}],
+        ):
+            with self.subTest(rows=str(rows)[:60]), self.assertRaises(ValueError):
+                reviewed(self.api, {**self.prompt, "earlier": rows})
+        for feature in ("agents", "committee", "inbox"):
+            with self.assertRaises(ValueError):
+                reviewed(self.api, {**self.prompt, "earlier": [user, answer]}, feature)
+        self.assertFalse(self.app.reviews._grants)
+        self.send.assert_not_called()
+
     def test_features_match_operation_and_cancel_only_matching_work(self):
         blocked = reviewed(self.api, self.prompt, "vault")
         normal = reviewed(self.api, self.prompt, "chat")
