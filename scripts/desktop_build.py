@@ -55,6 +55,7 @@ def check_path(path: PurePosixPath) -> None:
             "studio-presets.json",
             "options.json",
             "updates.json",
+            "cloud-keys.json",
         }
         or any(part.startswith(".env") or part in {".git", ".aether"} for part in path.parts)
     ):

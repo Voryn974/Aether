@@ -108,7 +108,7 @@ export function cloudFeatures(ctx) {
   return card;
 }
 
-export function deviceKeys(ctx, provider, refresh) {
+export function deviceKeys(ctx, provider, refresh, useStore) {
   const { id, name } = provider;
   const store = ctx.state.credentialStore;
   if (!store) return null;
@@ -118,7 +118,7 @@ export function deviceKeys(ctx, provider, refresh) {
       "Save this key in " + store + "?",
       "Replace any saved " +
         name +
-        " key for this profile. It stays in your OS account after Aether closes or you clear this session. Aether never reloads it automatically.",
+        " key for this profile. It stays in your OS account after Aether closes or you clear this session.",
       "Key saved in " + store,
     ],
     load: [
@@ -135,7 +135,7 @@ export function deviceKeys(ctx, provider, refresh) {
       "Delete the saved " +
         name +
         " key for this profile and forget any connected session key. This cannot revoke the key with your provider.",
-      "Saved and session keys removed",
+      "No " + name + " key is saved for this profile",
     ],
   };
   const actions = box("row wrap");
@@ -159,7 +159,14 @@ export function deviceKeys(ctx, provider, refresh) {
         );
         if (!approved || !actions.isConnected) return;
         try {
-          await ctx.api("credential", { provider: id, operation, confirm: operation + ":" + id });
+          // Disconnect at once, even if the store is still waiting on a prompt.
+          if (remove && ctx.state.keys.includes(id)) {
+            await ctx.api("key", { provider: id, key: "" });
+            await refresh();
+          }
+          await useStore(() =>
+            ctx.api("credential", { provider: id, operation, confirm: operation + ":" + id }),
+          );
         } finally {
           await refresh();
         }
@@ -178,7 +185,7 @@ export function deviceKeys(ctx, provider, refresh) {
     make("summary", "", name + " · " + store),
     stack(
       hint(
-        "Optional. Save a copy of your session key or load a previous one. Aether checks the store only when you request it.",
+        "Manage the saved key for this profile. Aether never displays it. Deleting it here does not revoke it with the provider.",
       ),
       actions,
     ),

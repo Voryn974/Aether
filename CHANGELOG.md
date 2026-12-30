@@ -10,6 +10,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Added
 
+- Your AI provider keys now stay on this device until you delete them. Adding a key in **Privacy & keys** saves it in Windows Credential Manager, macOS Keychain or Linux Secret Service, and Aether reconnects it when you turn on Cloud APIs. Keys saved in earlier versions reconnect too. Aether still starts with Cloud APIs off and asks before every request. Turn off **Keep keys on this device** for keys that last one session. Inbox credentials still stay in memory only. See [Privacy & keys](docs/privacy.md#keep-keys-on-this-device).
 - **Getting started → Updates** finds, downloads and verifies a newer version of your edition. Windows Setup and the Linux portable folder then open the new version for you. On a Mac you drag the app to Applications, and the Debian package needs one terminal command. Aether contacts GitHub only when you ask, or once a day if you turn that on. See [updates](docs/updates.md).
 - In Model library, choose **Context and answer length** for a downloaded chat model. Pick a context of up to 32,768 tokens where the model supports it, and answers of up to 4,096. The defaults stay at 2,048 and 512. Memory estimates, prompt limits, chat history, Committee and the chat speed check follow your choice.
 - Getting started and the command-line version now identify the exact candidate. Windows Setup shows the prerelease version in Installed apps.

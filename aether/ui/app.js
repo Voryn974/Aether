@@ -1504,6 +1504,42 @@ async function policy(changes) {
     if (!clearing && ticket === epoch) await refresh();
   }
   if (clearing || ticket !== epoch) throw Error("The session changed. Review permissions again.");
+  // An OS unlock prompt can stay open for a while. Never hold the switch for it.
+  if (changes.cloud) connectSavedKeys().catch(problem);
+}
+
+// The OS store handles one request at a time and can wait on its own prompt.
+let storeTurn = Promise.resolve();
+function useStore(run) {
+  const result = storeTurn.then(run);
+  storeTurn = result.catch(() => {});
+  return result;
+}
+const keepsKeys = () => !!state.credentialStore && state.keepKeys;
+// The desktop checks the switch again when this reaches the store.
+const keepKey = (id) =>
+  useStore(() => api("credential", { provider: id, operation: "keep", confirm: "keep:" + id }));
+
+async function connectSavedKeys() {
+  if (!keepsKeys()) return;
+  const ticket = epoch;
+  const { connected, failed } = await useStore(() =>
+    !clearing && ticket === epoch && state.cloud && keepsKeys()
+      ? api("credential-connect")
+      : { connected: [], failed: [] },
+  );
+  if (clearing || ticket !== epoch) return;
+  await refresh();
+  for (const update of keyFields.values()) update();
+  if (failed.length)
+    toast(
+      "Could not load the saved key for " +
+        failed.join(", ") +
+        ". Open its " +
+        state.credentialStore +
+        " entry to try again.",
+    );
+  else if (connected.length) toast("Saved keys connected: " + connected.join(", "));
 }
 
 function setPermission(sw) {
@@ -1597,6 +1633,9 @@ async function showPrivacy() {
   if (!clearing && ticket === epoch) drawPrivacy();
 }
 
+// Lets a late reply from the OS store update the mounted fields in place.
+const keyFields = new Map();
+
 function providerFields({ id, name }) {
   const fields = box("stack");
   const key = input("", "", "password");
@@ -1620,26 +1659,42 @@ function providerFields({ id, name }) {
     } finally {
       await refreshKey();
     }
-    if (fields.isConnected && !$("dialog").open)
-      toast(clear ? "Key removed" : "Key stored for this session");
+    let result = clear ? "Key removed" : "Key connected for this session";
+    if (!clear && keepsKeys())
+      try {
+        await keepKey(id);
+        result = "Key saved in " + state.credentialStore;
+      } catch (error) {
+        result =
+          "Key connected for this session only. " +
+          error.message +
+          " Any key saved earlier is unchanged.";
+      }
+    if (fields.isConnected && !$("dialog").open) toast(result);
   }
   const submit = permissionButton("", () => save(false));
   submit.disabled = !state.cloud;
   key.onkeydown = (event) => {
     if (event.key === "Enter" && !event.repeat) submit.click();
   };
-  const remove = permissionButton("", () => save(true), "icon", "trash");
-  remove.title = "Remove session key";
-  remove.setAttribute("aria-label", remove.title);
+  // A kept key would come back, so removing it also deletes the saved copy.
+  const remove = permissionButton(
+    "",
+    () => (keepsKeys() ? stored.querySelector("#device-delete-" + id).click() : save(true)),
+    "icon",
+    "trash",
+  );
   const line = box("keyrow", box("row", icon("key", 16), name), key, submit);
   fields.append(line);
-  const stored = deviceKeys(workspaceTools, { id, name }, refreshKey);
+  const stored = deviceKeys(workspaceTools, { id, name }, refreshKey, useStore);
   if (stored) fields.append(stored);
 
   let models;
   function update() {
     const saved = state.keys.includes(id);
-    key.placeholder = saved ? "Key added for this session" : "Paste an API key";
+    remove.title = keepsKeys() ? "Delete saved key" : "Remove session key";
+    remove.setAttribute("aria-label", remove.title);
+    key.placeholder = saved ? "Key added" : "Paste an API key";
     submit.textContent = saved ? "Replace" : "Add key";
     if (saved && !remove.parentElement) line.append(remove);
     if (!saved && remove.parentElement) {
@@ -1659,20 +1714,66 @@ function providerFields({ id, name }) {
     }
   }
   update();
+  keyFields.set(id, () => fields.isConnected && update());
   return fields;
+}
+
+function keepKeysControl() {
+  const detail = hint("");
+  const sw = permissionButton(
+    "",
+    async () => {
+      const keep = !state.keepKeys;
+      try {
+        await api("key-keep", { keep });
+      } finally {
+        await refresh();
+        update();
+        for (const change of keyFields.values()) change();
+      }
+      // Keys entered while this was off are connected but not saved yet.
+      let failure;
+      if (keep)
+        for (const id of [...state.keys]) {
+          if (!keepsKeys()) return;
+          await keepKey(id).catch((error) => (failure ??= error));
+        }
+      if (failure && keepsKeys()) throw failure;
+    },
+    "switch",
+  );
+  sw.id = "keep-keys";
+  sw.setAttribute("role", "switch");
+  sw.setAttribute("aria-label", "Keep keys on this device");
+  function update() {
+    sw.classList.toggle("enabled", state.keepKeys);
+    sw.setAttribute("aria-checked", String(state.keepKeys));
+    detail.textContent = state.keepKeys
+      ? "Add key saves the key in " +
+        state.credentialStore +
+        " until you delete it. Saved keys reconnect whenever you turn on Cloud APIs, including after a restart or an update."
+      : "New keys last for this session only. Keys already saved stay in " +
+        state.credentialStore +
+        " until you delete them below. Turning this on saves the connected keys and replaces any different saved copy.";
+    if (state.keepKeysUnreadable)
+      detail.textContent =
+        "Aether could not read your saved choice, so it is not saving or reconnecting keys. To choose again, close Aether and delete cloud-keys.json from the .aether folder in your home folder. This switch will then be on until you turn it off.";
+  }
+  update();
+  return row(box("grow", heading("Keep keys on this device"), detail), sw);
 }
 
 function providerKeys() {
   const keys = box(
     "card stack",
     heading("Provider keys"),
+    state.credentialStore
+      ? keepKeysControl()
+      : hint(
+          "No supported OS credential store detected. Aether never writes keys to a file, so keys are available for this session only.",
+        ),
     hint(
-      "Add key connects for this session only. External permissions and session keys expire after 30 minutes without interaction. Inbox and vault refreshes do not extend access.",
-    ),
-    hint(
-      state.credentialStore
-        ? "Use the optional OS store below a provider to remember its key. Saved keys are never loaded automatically."
-        : "No supported OS credential store detected. Keys are available for this session only.",
+      "Cloud APIs turn off and keys disconnect after 30 minutes without interaction. Inbox and vault refreshes do not extend access.",
     ),
   );
   for (const p of state.providers) if (!p.local) keys.append(providerFields(p));
@@ -1717,7 +1818,7 @@ function drawPrivacy() {
     "card stack",
     permission(
       "Cloud APIs",
-      "Allow requests you approve to OpenAI, Claude or Gemini. Market desk also offers approval for one round. Turning this off forgets session keys.",
+      "Allow requests you approve to OpenAI, Claude or Gemini. Market desk also offers approval for one round. Turning this off disconnects your keys. Keys you keep on this device reconnect when you turn it on.",
       "cloud",
     ),
     make("hr"),
