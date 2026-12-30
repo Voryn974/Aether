@@ -48,7 +48,7 @@ def run():
         ui.wait('document.querySelector("#update-next")')
         assert "1.0.1 is available" in ui.js(TEXT) and "A fixture." in ui.js(TEXT)
         assert not ui.js('document.querySelector(".updates [role=alert]")')
-        assert ui.js('document.querySelector("#guide").classList.contains("has-update")')
+        ui.wait('document.querySelector("#guide").classList.contains("has-update")')
         ui.capture("update-available")
         ui.check_size()
 
