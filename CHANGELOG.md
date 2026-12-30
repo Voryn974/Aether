@@ -12,11 +12,14 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 - In Model library, choose **Context and answer length** for a downloaded chat model. Pick a context of up to 32,768 tokens where the model supports it, and answers of up to 4,096. The defaults stay at 2,048 and 512. Memory estimates, prompt limits, chat history, Committee and the chat speed check follow your choice.
 - Getting started and the command-line version now identify the exact candidate. Windows Setup shows the prerelease version in Installed apps.
+- In Assistant, **Cloud context** lets a cloud model follow up on its own earlier replies in the open chat. It is off by default. When you turn it on, the review shows every earlier message in full before you approve each send. See [Privacy & keys](docs/privacy.md#earlier-messages-in-assistant).
 - Both candidate and stable release checklists include the downloadable changelog in the SHA-256 list and the GitHub build attestation.
+- In Assistant, a notice marks a reply that a model cut off at its length limit. It covers OpenAI, Claude, Gemini, llama.cpp, Ollama and LM Studio, and stays with chats saved in a protected profile. If a model reaches the limit before writing any answer, the error says so.
 
 ### Fixed
 
 - The managed chat server no longer keeps copies of earlier prompts in RAM. They could use up to 8 GiB beyond the memory estimate.
+- A saved chat that this version cannot read, such as one from an unknown provider, no longer stops its protected profile from opening. The chat’s data stays in the profile, and **Profiles** shows how many chats are affected.
 - In Assistant, choosing a replacement attachment immediately retires the previous file. Sending waits for the new file to finish loading. A failed or canceled read leaves the message editable.
 
 ### Known issues

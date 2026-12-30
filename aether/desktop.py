@@ -55,6 +55,7 @@ ASSETS = {
     "/theme.css": ("theme.css", "text/css"),
     "/kit.js": ("kit.js", "text/javascript"),
     "/chat-models.js": ("chat-models.js", "text/javascript"),
+    "/chat-context.js": ("chat-context.js", "text/javascript"),
     "/project-context.js": ("project-context.js", "text/javascript"),
     "/project-forms.js": ("project-forms.js", "text/javascript"),
     "/quick-search.js": ("quick-search.js", "text/javascript"),

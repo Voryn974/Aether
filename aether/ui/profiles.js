@@ -423,6 +423,7 @@ async function manage() {
     result.count +
     " saved " +
     (result.count === 1 ? "chat" : "chats") +
+    (result.unreadable ? " · " + result.unreadable + " can’t be shown by this version" : "") +
     " · " +
     (result.enabled ? "Currently saving" : "Saving off until enabled");
   erase.disabled = !result.count;

@@ -27,7 +27,7 @@ from .inbox import SERVICES, Inbox
 from .instructions import Instructions
 from .jobs import Jobs
 from .paper import PaperJournal
-from .privacy import CloudReviews, key_value
+from .privacy import CloudReviews, earlier_messages, key_value
 from .project_transfer import ProjectTransfers
 from .projects import Projects
 from .studio_presets import StudioPresets
@@ -350,6 +350,10 @@ class Workspace:
                 ):
                     raise ValueError("Unsupported effort level. Choose Default for this model.")
                 request["options"]["effort"] = effort
+            # Reviewed turns use their own field. Local "history" never reaches a cloud call.
+            earlier = earlier_messages(p.get("earlier", []))
+            if earlier:
+                request["earlier"] = earlier
             feature = self.reviews.consume(p, request)
             key = self.keys[provider]
         elif provider == "llama":
