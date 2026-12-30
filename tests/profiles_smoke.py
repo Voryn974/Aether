@@ -329,7 +329,11 @@ def main():
         ui.wait("document.querySelector('#messages .prose')")
         assert response in ui.js("document.querySelector('#messages').innerText")
         # A reply cut off by its length limit is still flagged after a lock and reopen.
-        assert ui.js("document.querySelectorAll('#messages .notice.truncated').length") == 1
+        replies, notices = (
+            ui.js(f"document.querySelectorAll('#messages {name}').length")
+            for name in (".prose", ".notice.truncated")
+        )
+        assert replies == notices > 0, (replies, notices)
         assert ui.js("document.getElementById('prompt').value") == ""
         assert model.call_count == 3
         ui.click("#quick-open")
