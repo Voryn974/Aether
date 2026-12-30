@@ -171,7 +171,7 @@ On the manual **Desktop builds** form, enable **Rehearse upgrades** to test pack
 
 The same option then updates an installed RC1 to the new build with the app’s own updater. A key made for that run signs a fixture release held in the test process, so nothing is published and shipped builds do not trust it. It stops and resumes a download, refuses a corrupt one and checks the installed files. Windows confirms that Setup waits for the old app and that the new one opens. Linux covers the portable folder and APT. macOS stops at the opened disk image.
 
-Both rehearsals keep fictional provider keys in the runner’s own credential store and check that the keys and the choice to keep them are unchanged afterwards. The test process reads the keys, not the updated app. On macOS, Keychain may still ask before a new version can use a saved key, so check that on a real Mac.
+Both rehearsals keep fictional provider keys in the runner’s own credential store and check that the keys and the choice to keep them are unchanged afterwards. The test process reads the keys, not the updated app. On macOS, Keychain may still ask before a new version can use a saved key, so check that on a real Mac. On Linux the keyring’s own packages are installed first and could hide a library missing from the DEB, which the earlier packaging check covers.
 
 The separate [data rehearsal](#rehearse-a-release) tests profile migration and recovery. Never open a newer personal profile in an older application.
 

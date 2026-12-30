@@ -52,4 +52,5 @@ def kept(root: Path | None = None):
                 store.perform("delete", profile, PROVIDER)
             except KeyNotSaved:
                 pass
-        settings.reset()
+        # A damaged file must not hide the reason for a failure.
+        (root / settings.name).unlink(missing_ok=True)
