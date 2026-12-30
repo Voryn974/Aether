@@ -644,6 +644,19 @@ const updates = initUpdates({
   isProtected: () => profiles.protected,
 });
 
+async function uninstall() {
+  const approved = await confirmAction(
+    "Close Aether and open the uninstaller?",
+    stack(
+      para("Nothing is removed yet. The uninstaller lists everything first and asks you to choose."),
+      para("Unsent drafts and unsaved replies in this window will be lost."),
+      hint(profiles.closingNotice()),
+    ),
+    "Close and continue",
+  );
+  if (approved) await api("uninstall-quit", { confirm: true }).catch(problem);
+}
+
 async function showChanges() {
   const feed = box("stack release-feed", hint("Reading release notes…"));
   modal(
@@ -1812,6 +1825,14 @@ function drawPrivacy() {
           "Aether contacts GitHub for updates only when you ask, or once a day if you turn that on.",
         ),
         row(btn("Updates", "download", updates.open)),
+      ),
+      box(
+        "card stack",
+        heading("Uninstall Aether"),
+        para(
+          "See what Aether stored on this computer and choose what to remove. Your saved data stays unless you select it.",
+        ),
+        row(btn("Uninstall…", "trash", uninstall)),
       ),
       sessionActivity,
       planner &&

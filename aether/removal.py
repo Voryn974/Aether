@@ -22,7 +22,7 @@ EDITION = "Full" if FULL else "Base"
 OTHER = "Base" if FULL else "Full"
 
 _TEMPORARY = r"\.(?:{})-[0-9a-f]{{24}}\.tmp"
-_SETTINGS = ("appearance", "instructions", "committees", "updates")
+_SETTINGS = ("appearance", "instructions", "committees", "updates", "cloud-keys")
 _ROOT = {
     "settings": re.compile(
         rf"(?:{'|'.join(_SETTINGS)})\.json|{_TEMPORARY.format('|'.join(_SETTINGS))}"

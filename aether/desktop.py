@@ -383,12 +383,16 @@ class Protocol(QWebEngineUrlSchemeHandler):
                 if self.session.lock():
                     self.profile_locked.emit()
             return self.reply(request, "application/json", b"{}")
-        if path == "/api/update-quit":
-            # Close on the Qt thread. The installer starts after the workspace has closed.
+        if path in ("/api/update-quit", "/api/uninstall-quit"):
+            # Close on the Qt thread. The installer or the uninstaller window
+            # starts after the workspace has closed.
             try:
                 if body != b'{"confirm":true}' or self.picking:
                     raise ValueError("Close the open file dialog first.")
-                self.app.commit_update()
+                if path == "/api/update-quit":
+                    self.app.commit_update()
+                else:
+                    self.app.commit_uninstall()
             except ValueError as exc:
                 answer = json.dumps({"error": str(exc)}).encode()
                 return self.reply(request, "application/json", answer)
@@ -652,9 +656,7 @@ class Window(QWebEngineView):
         if not request.url().toString().startswith("blob:aether://app/"):
             request.cancel()
             return
-        path, _ = QFileDialog.getSaveFileName(
-            self, caption, filename, f"{label} (*.{ext})"
-        )
+        path, _ = QFileDialog.getSaveFileName(self, caption, filename, f"{label} (*.{ext})")
         if not isValid(request):
             return
         if (

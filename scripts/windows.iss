@@ -46,6 +46,7 @@ InstallingLabel=This usually takes a minute or two.
 FinishedHeadingLabel={#Product} is ready
 FinishedLabelNoIcons=Find it in the Start menu whenever you need it.
 FinishedLabel=Find it in the Start menu whenever you need it.
+ClickNext=
 ClickFinish=
 ConfirmUninstall=Remove %1 from this computer?%n%nYour profiles, settings, records and downloaded models are kept.
 UninstallAppFullTitle=Uninstall %1

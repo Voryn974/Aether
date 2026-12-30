@@ -25,6 +25,8 @@ SILENT = ("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART")
 _ACT = r"""
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type 'using System; using System.Runtime.InteropServices; public class Tour {
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l); }'
 $A = [Windows.Automation.AutomationElement]
 $Children = [Windows.Automation.TreeScope]::Children
 $Below = [Windows.Automation.TreeScope]::Descendants
@@ -33,7 +35,7 @@ do {
   foreach ($w in $A::RootElement.FindAll($Children, [Windows.Automation.Condition]::TrueCondition)) {
     if ($w.Current.Name -ne $env:TOUR_WINDOW) { continue }
     foreach ($e in $w.FindAll($Below, [Windows.Automation.Condition]::TrueCondition)) {
-      $name = $e.Current.Name -replace '&', ''
+      $name = ($e.Current.Name -replace '&', '').Trim()
       if ($name -notlike $env:TOUR_NAME) { continue }
       if ($env:TOUR_DO -eq 'see') { $w.Current.NativeWindowHandle; exit 0 }
       if (-not $e.Current.IsEnabled) { continue }
@@ -42,6 +44,9 @@ do {
         $p.Toggle(); $w.Current.NativeWindowHandle; exit 0 }
       if ($e.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$p)) {
         $p.Invoke(); exit 0 }
+      # Setup's own controls are native buttons without an automation pattern.
+      if ($e.Current.NativeWindowHandle -and $e.Current.ClassName -match 'Button|CheckBox|CheckList') {
+        [Tour]::PostMessage($e.Current.NativeWindowHandle, 0xF5, 0, 0) | Out-Null; exit 0 }
     }
   }
   Start-Sleep -Milliseconds 250
@@ -50,7 +55,7 @@ foreach ($w in $A::RootElement.FindAll($Children, [Windows.Automation.Condition]
   "window: $($w.Current.Name)"
   if ($w.Current.Name -eq $env:TOUR_WINDOW) {
     $w.FindAll($Below, [Windows.Automation.Condition]::TrueCondition) | ForEach-Object {
-      "  $($_.Current.ControlType.ProgrammaticName): $($_.Current.Name)" } }
+      "  $($_.Current.ClassName): $($_.Current.Name)" } }
 }
 exit 3
 """
@@ -160,7 +165,7 @@ def _setup_pages(tour, setup, target, env):
     except AssertionError:
         print("The placeholder installs too quickly to photograph.", flush=True)
     tour.see(tour.product + " is ready", "setup-finished", wait=300)
-    tour.click("Open " + tour.product)
+    tour.see("Open " + tour.product + "*")
     tour.click("Finish")
     if process.wait(60):
         raise AssertionError("Setup reported an error.")
