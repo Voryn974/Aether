@@ -358,18 +358,41 @@ function edit(ctx, { item = null, kind = "meal", slot = null, recipe = null } = 
 function logMeal(ctx, item) {
   const previous = ctx.logged.get(logKey(item));
   const stored = previous?.serving.match(/^([\d.]+) servings?$/);
-  const actual = servingsInput(stored ? Number(stored[1]) : item.servings);
+  const count = Number(stored?.[1]);
+  const eaten = count >= 0.25 && count <= 100 ? count : null;
+  // A log is a record of what was eaten. Later edits to its plan, or to the
+  // log itself, must not be replaced unless the user asks for the plan's values.
+  const changed =
+    !!previous &&
+    (eaten === null ||
+      previous.name !== item.name ||
+      previous.slot !== item.slot ||
+      Object.entries(totals([{ ...item, servings: eaten }])).some(([key, n]) => n !== previous[key]));
+  const current = input("", "", "checkbox");
+  const keep = () => changed && !current.checked;
+  const actual = servingsInput(eaten ?? item.servings);
   const date = dateInput(previous?.day || (item.day > today() ? today() : item.day));
   date.max = today();
+  function amounts() {
+    const servings = actual.valueAsNumber;
+    if (!keep()) return totals([{ ...item, servings }]);
+    const { kcal, protein, carbs, fat } = previous;
+    const saved = { kcal, protein, carbs, fat };
+    if (eaten === null || servings === eaten) return saved;
+    return totals([{ ...saved, servings: servings / eaten }]);
+  }
   const preview = box("meal-log-preview");
   const update = () => {
-    if (!actual.validity.valid) {
+    // A portion described in words has no serving count to scale.
+    actual.disabled = keep() && eaten === null;
+    if (!actual.disabled && !actual.validity.valid) {
       preview.replaceChildren(hint("Enter between 0.25 and 100 servings."));
       return;
     }
-    preview.replaceChildren(nutrition(totals([{ ...item, servings: actual.valueAsNumber }])));
+    preview.replaceChildren(nutrition(amounts()));
   };
   actual.oninput = update;
+  current.onchange = update;
   update();
   const body = stack(
     row(
@@ -386,6 +409,16 @@ function logMeal(ctx, item) {
         )
       : para("Review the amount you actually ate before adding it to Nutrition."),
     box("pair", field("Date eaten", date), field("Servings eaten", actual)),
+    changed
+      ? stack(
+          hint(
+            "This log and the meal plan now differ. The log keeps its own values" +
+              (eaten === null ? ` and portion, “${previous.serving || "not specified"}”,` : "") +
+              " unless you choose otherwise.",
+          ),
+          make("label", "meal-tick", current, "Use the meal plan’s current values"),
+        )
+      : null,
     caution(item, ctx.preferences) ? make("div", "warn", caution(item, ctx.preferences)) : null,
     title("Estimated nutrition"),
     preview,
@@ -396,19 +429,22 @@ function logMeal(ctx, item) {
     async () => {
       if (!actual.reportValidity() || !date.reportValidity()) return false;
       const servings = actual.valueAsNumber;
-      const amounts = totals([{ ...item, servings }]);
-      if (Object.entries(amounts).some(([key, n]) => n > (key === "kcal" ? 100000 : 10000))) {
+      const nutrients = amounts();
+      if (Object.entries(nutrients).some(([key, n]) => n > (key === "kcal" ? 100000 : 10000))) {
         throw Error("These totals are too high. Check the portion and per-serving estimates.");
       }
       const record = {
         day: date.value,
         kind: "food",
-        slot: item.slot,
-        name: item.name,
-        serving: servings + (servings === 1 ? " serving" : " servings"),
+        slot: keep() ? previous.slot : item.slot,
+        name: keep() ? previous.name : item.name,
+        serving:
+          keep() && eaten === null
+            ? previous.serving
+            : servings + (servings === 1 ? " serving" : " servings"),
         source: "Meal plan",
         note: logKey(item),
-        ...amounts,
+        ...nutrients,
       };
       if (previous) record.id = previous.id;
       await ctx.save([record], previous);

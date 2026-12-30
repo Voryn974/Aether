@@ -212,6 +212,21 @@ def import_workouts(ui):
     ui.click("#dialogactions .secondary")
     assert records(ui, "workout") == saved
 
+    # A renamed workout is a possible match. It is only imported again on request.
+    ui.app.planner.save([{**saved[0], "name": "Club night"}])
+    renamed = records(ui, "workout")
+    pick(ui, "workout", ROWS)
+    ui.wait(DIALOG_OPEN)
+    assert ui.js('document.querySelector("#dialogactions .primary").disabled')
+    assert ui.js('document.querySelectorAll(".iv-preview-row input:not(:disabled)").length') == 1
+    assert ui.js('document.querySelector(".iv-preview").innerText.includes("Club night")')
+    ui.capture("insights-possible-match")
+    ui.click(".iv-preview-row input:not(:disabled)")
+    ui.wait('!document.querySelector("#dialogactions .primary").disabled')
+    ui.click("#dialogactions .secondary")
+    assert records(ui, "workout") == renamed
+    ui.app.planner.save([saved[0]])
+
 
 def import_readings(ui):
     pick(ui, "recovery", READINGS)
