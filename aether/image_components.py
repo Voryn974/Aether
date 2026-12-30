@@ -156,13 +156,20 @@ class Component:
     stamp: tuple
     id: str
     digest: str = ""
+    # Known from the publisher's repository when the weights do not say.
+    source_family: str = ""
 
     @property
     def size(self):
         return self.stamp[-1]
 
+    @property
+    def family(self):
+        family = inspect_file(self.path)
+        return self.source_family if family == "unknown" and self.source_family else family
+
     @classmethod
-    def inspect(cls, category: str, path: Path, model_id="", digest=""):
+    def inspect(cls, category: str, path: Path, model_id="", digest="", source_family=""):
         if category not in ("loras", "vae", "checkpoints"):
             raise GenerationError("Choose a checkpoint, LoRA or VAE.")
         _local_file(path, category)
@@ -172,14 +179,14 @@ class Component:
             # version gets a different ID. Only Hub entries have a publisher hash.
             identity = json.dumps((category, path.name, stamp)).encode()
             model_id = hashlib.sha256(identity).hexdigest()
-        return cls(category, path, stamp, model_id, digest)
+        return cls(category, path, stamp, model_id, digest, source_family)
 
     def describe(self):
         return {
             "id": self.id,
             "label": self.path.name,
             "source": "library" if self.digest else "folder",
-            "family": inspect_file(self.path),
+            "family": self.family,
         }
 
     def publish(self, target: Path) -> None:

@@ -85,7 +85,7 @@ Before installation Aether checks the file format signature, exact byte count an
 
 ## Resume a download
 
-Use **Stop** to pause a transfer. A network read can take a moment to finish. If the connection drops or you close Aether, any usable partial download stays in the same library. Aether never reconnects or starts a new transfer automatically.
+Use **Stop** to pause a transfer. A network read can take a moment to finish. If the connection drops or you close Aether, any usable partial download stays in the same library. If Aether is forced to close while installing a finished file, that file returns to **Paused downloads** so it can be verified again. Aether never reconnects or starts a new transfer automatically.
 
 1. Open **Model library → Installed** or choose **Review in Installed**. Under **Paused downloads**, check the filename, repository, revision and saved amount.
 2. Choose **Review resume**, then **Check revision** or **Enable & check**. This asks Hugging Face for metadata at the original commit, even if a newer revision is available. It does not fetch the remaining weights yet.

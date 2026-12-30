@@ -13,6 +13,7 @@ import {
   workflowModel,
 } from "../aether/ui/studio-plan.js";
 import {
+  checkDecoder,
   checkLoras,
   checkpointProblem,
   compareFamilies,
@@ -219,6 +220,30 @@ test("adapter menus prefer a match, unknown base cannot hide conflicting adapter
   assert.equal(advancedOptions(d, files).confirmUnknown, undefined);
   d.model = "x";
   assert.throws(() => advancedOptions(d, files), /Incompatible/);
+});
+
+test("a decoder from another family is blocked and an unknown one is only labeled", () => {
+  const files = {
+    checkpoints: ["sd15", "sd2", "sdxl"].map((family) => ({ id: family, family })),
+    loras: [],
+    vae: [{ id: "sd", family: "sd15" }, { id: "xl", family: "sdxl" }, { id: "other", family: "unknown" }],
+  };
+  assert.equal(checkDecoder(files, "sd15", ""), undefined);
+  for (const [model, vae, status] of [
+    ["sd15", "sd", "Compatible"],
+    ["sd2", "sd", "Compatible"],
+    ["sdxl", "xl", "Compatible"],
+    ["sdxl", "other", "Unknown"],
+    ["missing", "xl", "Unknown"],
+    ["sdxl", "sd", "Incompatible"],
+    ["sd2", "xl", "Incompatible"],
+  ]) {
+    assert.equal(checkDecoder(files, model, vae).status, status);
+    const d = draft({ model });
+    samplerSettings(d).vae = vae;
+    if (status === "Incompatible") assert.throws(() => advancedOptions(d, files), /VAE · Incompatible/);
+    else assert.equal(advancedOptions(d, files).vae, vae);
+  }
 });
 
 test("picker names distinguish generic LoRAs while retaining local or ComfyUI identity", () => {

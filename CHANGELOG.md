@@ -22,10 +22,15 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Fixed
 
+- In Create studio, a VAE from a different model family is now blocked before rendering, on this device and in ComfyUI. SD and SDXL decoders share the same layout, so a wrong one used to load and could ruin the image without an error. Your prompt and settings stay in place. A VAE whose family is not stated is labeled Unknown and stays usable.
+- If Aether is forced to close while it installs a finished download, the file returns to **Paused downloads** the next time you open the library. Choose **Verify and install** to check it without downloading it again. Before, the model was missing from the library and could not be downloaded again.
 - The managed chat server no longer keeps copies of earlier prompts in RAM. They could use up to 8 GiB beyond the memory estimate.
+- If free memory drops after you approve a Committee round, Aether now asks whether to run the downloaded models one at a time. The round previously ended with an error on each of those models.
+- In Inbox, a suggestion that arrives while you type no longer moves the cursor out of your draft. A refresh also keeps a message whose reply is still being written, so the suggestion is not lost.
 - A saved chat that this version cannot read, such as one from an unknown provider, no longer stops its protected profile from opening. The chat’s data stays in the profile, and **Profiles** shows how many chats are affected.
 - An interrupted restore or a failed write could leave a profile in the picker that would not open, and its name could not be reused. A failed backup could leave an incomplete file behind. A profile now appears only once it is complete, and a failed backup removes its partial file.
 - If the disk is full, unlocking a profile now says to check free space. It used to say the profile was open in another window.
+- **Clear paper journal** removes only the entries you reviewed. If another Aether window adds, closes or deletes a paper trade while the dialog is open, nothing is cleared, the list refreshes and Aether asks again. Two windows saving at the same moment also no longer overwrite each other’s entries.
 <!-- full:start -->
 - In Full, a quick entry such as “Gym every Monday at 6pm” now opens a repeating event with the right title. It used to propose a single event named “Gym every”. Phrases the calendar cannot save, such as “every weekday”, now ask for a change.
 - In Full, a focus timer now survives a profile lock. The automatic lock used to erase it after 15 minutes without input, before any preset timer could finish. A timer that ends behind the lock is recorded when you unlock.

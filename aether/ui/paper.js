@@ -348,12 +348,37 @@ function journalText(rows, snapshot, start, total) {
   return lines.join("\n");
 }
 
+// Name what another window changed, including entries the current filters hide.
+function journalChanges(before, after) {
+  const known = new Map(before.map((t) => [t.id, t]));
+  const kept = new Set(after.map((t) => t.id));
+  const lines = [];
+  for (const t of after) {
+    const old = known.get(t.id);
+    if (old && old.closed === t.closed) continue;
+    lines.push(
+      (old ? "Closed: " : "Added: ") +
+        [t.symbol, sideName(t), number(t.quantity) + " at " + usd(t.entry)].join(" · ") +
+        (t.synthetic ? " · Synthetic example" : " · Paper trade"),
+    );
+  }
+  const removed = before.filter((t) => !kept.has(t.id)).length;
+  if (removed) lines.push("Removed: " + removed + (removed === 1 ? " entry" : " entries"));
+  const list = lines.slice(0, 5).map((text) => make("div", "", text));
+  if (lines.length > 5) list.push(hint("+" + (lines.length - 5) + " more"));
+  return stack(
+    notice("The journal changed in another window. Nothing was cleared.", "shield", "warn"),
+    box("pp-changes", ...list),
+  );
+}
+
 export function initPaper(ctx) {
   const root = box("card pp-page");
   let snapshot = null,
     initialRead = null,
     symbol = "",
     entries = null,
+    revision = "",
     error = "";
   let synthetic = null,
     status = "all",
@@ -364,7 +389,7 @@ export function initPaper(ctx) {
   function clearSession() {
     session++;
     entries = snapshot = synthetic = initialRead = null;
-    error = asset = symbol = "";
+    error = asset = symbol = revision = "";
     status = "all";
     start = 0;
     busy = false;
@@ -379,6 +404,7 @@ export function initPaper(ctx) {
       if (ticket !== session) return;
       error = "";
       entries = data.entries;
+      revision = data.revision;
       if (action === "paper-open" || action === "paper-clear") {
         if (action === "paper-open") synthetic = payload.synthetic;
         status = "all";
@@ -386,6 +412,7 @@ export function initPaper(ctx) {
         start = 0;
       }
       if (owner?.isConnected && owner.closest("dialog")?.open) closeModal();
+      return data;
     } catch (e) {
       if (ticket !== session) return;
       if (action === "paper") error = e.message;
@@ -398,20 +425,53 @@ export function initPaper(ctx) {
     }
   }
   async function remove(trade) {
-    const message = trade
-      ? "Delete this " + trade.symbol + " simulation and its notes?"
-      : "All open and closed entries, including synthetic examples, will be removed from this device. This cannot be undone.";
-    if (
-      !(await confirmAction(
-        trade ? "Delete simulation?" : "Clear paper journal?",
-        hint(message),
-        trade ? "Delete" : "Clear all",
+    const message = hint("Delete this " + trade.symbol + " simulation and its notes?");
+    if (await confirmAction("Delete simulation?", message, "Delete", "danger"))
+      await submit("paper-delete", { id: trade.id, confirm: true });
+  }
+  // The local journal clears only the entries reviewed here. If another window
+  // saved a change meanwhile, it keeps everything and this asks again.
+  async function clearAll() {
+    const ticket = session;
+    let changes = null;
+    while (true) {
+      const reviewed = { entries, revision };
+      const count = entries.length + (entries.length === 1 ? " entry" : " entries");
+      const warning = hint(
+        "Everything in this journal will be removed from this device: " +
+          count +
+          ", open and closed, including synthetic examples. This cannot be undone.",
+      );
+      const answer = confirmAction(
+        changes ? "Clear the updated journal?" : "Clear paper journal?",
+        changes ? stack(changes, warning) : warning,
+        "Clear all",
         "danger",
-      ))
-    )
-      return;
-    if (trade) await submit("paper-delete", { id: trade.id, confirm: true });
-    else await submit("paper-clear", { confirm: true });
+      );
+      if (changes) {
+        // A double click on the earlier button must not approve this new review.
+        const accept = document.querySelector("#dialogactions .danger");
+        accept.disabled = true;
+        setTimeout(() => (accept.disabled = false), 1000);
+      }
+      if (!(await answer) || ticket !== session) return;
+      const result = await submit("paper-clear", { confirm: true, revision: reviewed.revision });
+      if (!result?.changed) return;
+      changes = journalChanges(reviewed.entries, entries);
+      const added = entries.find((t) => !reviewed.entries.some((old) => old.id === t.id));
+      if (added) {
+        synthetic = added.synthetic;
+        paint();
+      }
+      if (
+        !entries.length ||
+        ticket !== session ||
+        ctx.active() !== "market" ||
+        !root.isConnected ||
+        document.querySelector("dialog[open]")
+      )
+        return toast("The paper journal changed in another window. Nothing was cleared here.");
+    }
   }
   function paint() {
     if (error) {
@@ -434,7 +494,7 @@ export function initPaper(ctx) {
     );
     open.id = "pp-open";
     open.disabled = entries.length >= 1000;
-    const erase = tool("Clear paper journal", "trash", () => remove());
+    const erase = tool("Clear paper journal", "trash", () => clearAll());
     erase.disabled = !entries.length;
     erase.id = "pp-clear";
     const mode = group(
