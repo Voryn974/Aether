@@ -21,7 +21,7 @@ You can also start the program with `--uninstall`. Close Aether first, including
 | Settings | Appearance, custom instructions, model groups and update choices | Kept |
 | Standard workspace records | Paper trades and the unencrypted planner database | Kept |
 | Protected profiles | Encrypted profiles and the chats saved in them | Kept |
-| Saved API keys | Cloud keys in Windows Credential Manager, macOS Keychain or Linux Secret Service | Kept |
+| Saved API keys | Cloud keys in Windows Credential Manager, macOS Keychain or Linux Secret Service, and your **Keep keys on this device** choice | Kept |
 | Downloaded models | Models, checkpoints and paused downloads | Kept |
 | Models you added yourself | Imported checkpoints, LoRAs and VAEs, and anything you placed in the model library | Kept |
 
@@ -35,6 +35,8 @@ Only choices with something to delete appear. **See every file** shows the full 
 - A file that changed after you reviewed the list. The uninstaller tells you and keeps it.
 
 Deleting a saved key from this computer does not revoke it. Revoke it with the provider if you no longer need it. On Mac and Linux, a key saved for a profile you already deleted cannot be found this way. Remove it in Keychain Access or your keyring app, where its name starts with “Aether”. Deleted files are removed normally and are not overwritten, so use full-disk encryption if others can access the drive.
+
+Your **Keep keys on this device** choice stays for as long as a saved key does. Without it, Aether would start saving new keys again. If no key is saved, it goes with Settings.
 
 ## If something goes wrong
 

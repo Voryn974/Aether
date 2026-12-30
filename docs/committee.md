@@ -4,7 +4,7 @@ Open **Committee** in the Assistant sidebar. A round asks multiple chat models o
 
 ## Choose the members
 
-1. Install chat GGUFs from **Model library** or enable cloud access and add a session key in **Privacy & keys**. [Choose or add API model IDs](cloud-models.md) there. Aether lists the local downloads and the available models for each connected provider.
+1. Install chat GGUFs from **Model library** or enable cloud access and add a key in **Privacy & keys**. [Choose or add API model IDs](cloud-models.md) there. Aether lists the local downloads and the available models for each connected provider.
 2. Open **Models**. Search the list, toggle individual entries or use **Select all**, **Local only** or **Clear**. Check the visible selection. Each cloud entry is a separate billable request. On first use, Aether preselects ready downloads and one model per connected provider.
 3. Use **Groups** to save or load a selection. Up to 16 groups of 1–64 models are stored on this computer. Expand **Missing model IDs** to see unavailable entries. Reconnect the provider and add the missing ID or download the missing file. Loading a group selects only its available members and leaves the saved group intact. The saved data contains group names and model identifiers. Provider keys and prompts are excluded.
 4. Expand **Reasoning effort by model** to set supported cloud models individually. Select **Blind comparison** before starting if you want shuffled, anonymous response cards. The approval screen still identifies every provider and model. For a spending estimate and a per-round guard, see [Budget](committee-budget.md).

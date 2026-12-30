@@ -293,6 +293,36 @@ class RemovalTests(unittest.TestCase):
         removal.remove(plan, {"keys"}, store)
         self.assertEqual(store.keys, set())
 
+    def test_the_keep_keys_choice_stays_as_long_as_a_key_does(self):
+        def names(group):
+            return {item.path.name for item in group.items}
+
+        self.write("appearance.json")
+        choice = self.write("cloud-keys.json")
+        store = Store({("default", "openai")})
+        plan = removal.scan(self.root, store)
+        self.assertEqual(names(plan.group("settings")), {"appearance.json"})
+        self.assertEqual(names(plan.group("keys")), {"cloud-keys.json"})
+        removal.remove(plan, {"settings"}, store)
+        self.assertEqual(self.names(), {"cloud-keys.json"})
+
+        # A key that could not be deleted keeps its choice, and a retry covers both.
+        with patch.object(store, "perform", side_effect=RuntimeError("locked")):
+            outcome = removal.remove(plan, {"keys"}, store)
+        self.assertEqual(self.names(), {"cloud-keys.json"})
+        self.assertEqual(names(outcome.remaining[0]), {"cloud-keys.json"})
+        plan.groups = outcome.remaining
+        self.assertEqual(removal.remove(plan, {"keys"}, store).failed, [])
+        self.assertEqual((self.names(), store.keys), (set(), set()))
+
+        # With no saved key it is an ordinary setting. Unlisted keys may still exist.
+        self.write("cloud-keys.json")
+        self.assertEqual(names(removal.scan(self.root, store).group("settings")), {choice.name})
+        with patch.object(store, "saved", side_effect=RuntimeError("locked")):
+            plan = removal.scan(self.root, store)
+        self.assertEqual(plan.kept, [choice])
+        self.assertFalse(plan.group("settings").found or plan.group("keys").found)
+
     def test_keys_are_found_without_a_data_folder(self):
         plan = removal.scan(self.root, Store({("default", "openai")}))
         self.assertTrue(plan.group("keys").found)
@@ -334,7 +364,7 @@ class SavedKeyTests(unittest.TestCase):
         def call(action, account, secret):
             calls.append(action)
             if account != f"Aether/cloud/v1/{UID}/openai":
-                raise credential_store._StoreError(credential_store._ABSENT)
+                raise credential_store.KeyNotSaved()
 
         with patch.object(sys, "platform", "linux"):
             self.assertEqual(self.store(call).saved(["default", UID]), [(UID, "openai")])

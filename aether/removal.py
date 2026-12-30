@@ -16,7 +16,7 @@ import sys
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from .credential_store import _ABSENT
+from .credential_store import KeyNotSaved, KeySettings
 from .edition import FULL
 from .model_files import COMFY_FOLDERS, LOCAL_SOURCE
 
@@ -214,7 +214,11 @@ def scan(root: Path, credentials=None) -> Plan:
                 "Protected profiles",
                 "Encrypted profiles and the chats saved in them",
             ),
-            Group("keys", "Saved API keys", "Cloud keys you saved in " + _store(credentials)),
+            Group(
+                "keys",
+                "Saved API keys",
+                f"Cloud keys in {_store(credentials)} and whether Aether keeps new ones",
+            ),
             Group(
                 "models",
                 "Downloaded models",
@@ -234,7 +238,25 @@ def scan(root: Path, credentials=None) -> Plan:
         groups["keys"].accounts = _accounts(credentials, groups["profiles"])
     except RuntimeError as error:
         plan.unread = str(error)
+    _place_key_choice(plan, groups)
     return plan
+
+
+def _place_key_choice(plan, groups):
+    """Tie the "Keep keys on this device" choice to the keys it covers.
+
+    Without its file, Aether would go back to saving keys. So it goes only with
+    the keys, and stays when they could not be listed.
+    """
+    settings = groups["settings"]
+    choice = [item for item in settings.items if item.path.name == KeySettings.name]
+    if not choice or not (groups["keys"].accounts or plan.unread):
+        return
+    settings.items = [item for item in settings.items if item not in choice]
+    if plan.unread:
+        plan.kept += [item.path for item in choice]
+    else:
+        groups["keys"].items = choice
 
 
 def _scan_files(plan, groups):
@@ -327,13 +349,17 @@ def remove(plan: Plan, keys, credentials=None, report=lambda done, total, label:
             try:
                 credentials.perform("delete", profile, provider)
                 outcome.removed += 1
+            except KeyNotSaved:
+                pass  # Already gone.
             except Exception as error:
-                if str(error) != _ABSENT:
-                    outcome.failed.append((f"Saved {provider} key", str(error)))
-                    left.accounts.append((profile, provider))
+                outcome.failed.append((f"Saved {provider} key", str(error)))
+                left.accounts.append((profile, provider))
             done += 1
             report(done, total, group.title)
         for item in group.items:
+            if left.accounts:
+                left.items.append(item)  # A key is still saved, so its choice stays too.
+                continue
             try:
                 _delete(plan.root, item)
                 outcome.removed += 1

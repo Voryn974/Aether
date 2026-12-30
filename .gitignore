@@ -54,3 +54,4 @@ core.*
 *.gradle.local
 local.properties
 updates.json
+cloud-keys.json

@@ -1,7 +1,8 @@
-"""Opt-in cloud API key storage in the current OS account's credential service.
+"""Cloud API key storage in the current OS account's credential service.
 
 No subprocess, environment key, file or third-party keyring provider. Resolve
-native functions only after the user has approved a specific operation.
+native functions only after the user has added, loaded or deleted a key, or has
+turned on Cloud APIs with saved keys enabled.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from pathlib import Path
 
 from .genio import CLOUD_HOSTS
 from .privacy import key_value
+from .settings_store import PrivateSettings, _load, _location
 
 _UNAVAILABLE = "The OS credential store is unavailable or locked. Use a session key instead."
 _ABSENT = "No saved API key was found for this provider and profile."
@@ -26,6 +28,47 @@ _OUT = c.POINTER(_PTR)
 
 class _StoreError(RuntimeError):
     """Only fixed explanations can reach the desktop."""
+
+
+class KeyNotSaved(_StoreError):
+    """The store answered and holds no key for this provider and profile."""
+
+    def __init__(self):
+        super().__init__(_ABSENT)
+
+
+class KeySettings(PrivateSettings):
+    """One device-wide choice, shared by both editions and every profile. Never a key."""
+
+    name = "cloud-keys.json"
+    defaults = {"keep": True}
+    max_bytes = 64
+
+    def validate(self, payload):
+        if (
+            not isinstance(payload, dict)
+            or set(payload) != {"keep"}
+            or type(payload["keep"]) is not bool
+        ):
+            raise ValueError("Choose whether to keep keys on this device.")
+        return payload.copy()
+
+    def choice(self):
+        """The current choice, or None when a saved choice exists but cannot be read.
+
+        read() would answer with the default and could undo an opt-out.
+        """
+        with self._lock:
+            if self._root is None:
+                return self._memory["keep"]
+            try:
+                with _location(self._root, self.name, create=False) as (path, folder):
+                    saved = _load(path, folder, self.max_bytes, self.decode)
+            except FileNotFoundError:
+                saved = None
+            except (OSError, ValueError, RecursionError):
+                return None
+            return self.defaults["keep"] if saved is None else saved["keep"]
 
 
 def _function(library, name, result, *arguments):
@@ -97,7 +140,9 @@ def _windows(action, account, secret):
             finally:
                 free(result)
     if not ok:
-        raise _StoreError(_ABSENT if c.get_last_error() == 1168 else _ERROR)
+        if c.get_last_error() == 1168:  # ERROR_NOT_FOUND
+            raise KeyNotSaved()
+        raise _StoreError(_ERROR)
 
 
 def _mac(action, account, secret):
@@ -120,7 +165,7 @@ def _mac(action, account, secret):
         status = find(*query, *args, c.byref(item))
         if status == -25300:  # errSecItemNotFound
             if action != "save":
-                raise _StoreError(_ABSENT)
+                raise KeyNotSaved()
             add = _function(api, "SecKeychainAddGenericPassword", c.c_int, *base, u, _PTR, _OUT)
             status = add(*query, c.sizeof(secret) - 1, secret, None)
         elif status == 0 and item.value:
@@ -205,20 +250,26 @@ def _linux(action, account, secret):
         elif action == "delete":
             clear = _function(api, "secret_password_clear_sync", c.c_int, _PTR, _PTR, _OUT)
             ok = clear(schema, *args)
-            if error.value or not ok:
-                raise _StoreError(_ERROR if error.value else _ABSENT)
+            if error.value:
+                raise _StoreError(_ERROR)
+            if not ok:
+                raise KeyNotSaved()
         elif action == "exists":
             # Matches attributes only. It neither unlocks the keyring nor loads a secret.
             search = _function(api, "secret_password_search_sync", _PTR, _PTR, c.c_int, _PTR, _OUT)
             rows = search(schema, 0, *args)
-            if error.value or not rows:
-                raise _StoreError(_ERROR if error.value else _ABSENT)
+            if error.value:
+                raise _StoreError(_ERROR)
+            if not rows:
+                raise KeyNotSaved()
             return True
         else:
             read = _function(api, "secret_password_lookup_sync", _PTR, _PTR, _PTR, _OUT)
             value = read(schema, *args)
-            if error.value or not value:
-                raise _StoreError(_ERROR if error.value else _ABSENT)
+            if error.value:
+                raise _StoreError(_ERROR)
+            if not value:
+                raise KeyNotSaved()
             return c.string_at(value)
     finally:
         if error.value:
@@ -291,9 +342,10 @@ class CredentialStore:
             for provider in CLOUD_HOSTS:
                 try:
                     self._call("exists", _ACCOUNT + profile + "/" + provider, None)
-                except _StoreError as error:
-                    if str(error) != _ABSENT:
-                        raise
+                except KeyNotSaved:
+                    pass
+                except _StoreError:
+                    raise
                 except Exception:
                     raise _StoreError(_ERROR) from None
                 else:

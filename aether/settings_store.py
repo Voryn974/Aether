@@ -87,6 +87,7 @@ class PrivateSettings:
     name: str
     defaults: dict
     max_bytes: int
+    label = "settings"
 
     def validate(self, payload):
         raise NotImplementedError
@@ -101,6 +102,37 @@ class PrivateSettings:
         self._root = Path(root).absolute() if root is not None and not self._protected else None
         self._memory = deepcopy(self.defaults)
         self._lock = threading.Lock()
+
+    @contextmanager
+    def _exclusive(self):
+        """Keep another running copy of Aether out between this change's read and save.
+
+        Standard data can be open in two copies at once. Protected profiles already
+        allow only one. Qt releases the lock of a copy that crashed.
+        """
+        if self._root is None:
+            yield
+            return
+        from PySide6.QtCore import QLockFile
+
+        try:
+            with _location(self._root, self.name, create=True):
+                lock = QLockFile(str(self._root / (Path(self.name).stem + ".lock")))
+                locked = lock.tryLock(3000)
+        except (OSError, ValueError):
+            raise ValueError("Could not update local settings.") from None
+        if not locked:
+            if lock.error() == QLockFile.LockError.LockFailedError:
+                raise ValueError(f"The {self.label} is busy in another Aether window. Try again.")
+            # A full disk or a read-only folder also stops Clear, so say what to check.
+            raise ValueError(
+                f"Could not update the {self.label}. Nothing was changed. "
+                "Check free disk space and folder access, then try again."
+            )
+        try:
+            yield
+        finally:
+            lock.unlock()
 
     def read(self) -> dict:
         with self._lock:

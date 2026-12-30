@@ -12,6 +12,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 - A new uninstaller shows what Aether stored on your computer, how much space it uses and what you can remove. Your saved data stays unless you select it and confirm a second time. Open it from **Installed apps** in Windows or **Privacy & keys → Uninstall** on any system. See [uninstall](docs/uninstall.md).
 - Windows Setup has a cleaner look that matches the app. The folder, desktop shortcut and Install button are on one page. If the Microsoft runtime for local models is missing, the last page says so.
+- Your AI provider keys now stay on this device until you delete them. Adding a key in **Privacy & keys** saves it in Windows Credential Manager, macOS Keychain or Linux Secret Service, and Aether reconnects it when you turn on Cloud APIs. Keys saved in earlier versions reconnect too. Aether still starts with Cloud APIs off and asks before every request. Turn off **Keep keys on this device** for keys that last one session. Inbox credentials still stay in memory only. See [Privacy & keys](docs/privacy.md#keep-keys-on-this-device).
 - **Getting started → Updates** finds, downloads and verifies a newer version of your edition. Windows Setup and the Linux portable folder then open the new version for you. On a Mac you drag the app to Applications, and the Debian package needs one terminal command. Aether contacts GitHub only when you ask, or once a day if you turn that on. See [updates](docs/updates.md).
 - In Model library, choose **Context and answer length** for a downloaded chat model. Pick a context of up to 32,768 tokens where the model supports it, and answers of up to 4,096. The defaults stay at 2,048 and 512. Memory estimates, prompt limits, chat history, Committee and the chat speed check follow your choice.
 - Getting started and the command-line version now identify the exact candidate. Windows Setup shows the prerelease version in Installed apps.
@@ -19,8 +20,10 @@ This file tracks user-visible changes and known issues. Both editions include ea
 - Both candidate and stable release checklists include the downloadable changelog in the SHA-256 list and the GitHub build attestation.
 - In Assistant, a notice marks a reply that a model cut off at its length limit. It covers OpenAI, Claude, Gemini, llama.cpp, Ollama and LM Studio, and stays with chats saved in a protected profile. If a model reaches the limit before writing any answer, the error says so.
 - Committee, Agents, Inbox, Obsidian, Market desk and Voice show the same notice. Copied or saved Market desk replies and reports say which replies were cut off. Project transfers carry the notice in a form earlier versions can still open.
+- Choose **Customize menu** beside the Aether name to pick which pages the menu shows and drag them into the order you want. Arrow buttons do the same from the keyboard. The choice is saved for each profile, and hidden pages still open from Search.
 <!-- full:start -->
 - In Full, briefings and Journal answers show the notice. If a meal plan or another drafted list is cut off, Aether explains why it could not be used and returns you to the request.
+- In Full, customize the narrow daily menu and the Assistant sidebar separately. You can add Projects, Agents, Inbox, Obsidian, Market desk and Usage to the daily menu. Its standard buttons now all fit on shorter windows.
 <!-- full:end -->
 
 ### Fixed
