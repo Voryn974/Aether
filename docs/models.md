@@ -34,6 +34,8 @@ Each downloaded chat model starts with a 2,048-token context and answers of up t
 
 These character limits are approximate. Code and some languages use more tokens for the same text, and a request that exceeds the context fails. The Assistant includes up to six recent turns that fit the remaining space. Longer settings can take much longer on a CPU. Aether waits 10 minutes for an answer at the default context and up to an hour for the longest ones.
 
+A protected profile locks after 15 minutes without interaction by default, and locking stops a reply in progress. Background work does not keep it open. For a long answer, interact with Aether now and then, or choose a longer time in [Profiles](profiles.md).
+
 Committee, Agents and other features use the same saved choice for a downloaded model. Aether stores it by model identifier in `chat-limits.json` in the model library, which profiles on this computer share. Removing a model also removes its entry. Ollama and LM Studio manage their own context.
 
 ## Interpreting hardware fit
