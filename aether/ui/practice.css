@@ -1,0 +1,142 @@
+/* Candle and level colors come from scenario.css and follow the theme. */
+.px-page {
+  container: practice / inline-size;
+  display: grid;
+  gap: 15px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.px-top,
+.px-view {
+  display: grid;
+  gap: 15px;
+  min-width: 0;
+}
+.px-page h3 {
+  font-size: 18px;
+}
+.px-head,
+.px-actions,
+.px-levels {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+.px-head {
+  justify-content: space-between;
+}
+.px-exercises button {
+  font-size: 12px;
+  padding: 7px 12px;
+}
+.px-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(290px, 36cqi, 400px);
+  gap: clamp(14px, 2cqi, 24px);
+  align-items: start;
+}
+.px-visual,
+.px-panel,
+.px-results {
+  display: grid;
+  gap: 11px;
+  min-width: 0;
+}
+.px-panel {
+  padding: 15px;
+  border-radius: 13px;
+  background: var(--field);
+}
+.px-panel p {
+  font-size: 13px;
+  line-height: 1.5;
+}
+#px-decision {
+  outline-offset: 4px;
+}
+.px-chart {
+  border: 1px solid var(--edge);
+  border-radius: 13px;
+  background: var(--field);
+  overflow: hidden;
+}
+.px-plot {
+  display: block;
+  width: 100%;
+  height: clamp(210px, 30cqi, 320px);
+}
+.px-opened {
+  stroke: var(--muted);
+  stroke-dasharray: 2 4;
+  vector-effect: non-scaling-stroke;
+}
+.px-level {
+  font-size: 12px;
+  font-weight: 620;
+}
+.px-level b {
+  color: var(--text);
+}
+.px-status {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--soft);
+}
+.px-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.px-preview,
+.px-results {
+  border-top: 1px solid var(--edge);
+  padding-top: 11px;
+}
+.px-preview {
+  display: grid;
+  gap: 6px;
+}
+.px-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2px 12px;
+  font-size: 13px;
+}
+#px-ending {
+  border-top: 1px solid var(--edge);
+  padding-top: 9px;
+}
+#px-ending strong {
+  font-size: 19px;
+  letter-spacing: -0.02em;
+}
+.px-candles summary {
+  color: var(--accent);
+  cursor: pointer;
+  font-size: 12px;
+}
+.px-table {
+  overflow-x: auto;
+  margin-top: 8px;
+}
+.px-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.px-table :is(th, td) {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--edge);
+  text-align: right;
+}
+.px-table tr > :first-child {
+  text-align: left;
+}
+@container practice (width < 700px) {
+  .px-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

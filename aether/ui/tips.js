@@ -5,7 +5,10 @@ import { filePath, setStatus } from "./file-sets.js";
 import { folders, tipPlan } from "./tip-plan.js";
 
 const switches = {
-  market: [["#mk-explore", "paper"]],
+  market: [
+    ["#mk-explore", "paper"],
+    ["#mk-practice", "practice"],
+  ],
   agents: [
     ["#ag-canvas", "canvas"],
     ["#ag-activity", "agentActivity"],

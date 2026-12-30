@@ -260,6 +260,12 @@ export const topics = {
     "Open a new simulation, review the assumptions and choose Record simulation.",
     "Review outcomes in the journal. This is paper trading only. AI-generated information is not financial advice.",
   ],
+  practice: [
+    "Practice with fictional prices",
+    "In Market desk, open Practice and pick an exercise. Every price is fictional and the exercise works offline.",
+    "Choose Wait one candle, Skip, or set your units, stop and target and choose Confirm simulated buy.",
+    "Reveal one candle at a time. If a candle reaches both levels, read why the order is unknown and choose how to record it.",
+  ],
   usage: [
     "Understand session usage",
     "Run a request and return to Session to see calls and reported or estimated tokens.",

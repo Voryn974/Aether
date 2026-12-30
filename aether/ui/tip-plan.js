@@ -61,7 +61,7 @@ export function tipPlan({
     ]);
   }
   if (page === "privacy") return ["privacy", "cloud", "appearance"];
-  if (page === "market") return tab === "paper" ? ["paper", "market"] : ["market", "paper"];
+  if (page === "market") return unique([tab, "market", "paper", "practice"]);
   if (page === "agents") return unique([tab, "agents", "canvas", "agentActivity"]);
   if (page === "usage") return tab === "machine" ? ["machine", "usage"] : ["usage", "machine"];
   if (page === "vault") return tab === "graph" ? ["graph", "vault"] : ["vault", "graph"];

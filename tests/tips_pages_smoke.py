@@ -126,6 +126,7 @@ def run():
         tab(ui, "#mk-explore", "Track a paper scenario")
         filters(ui, ".mk-intervals", 2, 1)
         filters(ui, ".mk-sources", 2, 3, 1)
+        tab(ui, "#mk-practice", "Practice with fictional prices")
         tab(ui, "#mk-team", "Ask the research team")
         page(ui, "vault", "Work with Obsidian")
         vault = ui.root / "Notes"

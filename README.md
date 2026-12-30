@@ -585,6 +585,15 @@ See the [Studio walkthrough](docs/studio.md), [queue and gallery](docs/studio.md
 </details>
 
 <details>
+<summary>Practice with fictional prices</summary>
+
+1. In Market desk, open Practice and pick an exercise. Every price is fictional and the exercise works offline.
+2. Choose Wait one candle, Skip, or set your units, stop and target and choose Confirm simulated buy.
+3. Reveal one candle at a time. If a candle reaches both levels, read why the order is unknown and choose how to record it.
+
+</details>
+
+<details>
 <summary>Understand session usage</summary>
 
 1. Run a request and return to Session to see calls and reported or estimated tokens.
@@ -783,7 +792,7 @@ For cloud use, enable **Cloud APIs** under [Privacy & keys](docs/privacy.md) and
 | [Committee](docs/committee.md) | Select downloads and connected cloud models. Review local memory requirements, run together or consecutively, compare blindly, assign second-round roles, choose an answer or combine responses. [Budget controls](docs/committee-budget.md) use your rates. |
 | [Agents](docs/agents.md) | Connect roles on a map or canvas. Use Activity to check current tasks, keep private notes and stop a role. |
 | [Inbox](docs/inbox.md) | Connect Gmail, Outlook, Slack, Discord, WhatsApp Business or SMS through supported accounts. Recent messages refresh on a schedule while Aether is open. Choose **Refine my draft** or **Generate reply** with approved context. The hub is read-only. Send the result yourself in the original service. |
-| [Market desk](docs/market.md) | Ask a question, approve the feeds and model assignments and let six roles collect and discuss the evidence. Follow up with the team or one role. Track hypothetical trades without a wallet or real orders. |
+| [Market desk](docs/market.md) | Ask a question, approve the feeds and model assignments and let six roles collect and discuss the evidence. Follow up with the team or one role. Track hypothetical trades without a wallet or real orders, or practice offline with fictional prices. |
 | [Usage](docs/usage.md) | Inspect session activity, token estimates, optional provider costs and current machine resources. |
 | Appearance | Use dark, light, transparent or semi-transparent mode. Pick an accent and background or choose a local image. Desktop transparency depends on the OS compositor. |
 

@@ -47,6 +47,7 @@ test("each page and starter offers an existing local topic without duplicates", 
   }
   for (const [page, tab] of [
     ["market", "paper"],
+    ["market", "practice"],
     ["agents", "canvas"],
     ["agents", "agentActivity"],
     ["vault", "graph"],
