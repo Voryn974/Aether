@@ -13,6 +13,17 @@ from scripts import installers
 
 
 class InstallerTests(unittest.TestCase):
+    def test_debian_upgrade_order(self):
+        with patch.object(installers, "RELEASE_CANDIDATE", 1):
+            candidate = installers._debian_version("1.0.0")
+            self.assertEqual(candidate, "1.0.0~rc.1")
+        with patch.object(installers, "RELEASE_CANDIDATE", None):
+            stable = installers._debian_version("1.0.0")
+            self.assertEqual(stable, "1.0.0")
+        if shutil.which("dpkg"):
+            for earlier, later in (("0.7.0", candidate), (candidate, stable)):
+                subprocess.run(["dpkg", "--compare-versions", earlier, "lt", later], check=True)
+
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.source, self.target = self.root / "source", self.root / "target"

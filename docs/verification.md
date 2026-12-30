@@ -2,21 +2,36 @@
 
 ## 1.0.0 candidate
 
-This branch is under review. The [published installers](install.md) are for 0.7.0. See the [candidate rehearsal](build.md#rehearse-a-release) for repeatable commands.
+**v1.0.0-rc.1** is a prerelease. The stable version is **0.7.0**. Use the [installation guide](install.md) and the SHA-256 list from the same tag as your download.
 
-The JavaScript test cases passed in a V8 harness with substitutes for Node’s module loading, file access and test APIs. The harness ran 137 cases from 21 Base files and 160 from 24 Full files. It reproduced the 0.7.0 counts of 136 and 159 on the previous source. Official Node, Python, Qt and installer results for 1.0 remain pending.
+### Initial candidate checks · 2026-12-29
 
-| Area | Evidence for 1.0 | Still to verify |
-| --- | --- | --- |
-| Backup recovery | Code review and simulated picker checks in Base and Full. The new check leaves the picker locked. | Run the Python and Qt suites. Check cancellation, wrong passwords, interrupted saves and recovery to a separate profile on each desktop. |
-| Upgrade and rollback | The Linux rehearsal now checks older backups and reopens two separate copies after a candidate edit. | Run it against the candidate commit and the five older tags. Test the native installers separately. |
-| Microphone | Code review and simulated status and keyboard focus checks. | Exercise denial, revocation, reconnection and late transcripts with the Qt suite and physical audio devices. |
-| Keyboard and screen readers | Simulated forward and reverse pane navigation, brief Assistant announcements and focus during an agent response. A delayed stopped reply was discarded. | Run the Qt and Linux accessibility suites, then check spoken feedback, scaling and keyboard-only use on each desktop. |
-| Permissions | Simulated cancellation, failures, overlapping reads and changes while typing in other fields. | Repeat in Qt with the simulated key service, then check the native credential dialogs on each platform. |
-| Full planner | Reproduced a stale Today view after a delayed erase. The corrected simulation reloaded the empty view. | Exercise Standard, a protected copy and a recovered backup using the Python and Qt tests. |
-| Distribution | Both editions target the same version. | Run the [development checks](build.md#verification) on both clean exports. Check the six native jobs and the provenance, hashes and contents of all eleven assets for the same source commit. |
+These results apply to commit `9695a7f`, before the prerelease packaging and documentation updates. All six jobs in GitHub Actions **Desktop builds #31** passed. The Full Mac job passed on retry after a dependency download timed out.
 
-Before general availability, record the [remaining platform checks](#remaining-platform-checks) and independent privacy review. A simulated test cannot confirm spoken output, an operating system prompt or a physical device.
+| Platform | What the initial candidate passed |
+| --- | --- |
+| Windows x64 | Setup installed each edition, launched it, repeated the installation and launch, then uninstalled it. |
+| macOS universal2 | The Intel runner verified both architectures and the ad-hoc signatures, then mounted each DMG and launched a copy. Apple’s icon service stalled during foreground activation. Both editions started with an unfocused window. |
+| Linux x86-64 | Both editions opened through X11. The Debian and portable packages matched on file contents, links and executable flags. Each extracted copy started in both offline and isolated modes. |
+
+<!-- full:start -->
+Full’s companion checks also passed Android compilation, protected export tests with synthetic data and an unsigned iOS Simulator build.
+<!-- full:end -->
+
+The [clean export checks](build.md#rehearse-a-release) ran on Linux with Python 3.12.14, Node 24.22.3 and offscreen Qt. The developer tests ran in temporary copies. The installers and source downloads excluded test cases.
+
+| Edition | Python passed | JavaScript passed | Qt desktop passed |
+| --- | ---: | ---: | ---: |
+| Base | 554 | 137 | 44 |
+| Full | 627 | 160 | 54 |
+
+Python totals exclude four skips in Base and two in Full. The Linux network isolation and Windows drive checks passed separately. The other two Base skips cover Full’s planner.
+
+Both editions passed an upgrade rehearsal with temporary workspaces from 0.3.1, 0.4.0, 0.5.0, 0.6.0 and 0.7.0. Each edition checked and restored five backups and reopened a separate pre-upgrade copy after an edit. Linux accessibility checks confirmed keyboard focus changes. Screen reader speech, upgrades of installed apps and [other device checks](#remaining-platform-checks) remain open.
+
+### Verifying the prerelease
+
+For the tagged revision, check the six native jobs against the tag’s commit and review the [staged downloads](build.md#stage-a-github-release). Verify the installers, source archives, changelog and checksum list against the [GitHub attestations](attestations.md) for that revision.
 
 ## 0.7.0 verification history
 

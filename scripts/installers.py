@@ -15,6 +15,7 @@ import tempfile
 import tomllib
 from pathlib import Path
 
+from aether import RELEASE_CANDIDATE
 from scripts.desktop_build import PLATFORMS, ROOT, check_launch, validate
 
 
@@ -205,6 +206,13 @@ def _check_linux_libraries(root: Path) -> None:
     print("Linux libraries supplied by this host:", ", ".join(external), flush=True)
 
 
+def _debian_version(version):
+    # Debian orders a tilde before the end of a string, so stable upgrades an RC.
+    if RELEASE_CANDIDATE is None:
+        return version
+    return f"{version}~rc.{RELEASE_CANDIDATE}"
+
+
 def _debian(root, output, edition, version, work):
     name = "aether-" + edition.lower()
     stage = work / "deb"
@@ -240,7 +248,7 @@ def _debian(root, output, edition, version, work):
     )
     control = stage / "DEBIAN/control"
     control.write_text(
-        f"Package: {name}\nVersion: {version}\nArchitecture: amd64\n"
+        f"Package: {name}\nVersion: {_debian_version(version)}\nArchitecture: amd64\n"
         "Maintainer: Aether contributors <maintainers@aether.invalid>\n"
         f"Section: utils\nPriority: optional\nInstalled-Size: {size}\n"
         "Depends: libc6 (>= 2.39), libstdc++6, libgcc-s1, libgl1, libegl1, libopengl0, "
@@ -257,6 +265,9 @@ def _debian(root, output, edition, version, work):
     control.chmod(0o644)
     deb = output / (root.name + ".deb")
     _run("dpkg-deb", "--root-owner-group", "--threads-max=2", "-Zxz", "-z4", "--build", stage, deb)
+    actual = subprocess.check_output(["dpkg-deb", "--field", deb, "Version"], text=True).strip()
+    if actual != _debian_version(version):
+        raise ValueError("The Debian package version does not match this release.")
     recovered = work / "installed"
     _run("dpkg-deb", "--extract", deb, recovered)
     if (recovered / "usr/bin" / name).resolve(

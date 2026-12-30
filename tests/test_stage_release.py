@@ -1,12 +1,13 @@
 """Validate release inputs and immutability without writing to GitHub."""
 
 import hashlib
+import io
 import json
 import os
 import tempfile
 import unittest
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from unittest.mock import patch
 
 from scripts import stage_release as stage
@@ -23,6 +24,7 @@ class StagingTests(unittest.TestCase):
             "id": 42,
             "url": f"https://api.github.com/repos/{self.repo}/releases/42",
             "draft": True,
+            "prerelease": False,
             "tag_name": self.tag,
             "target_commitish": self.sha,
             "assets": [],
@@ -30,6 +32,7 @@ class StagingTests(unittest.TestCase):
         self.view = {
             "apiUrl": self.draft["url"],
             "isDraft": True,
+            "isPrerelease": False,
             "tagName": self.tag,
             "targetCommitish": self.sha,
         }
@@ -69,6 +72,83 @@ class StagingTests(unittest.TestCase):
         if path == "git/tags/" + "a" * 40:
             return {"object": {"type": "commit", "sha": self.sha}}
         return {"artifacts": self.assets} if path.endswith("/artifacts") else self.run
+
+    def test_branch_and_version_select_only_the_matching_release_channel(self):
+        main, rc = "refs/heads/main", "refs/heads/release/1.0"
+        with patch.object(stage, "__version__", "1.0.0"):
+            with patch.object(stage, "RELEASE_CANDIDATE", 1):
+                self.assertEqual(stage._release_target(rc, "1.0.0"), ("release/1.0", "v1.0.0-rc.1"))
+                for ref in (main, "refs/tags/v1.0.0-rc.1", "refs/heads/release/1.1", ""):
+                    with self.subTest(ref=ref), self.assertRaises(ValueError):
+                        stage._release_target(ref, "1.0.0")
+                with self.assertRaises(ValueError):
+                    stage._release_target(rc, "1.0.1")
+            with patch.object(stage, "RELEASE_CANDIDATE", None):
+                self.assertEqual(stage._release_target(main, "1.0.0"), ("main", "v1.0.0"))
+                with self.assertRaises(ValueError):
+                    stage._release_target(rc, "1.0.0")
+            with patch.object(stage, "RELEASE_CANDIDATE", 0), self.assertRaises(ValueError):
+                stage._release_target(rc, "1.0.0")
+
+    def test_prerelease_rejects_main_artifacts_and_stable_drafts(self):
+        branch = "release/1.0"
+        with self.assertRaises(ValueError):
+            stage._artifacts("123", self.sha, self.repo, branch=branch)
+        self.run["head_branch"] = branch
+        self.assertEqual(len(stage._artifacts("123", self.sha, self.repo, branch=branch)), 6)
+        with self.assertRaises(ValueError):
+            stage._artifacts("123", self.sha, self.repo)
+        self.tag = self.draft["tag_name"] = self.view["tagName"] = "v1.0.0-rc.1"
+        with patch.object(stage.subprocess, "check_output") as lookup:
+            with self.assertRaises(ValueError):
+                stage._draft(self.repo, 42, self.tag, self.sha)
+            lookup.assert_not_called()
+            self.draft["prerelease"] = True
+            lookup.return_value = json.dumps(self.view)
+            with self.assertRaises(ValueError):
+                stage._draft(self.repo, 42, self.tag, self.sha)
+            lookup.return_value = json.dumps(self.view | {"isPrerelease": True})
+            self.assertEqual(stage._draft(self.repo, 42, self.tag, self.sha), self.draft)
+
+    def test_candidate_checksums_cover_original_installers_sources_and_changelog(self):
+        files = {
+            PurePosixPath("aether/__init__.py"): b'__version__ = "1.0.0"',
+            PurePosixPath("aether/planner.py"): b"# Full",
+            PurePosixPath("CHANGELOG.md"): b"# Notes",
+        }
+        archives, payloads = {}, {}
+        for item in self.assets:
+            _, edition, runner = item["name"].split("-", 2)
+            stream = io.BytesIO()
+            with zipfile.ZipFile(stream, "w") as bundle:
+                for suffix in stage.SUFFIXES[runner]:
+                    name = f"Aether-{edition}-1.0.0-{suffix}"
+                    payload = name.encode()
+                    payloads[name.replace("1.0.0", "1.0.0-rc.1")] = payload
+                    bundle.writestr(name, payload)
+            archives[str(item["id"])] = stream.getvalue()
+            item["digest"] = "sha256:" + hashlib.sha256(stream.getvalue()).hexdigest()
+
+        def download(command, *, stdout, check):
+            self.assertTrue(check)
+            stdout.write(archives[command[-1].split("/")[-2]])
+
+        artifacts = stage._artifacts("123", self.sha, self.repo)
+        with (
+            patch.object(stage.export, "snapshot", return_value=files),
+            patch.object(stage.subprocess, "run", side_effect=download),
+        ):
+            manifest = stage._collect(self.folder, "1.0.0", artifacts, self.sha, label="1.0.0-rc.1")
+        sums = "Aether-1.0.0-rc.1-SHA256SUMS.txt"
+        payloads["Aether-1.0.0-rc.1-CHANGELOG.md"] = files[PurePosixPath("CHANGELOG.md")]
+        for filename, payload in payloads.items():
+            self.assertEqual((self.folder / filename).read_bytes(), payload)
+        sources = {f"Aether-{ed}-1.0.0-rc.1-source.zip" for ed in stage.EDITIONS}
+        self.assertEqual(set(manifest), set(payloads) | sources | {sums})
+        lines = (self.folder / sums).read_text().splitlines()
+        self.assertEqual(lines, [f"{manifest[n]}  {n}" for n in sorted(manifest) if n != sums])
+        for filename, digest in manifest.items():
+            self.assertEqual(digest, stage._digest(self.folder / filename))
 
     def test_approved_outcome_and_no_stale_or_pr_artifacts(self):
         self.assertEqual(len(stage._artifacts("123", self.sha, self.repo)), 6)
@@ -125,6 +205,7 @@ class StagingTests(unittest.TestCase):
             for change in (
                 {"id": 43},
                 {"draft": False},
+                {"prerelease": True},
                 {"tag_name": "v1.0.0"},
                 {"target_commitish": "main"},
                 {"target_commitish": self.sha[:7]},
@@ -163,6 +244,7 @@ class StagingTests(unittest.TestCase):
         for change in (
             {"apiUrl": self.draft["url"] + "0"},
             {"isDraft": False},
+            {"isPrerelease": True},
             {"tagName": "v0.2.0"},
             {"targetCommitish": "main"},
         ):
@@ -241,6 +323,8 @@ class StagingTests(unittest.TestCase):
 
         with (
             patch.dict(os.environ, env, clear=True),
+            patch.object(stage, "RELEASE_CANDIDATE", None),
+            patch.object(stage, "__version__", "0.3.0"),
             patch.object(stage.tomllib, "loads", return_value={"project": {"version": "0.3.0"}}),
             patch.object(stage, "_collect", return_value={name: digest}),
             patch.object(stage.subprocess, "check_output", side_effect=lookup),

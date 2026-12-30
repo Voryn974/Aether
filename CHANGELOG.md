@@ -4,6 +4,13 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ## 1.0.0 · Release candidate
 
+### Before installing
+
+- **v1.0.0-rc.1 · 2026-12-30** is the first 1.0 prerelease. Choose **0.7.0** for the stable version.
+- Save a backup of each protected profile. Close Aether and copy your Standard workspace to a private location before upgrading.
+- Choose Base or Full for your computer from the prerelease assets. Compare the installer’s SHA-256 checksum with the list for this tag. The downloads also include a copy of this changelog.
+- Debian packages use version `1.0.0~rc.1` so APT will recognize stable `1.0.0` as an upgrade.
+
 ### Added
 
 - Press **F6** or **Shift+F6** to move between visible panes. In Assistant, jump from the message box to the conversation and back. A brief announcement reports reply status without reading the prompt or answer aloud.
@@ -22,7 +29,8 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Known issues
 
-- This is a release candidate. Use 0.7.0 for the latest published installers. The candidate still needs native desktop, accessibility and upgrade checks.
+- Windows Setup is unsigned and the Mac app lacks Apple notarization. Keep your operating system’s protections enabled.
+- On the hosted Intel Mac, both editions opened without taking focus after Apple’s icon service stalled. Foreground launch from Finder and local model runs on Apple silicon still need device testing.
 - Some systems report a microphone interruption only after capture stops delivering audio. Audio already sent to a recognizer cannot be recalled.
 - Checking a backup does not validate every individual record or guarantee that the destination has enough space. To test recovery, restore to a separate profile and inspect the result.
 

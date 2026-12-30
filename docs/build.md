@@ -4,7 +4,7 @@ For ready-to-run Base and Full downloads, follow the [installation guide](instal
 
 ## Check an archive before use
 
-[Verify the download](install.md#verify-the-download) against `Aether-0.7.0-SHA256SUMS.txt` before opening it. The same procedure applies to `Aether-Base-0.7.0-source.zip` and `Aether-Full-0.7.0-source.zip`. If all ten named assets are present in the same directory as the checksum file, run `sha256sum -c Aether-0.7.0-SHA256SUMS.txt` on Linux or `shasum -a 256 -c Aether-0.7.0-SHA256SUMS.txt` on macOS.
+[Verify the download](install.md#verify-the-download) against `Aether-1.0.0-rc.1-SHA256SUMS.txt` before opening it. The same procedure applies to `Aether-Base-1.0.0-rc.1-source.zip` and `Aether-Full-1.0.0-rc.1-source.zip`. If all eleven named assets are present in the same directory as the checksum file, run `sha256sum -c Aether-1.0.0-rc.1-SHA256SUMS.txt` on Linux or `shasum -a 256 -c Aether-1.0.0-rc.1-SHA256SUMS.txt` on macOS.
 
 ## Prerequisites
 
@@ -34,7 +34,7 @@ sudo apt-get install --no-install-recommends --no-remove \
 
 ## Quick build from an edition’s source ZIP
 
-Extract the whole ZIP, open its project directory and choose your platform command. An ordinary Git checkout builds Full by default. For a verified build of a particular commit and edition, use [native packaging](#build-native-installers-from-a-git-checkout).
+Extract the whole ZIP, open its project directory and choose your platform command. For example, `Aether-Base-1.0.0-rc.1-source.zip` contains the folder `Aether-Base-1.0.0-source`. An ordinary Git checkout builds Full by default. For a verified build of a particular commit and edition, use [native packaging](#build-native-installers-from-a-git-checkout).
 
 **Windows PowerShell**
 
@@ -177,9 +177,11 @@ The startup log reports the Qt style and whether the window gained focus. Hosted
 
 ## Stage a GitHub release
 
-For a stable release, complete [verification](verification.md), remove the candidate notice from the README, set `RELEASE_STAGE` in `aether/__init__.py` to an empty string, date the release in the changelog and update the download guides. Commit those changes and repeat the checks on that exact revision. Keep the numeric version consistent with `pyproject.toml`.
+For the **1.0 prerelease**, select `release/1.0` in both manual workflows. Use the numeric version `1.0.0` and `RELEASE_CANDIDATE = 1` for `v1.0.0-rc.1`. Staging verifies the numeric package filenames, then adds the prerelease suffix to the public downloads. The archive contents stay unchanged.
 
-1. From **Actions → Desktop builds**, run the manual workflow on `main` for all platforms and both editions. The default matrix uses Windows x64, an Intel Mac for universal2 and Ubuntu x86-64. This job has read-only repository access. Its installer artifacts expire after one day.
-2. Review all six successful jobs and prepare an unpublished GitHub release draft for the matching tag, such as `v1.0.0`. Set the draft’s `target_commitish` to the exact full SHA of the reviewed commit. A branch name or conflicting tag stops staging. Review the [third-party notices and redistribution obligations](../THIRD_PARTY.md) and platform signing status before distributing.
-3. Run **Stage verified installers** on the same `main` commit. Supply the numeric draft ID and one to six comma-separated successful desktop workflow run IDs covering both editions and all three platforms exactly once. Both Mac packages must have the same architecture target. The staging job needs `actions: read` to retrieve artifacts and `contents: write` to add draft assets.
-4. Staging checks run provenance, GitHub artifact digests, filenames and sizes, then builds both source ZIPs and the checksum list. It refuses conflicting draft assets and verifies uploaded digests. Review all eight desktop packages, two named source ZIPs and `Aether-1.0.0-SHA256SUMS.txt` for 1.0.0 on the draft. The final step [attests all eleven assets through GitHub](attestations.md). Check the attestation and commit before publishing. Publishing remains a separate manual action.
+For a **stable release**, complete [verification](verification.md), remove the candidate notice, set `RELEASE_CANDIDATE = None` in `aether/__init__.py`, date the changelog and update the download guides. Use `main` for both workflows. Commit the changes and repeat the checks on that revision. Keep the numeric version consistent with `pyproject.toml`.
+
+1. From **Actions → Desktop builds**, run the manual workflow on the selected branch for all platforms and both editions. The default matrix uses Windows x64, an Intel Mac for universal2 and Ubuntu x86-64. This job has read-only repository access. Its installer artifacts expire after one day.
+2. Review all six successful jobs and prepare an unpublished GitHub release draft for the matching tag. Enable **Set as a pre-release** for `v1.0.0-rc.1`. Leave it off for the stable tag `v1.0.0`. Set the draft’s `target_commitish` to the exact full SHA of the reviewed commit. A branch name or conflicting tag stops staging. Review the [third-party notices and redistribution obligations](../THIRD_PARTY.md) and platform signing status before distributing.
+3. Run **Stage verified installers** on the same branch and exact commit. Supply the numeric draft ID and one to six comma-separated successful desktop workflow run IDs covering both editions and all three platforms exactly once. Both Mac packages must have the same architecture target. The staging job needs `actions: read` to retrieve artifacts and `contents: write` to add draft assets.
+4. Staging checks run provenance, GitHub artifact digests, filenames and sizes, then builds both source ZIPs and the checksum list. It refuses conflicting draft assets and verifies uploaded digests. Check the eight desktop packages, two source ZIPs and checksum list. For the candidate, also check `Aether-1.0.0-rc.1-CHANGELOG.md` against the commit and `Aether-1.0.0-rc.1-SHA256SUMS.txt`. The final step [attests all named downloads through GitHub](attestations.md). Check the attestation and commit before publishing. Publishing remains a separate manual action.
