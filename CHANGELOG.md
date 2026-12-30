@@ -31,6 +31,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 - In Full, a quick entry such as “Gym every Monday at 6pm” now opens a repeating event with the right title. It used to propose a single event named “Gym every”. Phrases the calendar cannot save, such as “every weekday”, now ask for a change.
 - In Full, a focus timer now survives a profile lock. The automatic lock used to erase it after 15 minutes without input, before any preset timer could finish. A timer that ends behind the lock is recorded when you unlock.
 - In Full, filling in a manual food entry no longer moves the cursor back to an empty food name.
+- **Clear paper journal** removes only the entries you reviewed. If another Aether window adds, closes or deletes a paper trade while the dialog is open, nothing is cleared, the list refreshes and Aether asks again. Two windows saving at the same moment also no longer overwrite each other’s entries.
 - In Workouts, the confirmation for a saved progression appears right away. It could previously arrive late and replace a warning in the next plan you opened.
 <!-- full:start -->
 - In Full, correcting the date or servings of a logged meal keeps the calories and nutrients you logged, even if you later changed its meal plan. Previously, saving the correction replaced them with the plan’s new values. Choose **Use the meal plan’s current values** when you want the update.
