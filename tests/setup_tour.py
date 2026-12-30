@@ -26,14 +26,27 @@ SILENT = ("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART")
 _ACT = r"""
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-Add-Type 'using System; using System.Runtime.InteropServices; public class Tour {
-  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l); }'
+Add-Type @'
+using System; using System.Collections.Generic; using System.Runtime.InteropServices;
+public class Tour {
+  delegate bool Found(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Found f, IntPtr l);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  // Dialogs included. Automation lists those below the window that owns them.
+  public static IntPtr[] Windows() {
+    var all = new List<IntPtr>();
+    EnumWindows((h, l) => { if (IsWindowVisible(h)) all.Add(h); return true; }, IntPtr.Zero);
+    return all.ToArray();
+  }
+}
+'@
+function Windows { foreach ($h in [Tour]::Windows()) { try { $A::FromHandle($h) } catch {} } }
 $A = [Windows.Automation.AutomationElement]
-$Children = [Windows.Automation.TreeScope]::Children
 $Below = [Windows.Automation.TreeScope]::Descendants
 $end = (Get-Date).AddSeconds([int]$env:TOUR_WAIT)
 do {
-  foreach ($w in $A::RootElement.FindAll($Children, [Windows.Automation.Condition]::TrueCondition)) {
+  foreach ($w in (Windows)) {
     if ($w.Current.Name -ne $env:TOUR_WINDOW) { continue }
     foreach ($e in $w.FindAll($Below, [Windows.Automation.Condition]::TrueCondition)) {
       $name = ($e.Current.Name -replace '&', '').Trim()
@@ -52,7 +65,7 @@ do {
   }
   Start-Sleep -Milliseconds 250
 } while ((Get-Date) -lt $end)
-foreach ($w in $A::RootElement.FindAll($Children, [Windows.Automation.Condition]::TrueCondition)) {
+foreach ($w in (Windows)) {
   "window: $($w.Current.Name)"
   if ($w.Current.Name -eq $env:TOUR_WINDOW) {
     $w.FindAll($Below, [Windows.Automation.Condition]::TrueCondition) | ForEach-Object {
