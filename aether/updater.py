@@ -539,7 +539,13 @@ class Updater:
         for folder in (self.folder.parent, self.folder):
             folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         final = self.folder / name
-        partial = Partial(self.folder, digest)
+        try:
+            partial = Partial(self.folder, digest)
+        except ValueError:
+            raise UpdateError(
+                "Aether's data folder is on a network drive or behind a linked folder, so "
+                "updates can't be downloaded here. Get the new version from GitHub instead."
+            ) from None
         if final.exists():
             report(0, "Verifying the saved download…")
             if final.stat().st_size == size and _digest(final, cancelled) == digest:

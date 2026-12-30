@@ -327,6 +327,24 @@ class DownloadTests(UpdaterCase):
             with self.assertRaisesRegex(UpdateError, "disk is full"):
                 self.download(item)
 
+    @unittest.skipIf(os.name == "nt", "Creating links needs extra rights on Windows")
+    def test_a_linked_data_folder_is_explained(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            (root / "real/.aether").mkdir(parents=True)
+            (root / "home").symlink_to(root / "real", target_is_directory=True)
+            item = Updater(
+                root / "home/.aether",
+                keys=(PUBLIC,),
+                opener=Server(),
+                target=Target("windows"),
+                version="1.0.0",
+            )
+            self.check(item)
+            with self.assertRaisesRegex(UpdateError, "behind a linked folder"):
+                self.download(item)
+            self.assertEqual(item._files(), [])
+
     def test_a_newer_check_retires_the_old_download(self):
         server = Server()
         item = self.make(server)

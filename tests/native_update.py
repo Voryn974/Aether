@@ -288,10 +288,11 @@ def main(edition):
     with mock.patch.object(updater, "EDITION", edition):
         for step, suffix in steps:
             package = ROOT / "dist/packages" / (source.name + suffix)
+            # macOS links /var, and downloads refuse linked parents.
             with tempfile.TemporaryDirectory(
                 prefix="aether-update-", ignore_cleanup_errors=True
             ) as folder:
-                step(Path(folder), edition, source, package, repo)
+                step(Path(folder).resolve(), edition, source, package, repo)
             print(f"Verified the {edition} update through {step.__name__[1:]}.", flush=True)
 
 
