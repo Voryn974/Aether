@@ -1755,7 +1755,7 @@ function keepKeysControl() {
         " until you delete them below. Turning this on saves the connected keys and replaces any different saved copy.";
     if (state.keepKeysUnreadable)
       detail.textContent =
-        "Aether could not read your saved choice, so it is not saving or reconnecting keys. To choose again, close Aether and delete cloud-keys.json from the .aether folder in your home folder.";
+        "Aether could not read your saved choice, so it is not saving or reconnecting keys. To choose again, close Aether and delete cloud-keys.json from the .aether folder in your home folder. This switch will then be on until you turn it off.";
   }
   update();
   return row(box("grow", heading("Keep keys on this device"), detail), sw);
