@@ -140,6 +140,7 @@ def assistant_menu(ui):
     edit(ui)
     ui.click(".menu-item[data-item=agents] .switch")
     ui.wait(f"!document.querySelector('{ASSISTANT} [data-screen=agents]').offsetWidth")
+    saved(ui, {"tools": other, "assistant": {"order": before, "hidden": ["agents", "market"]}})
     ui.click(".menu-item[data-item=agents] .switch")
     saved(ui, {"tools": other, "assistant": {"order": before, "hidden": ["market"]}})
     ui.by_text("Done")
