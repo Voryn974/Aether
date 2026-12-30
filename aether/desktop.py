@@ -118,6 +118,7 @@ ASSETS = {
     "/agent-tasks.js": ("agent-tasks.js", "text/javascript"),
     "/icons.js": ("icons.js", "text/javascript"),
     "/updates.js": ("updates.js", "text/javascript"),
+    "/device-plan.js": ("device-plan.js", "text/javascript"),
     "/mark.svg": ("mark.svg", "image/svg+xml"),
     "/manrope.woff2": ("manrope.woff2", "font/woff2"),
 }
@@ -134,6 +135,7 @@ for stem in (
     "agents",
     "activity",
     "usage",
+    "device-widget",
     "committee",
     "inbox",
     "vault",

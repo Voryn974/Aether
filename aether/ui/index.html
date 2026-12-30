@@ -36,6 +36,7 @@
     <link rel="stylesheet" href="agents.css" />
     <link rel="stylesheet" href="activity.css" />
     <link rel="stylesheet" href="usage.css" />
+    <link rel="stylesheet" href="device-widget.css" />
     <!-- full:start -->
     <link rel="stylesheet" href="label.css" />
     <link rel="stylesheet" href="journal.css" />
@@ -131,11 +132,21 @@
         <div class="smalltitle" id="chat-list-label">Session chats</div>
         <div id="sessions"></div>
       </section>
-      <button id="device" title="View hardware details">
-        <span class="row"><span data-icon="chip">This device</span><i data-icon="right"></i></span>
-        <span id="memory">Reading hardware…</span>
-        <progress id="ram" max="1" value="0" aria-label="RAM in use"></progress>
-      </button>
+      <section id="device" aria-label="This device">
+        <button id="device-toggle" aria-expanded="false" aria-controls="device-details">
+          <span data-icon="chip">This device</span><i data-icon="down"></i>
+        </button>
+        <div class="device-meter">
+          <span>RAM</span><span id="memory">Reading…</span>
+          <progress id="ram" max="1" value="0" aria-label="RAM in use"></progress>
+        </div>
+        <div class="device-meter">
+          <span>VRAM</span><span id="vram-text">Reading…</span>
+          <progress id="vram" max="1" value="0" aria-label="VRAM in use"></progress>
+        </div>
+        <div id="device-details" role="group" aria-label="Device details" hidden></div>
+        <button id="device-hardware" hidden>Hardware and engines<i data-icon="right"></i></button>
+      </section>
       <nav class="bottom" aria-label="Settings and help">
         <button data-screen="instructions" data-icon="sliders">Custom instructions</button>
         <button data-appearance data-icon="palette" aria-haspopup="dialog" title="Appearance (Ctrl+,)">

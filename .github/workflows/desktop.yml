@@ -78,8 +78,15 @@ jobs:
           $python = "$env:RUNNER_TEMP\checks\Scripts\python.exe"
           & $python -m pip install --quiet --require-hashes --only-binary=:all: -r requirements.txt
           if ($LASTEXITCODE -ne 0) { throw 'Could not install the pinned dependencies.' }
-          & $python -m unittest -v tests.test_partial_files tests.test_model_download tests.test_updater tests.test_vault tests.test_checkpoint_import tests.test_image_controls
+          & $python -m unittest -v tests.test_partial_files tests.test_model_download tests.test_updater tests.test_vault tests.test_checkpoint_import tests.test_image_controls tests.test_device_monitor
           if ($LASTEXITCODE -ne 0) { throw 'A local file check failed.' }
+      - name: Check device readings
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          python -m venv "$RUNNER_TEMP/checks"
+          "$RUNNER_TEMP/checks/bin/python" -m pip install --quiet --require-hashes --only-binary=:all: -r requirements.txt
+          "$RUNNER_TEMP/checks/bin/python" -m unittest -v tests.test_device_monitor
       - name: Build and verify the packaged desktop
         env:
           EDITION: ${{ matrix.edition }}

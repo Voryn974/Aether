@@ -67,6 +67,7 @@ import {
   confirmAction,
 } from "./kit.js";
 import { initUsage } from "./usage.js";
+import { initDevice } from "./device-widget.js";
 import { initAppearance } from "./appearance.js";
 
 import { icon } from "./icons.js";
@@ -528,9 +529,6 @@ async function hardware() {
   if (clearing || ticket !== epoch) return;
   library = snapshot;
   state.running = library.running;
-  const hw = library.hardware;
-  $("memory").textContent = format(hw.available) + " of " + format(hw.ram) + " RAM free";
-  $("ram").value = hw.ram ? Math.max(0, 1 - hw.available / hw.ram) : 0;
   tips.update();
 }
 function showScreen(name, keepSource = false) {
@@ -610,10 +608,8 @@ async function go(name, mode, keepReview = false) {
 }
 document.querySelectorAll("[data-screen]").forEach((n) => (n.onclick = () => go(n.dataset.screen)));
 $("privacy").onclick = () => go("privacy");
-$("device").onclick = () => {
-  libTab = "device";
-  go("library");
-};
+$("device-hardware").onclick = () => openLibrary("device");
+initDevice({ api });
 $("image").onclick = () => go("studio", "image");
 $("voice").onclick = () => go("studio", "speech");
 $("models").onclick = () => {

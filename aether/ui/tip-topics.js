@@ -270,6 +270,7 @@ export const topics = {
   machine: [
     "Check system load",
     "Use Refresh to update this computer’s hardware readings.",
+    "For live readings, expand This device in the sidebar. It shows RAM, VRAM, GPU usage and temperature where your system reports them.",
     "Compare available memory while models are running. Stop unused models or lower image resolution if space is tight.",
   ],
   instructions: [
