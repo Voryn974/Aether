@@ -669,6 +669,8 @@ def _configure_starter(call, graph, controls, image_index):
 
 def _check_image_files(call, graph, controls, image_index):
     """A shared loader can contain audio, video and transformer-only weights."""
+    from .image_family import assess_decoder
+
     wanted = {"checkpoints": set(), "vae": set()}
     for node in graph.values():
         if node["class_type"] == "CheckpointLoaderSimple":
@@ -693,6 +695,7 @@ def _check_image_files(call, graph, controls, image_index):
             for entry in group
         ):
             raise GenerationError("Choose an image checkpoint and compatible image decoder.")
+    decoders = {row["label"]: row.get("family", "unknown") for row in index.get("vae", [])}
     known = {row["label"]: row for row in index.get("checkpoints", [])}
     family = "unknown"
     for name in wanted["checkpoints"]:
@@ -714,6 +717,9 @@ def _check_image_files(call, graph, controls, image_index):
             raise GenerationError(
                 "Unsupported checkpoint. Choose SD 1.x, SD 2.x, SDXL or a verified FLUX.1 preset."
             )
+    for name in wanted["vae"]:
+        decoder = _reported_family(call, "vae", name, decoders.get(name, "unknown"))
+        assess_decoder(family, decoder)
     return family
 
 

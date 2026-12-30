@@ -4,15 +4,18 @@ import hashlib
 import json
 import os
 import tempfile
+import threading
 import unittest
 import urllib.error
 import urllib.request
+from dataclasses import asdict
 from email.message import Message
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 from aether import models
 from aether.app import Workspace
+from aether.model_download import Partial
 from tests.test_models import GGUF, REPO, REV, SAFE, Response, hardware, sibling, snapshot
 
 BLOCK = 1024**2
@@ -297,6 +300,102 @@ class PartialTests(unittest.TestCase):
         self.request.assert_not_called()
         self.assertEqual(Path(result["path"]).read_bytes(), BODY)
         self.assertEqual(hub.partials(), [])
+
+    def stage_complete(self):
+        """Every byte saved, plus the path where the finished model belongs."""
+        self.pause()
+        self.part.write_bytes(BODY)
+        return self.hub._path(self.hub._saved_download(self.uid)[0])
+
+    def resume_saved(self, hub):
+        self.request.return_value = metadata()
+        (row,) = hub.lookup(REPO, partial=self.uid)
+        self.request.reset_mock()
+        result = hub.download(self.uid, Mock(), lambda: False, resume=row["received"])
+        self.request.assert_not_called()
+        self.assertEqual(Path(result["path"]).read_bytes(), BODY)
+        self.assertEqual(len(hub.inventory()), 1)
+        self.assertEqual(hub.partials(), [])
+
+    def test_forced_exit_while_publishing_returns_the_file_to_staging(self):
+        for linked in (True, False):
+            with self.subTest(both_names=linked):
+                target = self.stage_complete()
+                if linked:
+                    # POSIX publishes with a second name, then removes the first.
+                    os.link(self.part, target)
+                else:
+                    os.rename(self.part, target)
+                hub = models.ModelHub(self.root)
+                self.assertEqual([r["received"] for r in hub.partials()], [len(BODY)])
+                self.assertFalse(target.exists())
+                self.assertEqual(hub.inventory(), [])
+                self.resume_saved(hub)
+                hub.remove(self.uid)
+
+    def test_file_changed_after_a_forced_exit_fails_the_full_check(self):
+        target = self.stage_complete()
+        os.rename(self.part, target)
+        target.write_bytes(BODY[:-1] + b"x")
+        hub = models.ModelHub(self.root)
+        (row,) = hub.partials()
+        self.request.return_value = metadata()
+        hub.lookup(REPO, partial=self.uid)
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
+            hub.download(self.uid, Mock(), lambda: False, resume=row["received"])
+        self.assertFalse(target.exists())
+        self.assertEqual(hub.inventory(), [])
+
+    def test_forced_exit_after_publishing_only_clears_the_leftover_record(self):
+        target = self.stage_complete()
+        os.rename(self.part, target)
+        manifest = self.hub._manifest(self.uid)
+        manifest.write_bytes(self.record.read_bytes())
+        hub = models.ModelHub(self.root)
+        self.assertEqual(hub.partials(), [])
+        self.assertFalse(self.record.exists())
+        self.assertEqual(target.read_bytes(), BODY)
+        self.assertEqual(len(hub.inventory()), 1)
+
+    def test_recovery_leaves_other_files_and_active_publications_alone(self):
+        target = self.stage_complete()
+        target.write_bytes(BODY)
+        other = models.ModelHub(self.root)
+        other.partials()
+        # A separate file with the same name was not published from this download.
+        self.assertTrue(target.exists() and self.part.exists())
+        self.part.unlink()
+        with Partial(self.part.parent, self.uid).publishing():
+            other.partials()
+            self.assertTrue(target.exists())
+        target.write_bytes(BODY[:-1])
+        other.partials()
+        self.assertTrue(target.exists())
+
+    def test_finished_download_waits_for_another_app_listing_the_library(self):
+        self.stage_complete()
+        held = Partial(self.part.parent, self.uid).publishing()
+        held.__enter__()
+        timer = threading.Timer(0.3, held.__exit__, (None, None, None))
+        timer.start()
+        self.addCleanup(timer.join)
+        self.resume_saved(models.ModelHub(self.root))
+
+    def test_every_interrupted_publication_is_restored_in_one_listing(self):
+        name, body = "second.gguf", GGUF + bytes(4096)
+        target = self.stage_complete()
+        os.rename(self.part, target)
+        self.request.return_value = Response(
+            json.dumps(snapshot(sibling(name, body), id="Example/Second")).encode()
+        )
+        (row,) = self.hub.lookup("Example/Second")
+        item = self.hub._offers[row["id"]]
+        self.part.with_name(item.id + ".json").write_text(json.dumps(asdict(item)))
+        self.hub._path(item).write_bytes(body)
+        self.assertEqual(
+            {r["id"]: r["received"] for r in models.ModelHub(self.root).partials()},
+            {self.uid: len(BODY), item.id: len(body)},
+        )
 
     def test_safetensors_and_small_read_boundaries(self):
         data = SAFE + bytes(8192)
