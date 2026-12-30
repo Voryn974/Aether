@@ -68,7 +68,7 @@ jobs:
           $env:TEMP = $env:RUNNER_TEMP
           $env:TMP = $env:RUNNER_TEMP
           python -m unittest -v tests.test_windows_sandbox.WindowsInputsTests.test_generates_once_without_overwriting
-      - name: Check stopped and resumed downloads on a local drive
+      - name: Check downloads, notes and imports on a local drive
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -78,8 +78,8 @@ jobs:
           $python = "$env:RUNNER_TEMP\checks\Scripts\python.exe"
           & $python -m pip install --quiet --require-hashes --only-binary=:all: -r requirements.txt
           if ($LASTEXITCODE -ne 0) { throw 'Could not install the pinned dependencies.' }
-          & $python -m unittest -v tests.test_partial_files tests.test_model_download tests.test_updater
-          if ($LASTEXITCODE -ne 0) { throw 'A download check failed.' }
+          & $python -m unittest -v tests.test_partial_files tests.test_model_download tests.test_updater tests.test_vault tests.test_checkpoint_import tests.test_image_controls
+          if ($LASTEXITCODE -ne 0) { throw 'A local file check failed.' }
       - name: Build and verify the packaged desktop
         env:
           EDITION: ${{ matrix.edition }}

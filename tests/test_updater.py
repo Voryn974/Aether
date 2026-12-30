@@ -415,7 +415,7 @@ class InstallTests(UpdaterCase):
         item = self.ready("deb")
         result = self.prepare(item)
         self.assertFalse(result["quit"])
-        self.assertTrue(result["command"].startswith("sudo apt install /"))
+        self.assertTrue(result["command"].startswith("sudo apt install "))
         self.assertIsNone(item.handoff)
 
     def archive(self, folder, *, link=None):

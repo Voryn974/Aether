@@ -23,6 +23,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Fixed
 
+- On Windows, a model download could finish and then be rejected as changed, even though every byte was right. Reading Obsidian notes and importing models used the same faulty comparison. They now compare details Windows reports consistently and still check the contents.
 - In Create studio, a VAE from a different model family is now blocked before rendering, on this device and in ComfyUI. SD and SDXL decoders share the same layout, so a wrong one used to load and could ruin the image without an error. Your prompt and settings stay in place. A VAE whose family is not stated is labeled Unknown and stays usable.
 - If Aether is forced to close while it installs a finished download, the file returns to **Paused downloads** the next time you open the library. Choose **Verify and install** to check it without downloading it again. Before, the model was missing from the library and could not be downloaded again.
 - The managed chat server no longer keeps copies of earlier prompts in RAM. They could use up to 8 GiB beyond the memory estimate.
