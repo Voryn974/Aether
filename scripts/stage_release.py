@@ -139,7 +139,7 @@ def _collect(output: Path, version: str, artifacts: dict, commit: str, *, label:
         # downloads without modifying any bytes verified in the build jobs.
         for path in list(output.iterdir()):
             path.rename(path.with_name(path.name.replace(f"-{version}-", f"-{label}-", 1)))
-        (output / f"Aether-{label}-CHANGELOG.md").write_bytes(files[PurePosixPath("CHANGELOG.md")])
+    (output / f"Aether-{label}-CHANGELOG.md").write_bytes(files[PurePosixPath("CHANGELOG.md")])
     manifest = {file.name: _digest(file) for file in sorted(output.iterdir())}
     checksums = output / f"Aether-{label}-SHA256SUMS.txt"
     checksums.write_text(

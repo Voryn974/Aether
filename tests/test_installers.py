@@ -10,9 +10,45 @@ from pathlib import Path
 from unittest.mock import patch
 
 from scripts import installers
+from tests import native_upgrade
 
 
 class InstallerTests(unittest.TestCase):
+    def test_native_upgrade_requires_manual_hosted_runner_before_download(self):
+        expected = {
+            "BUILD_RUNNER": "github-hosted",
+            "GITHUB_ACTIONS": "true",
+            "GITHUB_EVENT_NAME": "workflow_dispatch",
+            "GITHUB_REPOSITORY": "example/Aether",
+        }
+        for key in expected:
+            with (
+                self.subTest(key=key),
+                patch.dict(os.environ, expected | {key: ""}, clear=True),
+                patch.object(native_upgrade, "_run") as run,
+                self.assertRaisesRegex(RuntimeError, "disposable"),
+            ):
+                native_upgrade.main("Full")
+            run.assert_not_called()
+
+    def test_unexpected_native_upgrade_download_stops_the_check(self):
+        def download(*args, **kwargs):
+            self.assertIn("--fail", args)
+            self.assertIn("--proto-redir", args)
+            self.assertTrue(args[-1].startswith("https://github.com/example/Aether/releases/"))
+            args[args.index("--output") + 1].write_bytes(b"Unexpected download")
+
+        for version, editions in native_upgrade.PREVIOUS.items():
+            for edition, systems in editions.items():
+                for system in systems:
+                    with (
+                        self.subTest(version=version, edition=edition, system=system),
+                        patch.object(native_upgrade.sys, "platform", system),
+                        patch.object(native_upgrade, "_run", side_effect=download),
+                        self.assertRaisesRegex(ValueError, "reviewed digest"),
+                    ):
+                        native_upgrade._previous(self.root, "example/Aether", version, edition)
+
     def test_debian_upgrade_order(self):
         with patch.object(installers, "RELEASE_CANDIDATE", 1):
             candidate = installers._debian_version("1.0.0")
@@ -193,6 +229,7 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(compare.call_count, 2)
         compile_call, install, reinstall, remove = run.call_args_list
         self.assertEqual(compile_call.args[0], compiler)
+        self.assertIn(f"/DDisplayVersion={installers.RELEASE_VERSION}", compile_call.args)
         self.assertEqual(reinstall, install)
         self.assertIn(f"/DIR={installation}", reinstall.args)
         self.assertEqual(remove.args[0], uninstall)

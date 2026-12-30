@@ -12,6 +12,10 @@ on:
         type: choice
         options: [both, Base, Full]
         default: both
+      upgrades:
+        description: Rehearse upgrades from the public 0.7.0 and RC1 installers, then return to 0.7.0
+        type: boolean
+        default: false
 
 # This manual build never publishes or changes the repository.
 permissions:
@@ -21,7 +25,7 @@ jobs:
   desktop:
     name: ${{ matrix.edition }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: ${{ inputs.upgrades && 60 || 40 }}
     strategy:
       fail-fast: false
       matrix:
@@ -130,6 +134,13 @@ jobs:
             echo 'Android API 34 is absent. Checking export logic and manifest only.'
             python -B companions/android/verify.py
           fi
+      - name: Rehearse native upgrades and return to 0.7.0
+        if: inputs.upgrades
+        env:
+          EDITION: ${{ matrix.edition }}
+          BUILD_RUNNER: ${{ runner.environment }}
+        shell: bash
+        run: python -B -m tests.native_upgrade --edition "$EDITION"
       - name: Retain installers for manual review
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

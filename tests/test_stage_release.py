@@ -111,6 +111,12 @@ class StagingTests(unittest.TestCase):
             self.assertEqual(stage._draft(self.repo, 42, self.tag, self.sha), self.draft)
 
     def test_candidate_checksums_cover_original_installers_sources_and_changelog(self):
+        self._check_manifest("1.0.0-rc.2")
+
+    def test_stable_checksums_cover_original_installers_sources_and_changelog(self):
+        self._check_manifest("1.0.0")
+
+    def _check_manifest(self, label):
         files = {
             PurePosixPath("aether/__init__.py"): b'__version__ = "1.0.0"',
             PurePosixPath("aether/planner.py"): b"# Full",
@@ -124,7 +130,7 @@ class StagingTests(unittest.TestCase):
                 for suffix in stage.SUFFIXES[runner]:
                     name = f"Aether-{edition}-1.0.0-{suffix}"
                     payload = name.encode()
-                    payloads[name.replace("1.0.0", "1.0.0-rc.1")] = payload
+                    payloads[name.replace("1.0.0", label)] = payload
                     bundle.writestr(name, payload)
             archives[str(item["id"])] = stream.getvalue()
             item["digest"] = "sha256:" + hashlib.sha256(stream.getvalue()).hexdigest()
@@ -138,12 +144,12 @@ class StagingTests(unittest.TestCase):
             patch.object(stage.export, "snapshot", return_value=files),
             patch.object(stage.subprocess, "run", side_effect=download),
         ):
-            manifest = stage._collect(self.folder, "1.0.0", artifacts, self.sha, label="1.0.0-rc.1")
-        sums = "Aether-1.0.0-rc.1-SHA256SUMS.txt"
-        payloads["Aether-1.0.0-rc.1-CHANGELOG.md"] = files[PurePosixPath("CHANGELOG.md")]
+            manifest = stage._collect(self.folder, "1.0.0", artifacts, self.sha, label=label)
+        sums = f"Aether-{label}-SHA256SUMS.txt"
+        payloads[f"Aether-{label}-CHANGELOG.md"] = files[PurePosixPath("CHANGELOG.md")]
         for filename, payload in payloads.items():
             self.assertEqual((self.folder / filename).read_bytes(), payload)
-        sources = {f"Aether-{ed}-1.0.0-rc.1-source.zip" for ed in stage.EDITIONS}
+        sources = {f"Aether-{ed}-{label}-source.zip" for ed in stage.EDITIONS}
         self.assertEqual(set(manifest), set(payloads) | sources | {sums})
         lines = (self.folder / sums).read_text().splitlines()
         self.assertEqual(lines, [f"{manifest[n]}  {n}" for n in sorted(manifest) if n != sums])

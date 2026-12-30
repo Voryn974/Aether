@@ -4,7 +4,7 @@
 [Setup]
 AppId=local.aether.desktop.{#Edition}
 AppName={#Product}
-AppVersion={#Version}
+AppVersion={#DisplayVersion}
 AppPublisher=Aether contributors
 VersionInfoVersion={#Version}.0
 VersionInfoDescription={#Product} installer

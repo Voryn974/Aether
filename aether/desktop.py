@@ -524,7 +524,6 @@ class Window(QWebEngineView):
     def __init__(self, app):
         super().__init__()
         self.setWindowTitle(NAME)
-        self.setWindowIcon(QIcon(str(UI / "mark.svg")))
         self.setMinimumSize(720, 580)
         area = self.screen().availableGeometry()
         self.resize(min(1380, int(area.width() * 0.92)), min(910, int(area.height() * 0.9)))
@@ -680,6 +679,9 @@ def run(workspace, *, check=False):
     register()
     qt = QApplication(["Aether"])
     qt.setApplicationName(NAME)
+    # The Cocoa frame, web view and native dialogs should all inherit the
+    # bundled icon, including while the first key window is being activated.
+    qt.setWindowIcon(QIcon(str(UI / "mark.svg")))
     window = Window(workspace)
     frame = frame_for(window)
     report_activation = None

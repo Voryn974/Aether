@@ -21,7 +21,7 @@ Project transfers are manual. They exclude stored API credentials, provider perm
 - Change [privacy settings](privacy.md#change-settings-by-keyboard) without losing your place. Voice rechecks microphone access during a session.
 - In Full, confirm exactly which planner you are erasing. Your other workspaces and older backups stay separate.
 
-The [verification record](verification.md#100-candidate) covers the initial six desktop builds, backup recovery and the device checks still needed. Choose **v1.0.0-rc.1** to test the first prerelease or **0.7.0** for the stable version.
+The [verification record](verification.md#100-candidate) covers published RC1, backup recovery and the device checks still needed. RC2 is under review on the release branch. Choose **v1.0.0-rc.1** to test the published prerelease or **0.7.0** for the stable version.
 
 ## Before general availability
 

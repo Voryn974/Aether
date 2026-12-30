@@ -12,6 +12,12 @@ Press **F6** to move forward or **Shift+F6** to move back. The shortcut stays in
 
 For screen reader users, Assistant reports when a reply starts and whether it finished, failed or stopped. The automatic status omits prompts, model names, reply text and error details. You can review the messages themselves in the **Conversation** region.
 
+## Attach a local text file
+
+In Assistant, select a local model and choose the paperclip. Pick one TXT, Markdown, CSV or JSON file up to 24 KiB. Wait for the filename to appear before sending. Choosing a replacement removes the earlier file immediately. If the read fails, your message stays in the editor and you can choose the file again.
+
+Choose **Remove file** to cancel a read. Switching chats also cancels a pending read. A completed attachment stays with its unsent draft for the session. Cloud models cannot receive an attached file through this control.
+
 ## Find something or run a command
 
 Search includes the current profile’s loaded conversations, typed drafts, projects, project references and approved memories. It skips raw chat attachment contents and hidden prompt instructions. The project editor opens for matched records. Use **Profiles** to review saved chat settings.

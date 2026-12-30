@@ -2,7 +2,20 @@
 
 ## 1.0.0 candidate
 
-**v1.0.0-rc.1** is a prerelease. The stable version is **0.7.0**. Use the [installation guide](install.md) and the SHA-256 list from the same tag as your download.
+**v1.0.0-rc.1** is the published prerelease. The stable version is **0.7.0**. The release branch is testing **RC2**. Use the [installation guide](install.md) and the SHA-256 list from the same tag as your download.
+
+### Published RC1 · 2026-12-30
+
+The tag points to `149dcfd`. All six jobs in **Desktop builds #32** passed. **Stage verified installers #9** produced a GitHub attestation covering eight desktop packages, both edition ZIPs, the changelog and checksum list. Each public download matched the signed SHA-256 and byte count. The source archives excluded developer tests.
+
+| Clean Linux export | Python passed | JavaScript passed | Qt desktop passed |
+| --- | ---: | ---: | ---: |
+| Base | 558 | 137 | 44 |
+| Full | 631 | 160 | 54 |
+
+Both editions passed separate Linux namespace and Windows drive tests. Two planner cases ran only in Full. Each edition restored five historical backups. On GitHub’s Intel Mac, Apple’s icon service stalled during foreground activation. Each copied app opened without taking focus. Both Windows installers passed Setup, launch, reinstall and removal. Both Linux package formats matched and started offline and isolated.
+
+During RC1 review, dpkg installed each published 0.7.0 package in a temporary root, upgraded it to RC1, reinstalled it and removed it. Both editions reopened after a clean reinstall of 0.7.0. This used synthetic profiles. The [data recovery test](build.md#rehearse-a-release) exercises the contents of older backups separately.
 
 ### Initial candidate checks · 2026-12-29
 

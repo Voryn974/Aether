@@ -159,6 +159,16 @@ The installer command reads `dist` and writes `dist/packages`. Use `--input` to 
 | Mac DMG | The packager verifies the disk image, mounts it read-only, copies the app into a temporary directory, compares files and links, verifies architecture slices and the ad-hoc code signature, then tests startup. Publisher signing and notarization require separate release credentials. |
 | Linux DEB and tar.xz | The packager checks ELF dependencies, extracts each package into temporary storage, checks the Debian launcher, compares files and links and tests each extracted app. It leaves the host package database unchanged. The workflow also checks the desktop through X11. |
 
+### Check installed upgrades
+
+On the manual **Desktop builds** form, enable **Rehearse upgrades** to test package replacement. Use this option on the disposable GitHub-hosted runners. It downloads the published 0.7.0 and 1.0 RC1 installers for the chosen platform and edition. The rehearsal checks each file against its pinned SHA-256 before use, upgrades from 0.7.0 through RC1 to the new build, compares the installed files to the build and returns to 0.7.0. It uses temporary profiles throughout.
+
+- Windows runs each Setup in the same per-user directory. It checks the uninstaller before returning to 0.7.0.
+- macOS copies each mounted app bundle into a temporary folder, replaces the whole bundle and reopens the retained 0.7.0 copy. Finder and Gatekeeper still need device checks.
+- Linux runs dpkg in a private root with a temporary package database. It checks dependencies, package versions and the launcher link, removes the upgraded package and reinstalls 0.7.0.
+
+The separate [data rehearsal](#rehearse-a-release) tests profile migration and recovery. Never open a newer personal profile in an older application.
+
 ### Optional phone companions
 
 The existing manual **Desktop builds** workflow checks the companion sources when building Full. On macOS it runs the Swift export checks with CryptoKit and compiles the app for a generic iOS Simulator destination without signing. On Linux it checks the Android manifest, runs the Java 17 export checks and compiles the app sources if the Android 14 SDK is present. The job log states which checks ran. These checks use synthetic data.
@@ -177,11 +187,11 @@ The startup log reports the Qt style and whether the window gained focus. Hosted
 
 ## Stage a GitHub release
 
-For the **1.0 prerelease**, select `release/1.0` in both manual workflows. Use the numeric version `1.0.0` and `RELEASE_CANDIDATE = 1` for `v1.0.0-rc.1`. Staging verifies the numeric package filenames, then adds the prerelease suffix to the public downloads. The archive contents stay unchanged.
+For a **1.0 prerelease**, select `release/1.0` in both manual workflows. Use the numeric version `1.0.0` and the matching candidate number, such as `RELEASE_CANDIDATE = 2` for `v1.0.0-rc.2`. Staging verifies the numeric package filenames, then adds the prerelease suffix to the public downloads. The archive contents stay unchanged.
 
 For a **stable release**, complete [verification](verification.md), remove the candidate notice, set `RELEASE_CANDIDATE = None` in `aether/__init__.py`, date the changelog and update the download guides. Use `main` for both workflows. Commit the changes and repeat the checks on that revision. Keep the numeric version consistent with `pyproject.toml`.
 
 1. From **Actions → Desktop builds**, run the manual workflow on the selected branch for all platforms and both editions. The default matrix uses Windows x64, an Intel Mac for universal2 and Ubuntu x86-64. This job has read-only repository access. Its installer artifacts expire after one day.
-2. Review all six successful jobs and prepare an unpublished GitHub release draft for the matching tag. Enable **Set as a pre-release** for `v1.0.0-rc.1`. Leave it off for the stable tag `v1.0.0`. Set the draft’s `target_commitish` to the exact full SHA of the reviewed commit. A branch name or conflicting tag stops staging. Review the [third-party notices and redistribution obligations](../THIRD_PARTY.md) and platform signing status before distributing.
+2. Review all six successful jobs and prepare an unpublished GitHub release draft for the matching tag. Enable **Set as a pre-release** for a candidate. Leave it off for the stable tag `v1.0.0`. Set the draft’s `target_commitish` to the exact full SHA of the reviewed commit. A branch name or conflicting tag stops staging. Review the [third-party notices and redistribution obligations](../THIRD_PARTY.md) and platform signing status before distributing.
 3. Run **Stage verified installers** on the same branch and exact commit. Supply the numeric draft ID and one to six comma-separated successful desktop workflow run IDs covering both editions and all three platforms exactly once. Both Mac packages must have the same architecture target. The staging job needs `actions: read` to retrieve artifacts and `contents: write` to add draft assets.
-4. Staging checks run provenance, GitHub artifact digests, filenames and sizes, then builds both source ZIPs and the checksum list. It refuses conflicting draft assets and verifies uploaded digests. Check the eight desktop packages, two source ZIPs and checksum list. For the candidate, also check `Aether-1.0.0-rc.1-CHANGELOG.md` against the commit and `Aether-1.0.0-rc.1-SHA256SUMS.txt`. The final step [attests all named downloads through GitHub](attestations.md). Check the attestation and commit before publishing. Publishing remains a separate manual action.
+4. Staging checks the source revision, GitHub artifact digests, filenames and sizes. It prepares both source ZIPs, the committed changelog and the checksum list. It refuses conflicting draft assets and verifies uploaded digests. Check the eight desktop packages, two source ZIPs and changelog against the checksum list. The final step [attests all twelve files through GitHub](attestations.md). Check the attestation and commit before publishing. Publishing remains a separate manual action.

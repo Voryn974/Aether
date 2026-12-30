@@ -8,13 +8,13 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import __version__, isolation
+from . import RELEASE_VERSION, isolation
 from .app import Workspace
 
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(prog="aether", description="Aether local AI workspace")
-    parser.add_argument("--version", action="version", version=__version__)
+    parser.add_argument("--version", action="version", version=RELEASE_VERSION)
     parser.add_argument(
         "--check", action="store_true", help="open the desktop and exit after a startup check"
     )

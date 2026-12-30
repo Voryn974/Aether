@@ -1,4 +1,6 @@
-# Install Aether 1.0 release candidate 1
+# Install the published Aether 1.0 prerelease
+
+This page lists the published RC1 downloads. The RC2 changes on the release branch are still under review. Check the version in **Getting started**. In RC2, the version label includes the candidate number.
 
 **v1.0.0-rc.1 is for testing.** Use **v0.7.0** in Releases for the stable version. The [candidate](verification.md#100-candidate) shares install and profile locations with previous versions. Back up protected profiles and make a separate copy of Standard data before upgrading. A separate operating system account and synthetic data are safest for testing. Restore a pre-upgrade backup if you return to an older version.
 

@@ -15,7 +15,7 @@ import tempfile
 import tomllib
 from pathlib import Path
 
-from aether import RELEASE_CANDIDATE
+from aether import RELEASE_CANDIDATE, RELEASE_VERSION
 from scripts.desktop_build import PLATFORMS, ROOT, check_launch, validate
 
 
@@ -68,6 +68,7 @@ def _windows(root, output, edition, version, work, compiler, check_install):
         "/Qp",
         f"/DEdition={edition}",
         f"/DVersion={version}",
+        f"/DDisplayVersion={RELEASE_VERSION}",
         f"/DFilename={basename}",
         f"/DPayload={root}",
         f"/DDestination={output}",

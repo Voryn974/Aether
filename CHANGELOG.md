@@ -2,7 +2,26 @@
 
 This file tracks user-visible changes and known issues. Both editions include each change unless a section names an edition. In the app, open **Getting started → What’s new** to read the notes for your installation.
 
-## 1.0.0 · Release candidate
+## 1.0.0 · Release candidate 2
+
+### Before installing
+
+- These changes are under review on the 1.0 release branch. The published prerelease is **v1.0.0-rc.1**. Choose **0.7.0** for the stable version. Back up each workspace before testing an upgrade.
+
+### Added
+
+- Getting started and the command-line version now identify the exact candidate. Windows Setup shows the prerelease version in Installed apps.
+- Both candidate and stable release checklists include the downloadable changelog in the SHA-256 list and the GitHub build attestation.
+
+### Fixed
+
+- In Assistant, choosing a replacement attachment immediately retires the previous file. Sending waits for the new file to finish loading. A failed or canceled read leaves the message editable.
+
+### Known issues
+
+- Windows Setup is unsigned. macOS uses ad-hoc signing and lacks Apple notarization. See the verification guide for remaining device checks.
+
+## 1.0.0 · Release candidate 1
 
 ### Before installing
 

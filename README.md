@@ -6,7 +6,7 @@ Aether is a desktop AI assistant for Windows, macOS and Linux. Chat with a model
 
 ![Assistant with local-only mode and the Tips panel open](docs/screenshots/tips.png)
 
-**Aether 1.0 release candidate 1** · This prerelease is for testing. Back up your data before installing. Read the [verification status](docs/verification.md) and choose **v0.7.0** under Releases for the stable version.
+**Aether 1.0 release candidate 2** is under review on this branch. The published prerelease is **v1.0.0-rc.1**. Back up your data before testing. Read the [verification status](docs/verification.md) and choose **v0.7.0** under Releases for the stable version.
 
 ## Choose a download
 

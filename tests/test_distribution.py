@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from urllib.parse import unquote, urlsplit
 from zipfile import ZipFile
 
-from aether import RELEASE_STAGE, __version__
+from aether import RELEASE_CANDIDATE, RELEASE_STAGE, RELEASE_VERSION, __version__
 from aether.edition import FULL
 from aether.updates import read_changes
 from scripts import export
@@ -17,6 +17,20 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class DistributionTests(unittest.TestCase):
+    def test_cli_and_release_label_identify_the_exact_candidate(self):
+        import subprocess
+        import sys
+
+        label = __version__
+        if RELEASE_CANDIDATE is not None:
+            label += f"-rc.{RELEASE_CANDIDATE}"
+            self.assertEqual(RELEASE_STAGE, f"Release candidate {RELEASE_CANDIDATE}")
+        self.assertEqual(RELEASE_VERSION, label)
+        actual = subprocess.check_output(
+            [sys.executable, "-B", "-m", "aether", "--version"], cwd=ROOT, text=True
+        )
+        self.assertEqual(actual.strip(), label)
+
     def test_source_version_and_features_match_this_edition(self):
         project = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))
         self.assertEqual(project["project"]["version"], __version__)

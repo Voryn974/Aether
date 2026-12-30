@@ -178,7 +178,9 @@ let screen = document.getElementById("rail") ? "today" : "chat",
   library = null,
   selection = [],
   context = true,
-  attachment = null;
+  attachment = null,
+  readingAttachment = null,
+  reviewingChat = false;
 let chats = [],
   current = null,
   discoveries = {};
@@ -995,11 +997,14 @@ function updateSend(summary = "") {
   const pending = current?.pending.length || 0;
   const button = $("send");
   const label = pending ? "Stop replies" : "Send message";
+  button.disabled = !pending && !!(readingAttachment || reviewingChat);
   button.replaceChildren(icon(pending ? "stop" : "send", 21));
   button.title = pending ? label : "Send message (Enter)";
   button.setAttribute("aria-label", label);
   const status = $("reply-status");
-  const next = pending ? (pending === 1 ? "Waiting for a reply." : "Waiting for replies.") : summary;
+  const next = pending
+    ? (pending === 1 ? "Waiting for a reply." : "Waiting for replies.")
+    : readingAttachment ? "Reading attachment." : summary;
   if (status.textContent !== next) status.textContent = next;
 }
 function updateDraftTitle() {
@@ -1023,24 +1028,31 @@ function updateDraftTitle() {
   }
 }
 function removeAttachment() {
+  const loading = readingAttachment;
+  readingAttachment = null;
   attachment = null;
   $("attached").replaceChildren();
   $("attached").hidden = true;
   $("textfile").value = "";
   updateDraftTitle();
+  if (loading) updateSend();
 }
 function resetPrompt() {
   $("prompt").value = "";
   $("prompt").style.height = "";
   removeAttachment();
 }
-function showAttachment(file) {
-  attachment = file;
+function showAttachment(file, reading = false) {
+  // Replacing a file immediately retires the old contents. The pending file
+  // cannot be sent, saved with another draft or picked up by voice chat.
+  readingAttachment = reading ? file : null;
+  attachment = reading ? null : file;
+  updateSend();
   updateDraftTitle();
   $("attached").hidden = false;
   $("attached").replaceChildren(
     icon("file", 16),
-    make("span", "truncate", file.name),
+    make("span", "truncate", reading ? "Reading " + file.name + "…" : file.name),
     tool("Remove file", "close", removeAttachment),
   );
 }
@@ -1096,9 +1108,15 @@ $("textfile").onchange = async (e) => {
     removeAttachment();
     return toast("Choose a text, CSV, JSON or Markdown file up to 24 KiB.");
   }
-  const contents = await file.text();
-  if (e.target.files[0] !== file) return;
-  showAttachment({ text: contents, name: file.name });
+  showAttachment(file, true);
+  try {
+    const contents = await file.text();
+    if (readingAttachment === file) showAttachment({ text: contents, name: file.name });
+  } catch {
+    if (readingAttachment !== file) return;
+    removeAttachment();
+    toast("Could not read the file. Choose it again before sending.");
+  }
 };
 $("context").onclick = () => {
   context = !context;
@@ -1203,7 +1221,7 @@ function voiceContext() {
       : "",
     pending: !!current?.pending.length,
     moving: projects.isMoving(current),
-    draft: !!($("prompt").value || attachment || projects.hasReferences()),
+    draft: !!($("prompt").value || attachment || readingAttachment || projects.hasReferences()),
   };
 }
 async function send(spoken = null) {
@@ -1261,7 +1279,8 @@ async function send(spoken = null) {
     const conversation = current,
       projectContext = projects.getContextVersion(),
       session = epoch;
-    $("send").disabled = true;
+    reviewingChat = true;
+    updateSend();
     try {
       approvals = await authorize(targets, prompts[firstCloud], "chat", "chat");
       if (!approvals) return;
@@ -1271,13 +1290,16 @@ async function send(spoken = null) {
         projects.isMoving(conversation) ||
         projectContext !== projects.getContextVersion() ||
         screen !== "chat" ||
+        attachment ||
+        readingAttachment ||
         $("prompt").value.trim() !== text
       ) {
         await releaseApprovals(workspaceTools, approvals);
         return;
       }
     } finally {
-      $("send").disabled = false;
+      reviewingChat = false;
+      updateSend();
     }
   }
   if (!current) {
@@ -1351,7 +1373,7 @@ async function send(spoken = null) {
         head.append(
           tool("Edit prompt", "refresh", async () => {
             if (
-              ($("prompt").value || attachment) &&
+              ($("prompt").value || attachment || readingAttachment) &&
               !(await confirmAction(
                 "Replace the unsent draft?",
                 para("This restores the previous prompt and removes the current attachment."),

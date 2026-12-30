@@ -25,4 +25,4 @@ An attestation links those bytes to the staging workflow and source revision. Th
 
 ## For release maintainers
 
-Check the **Stage verified installers** run and its attestation summary. Confirm the expected revision and all twelve candidate digests (eleven for stable builds) before publishing. A failed run leaves the draft unpublished. To retry, use the same commit, build run IDs and draft ID. A conflicting file or tag requires investigation. The job cannot replace a conflicting file.
+Check the **Stage verified installers** run and its attestation summary. Confirm the expected revision and all twelve file digests before publishing a candidate or stable 1.0 build. A failed run leaves the draft unpublished. To retry, use the same commit, build run IDs and draft ID. A conflicting file or tag requires investigation. The job cannot replace a conflicting file.
