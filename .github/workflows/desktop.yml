@@ -152,7 +152,16 @@ jobs:
           EDITION: ${{ matrix.edition }}
           BUILD_RUNNER: ${{ runner.environment }}
         shell: bash
-        run: python -B -m tests.native_upgrade --edition "$EDITION"
+        run: |
+          python -m pip install --quiet --require-hashes --only-binary=:all: -r requirements.txt
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            # A private session bus and keyring hold the fictional provider keys.
+            sudo apt-get install --yes --no-install-recommends --no-remove dbus-daemon gnome-keyring libsecret-1-0
+            dbus-run-session -- bash -ec 'printf fictional | gnome-keyring-daemon --unlock --components=secrets >/dev/null
+              python -B -m tests.native_upgrade --edition "$EDITION"'
+          else
+            python -B -m tests.native_upgrade --edition "$EDITION"
+          fi
       - name: Rehearse an update from inside the app
         if: inputs.upgrades
         env:
@@ -160,8 +169,12 @@ jobs:
           BUILD_RUNNER: ${{ runner.environment }}
         shell: bash
         run: |
-          python -m pip install --quiet --require-hashes --only-binary=:all: -r requirements.txt
-          python -B -m tests.native_update --edition "$EDITION"
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            dbus-run-session -- bash -ec 'printf fictional | gnome-keyring-daemon --unlock --components=secrets >/dev/null
+              python -B -m tests.native_update --edition "$EDITION"'
+          else
+            python -B -m tests.native_update --edition "$EDITION"
+          fi
       - name: Retain installers for manual review
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

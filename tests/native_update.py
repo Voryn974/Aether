@@ -31,7 +31,7 @@ from aether.update_manifest import UpdateError, manifest_name, package_names, se
 from aether.updater import Target, Updater
 from scripts.desktop_build import PLATFORMS, ROOT, validate
 from scripts.installers import _match, _run
-from tests import native_upgrade
+from tests import native_keys, native_upgrade
 
 OLD = "1.0.0-rc.1"
 PORTABLE = {
@@ -292,7 +292,9 @@ def main(edition):
             with tempfile.TemporaryDirectory(
                 prefix="aether-update-", ignore_cleanup_errors=True
             ) as folder:
-                step(Path(folder).resolve(), edition, source, package, repo)
+                with native_keys.kept() as check:
+                    step(Path(folder).resolve(), edition, source, package, repo)
+                    check(f"the {edition} update through {step.__name__[1:]}")
             print(f"Verified the {edition} update through {step.__name__[1:]}.", flush=True)
 
 
