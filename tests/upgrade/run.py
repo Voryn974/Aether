@@ -117,13 +117,13 @@ def base_first(profiles, original, standard):
     print("Base-first copy left the original Full planner recoverable.", flush=True)
 
 
-def check_rollback(transfer, latest, edition, home, file, password, snapshot, restored):
+def check_rollback(older, latest, edition, home, file, password, snapshot, restored):
     """Recover the pre-upgrade archive separately. Never downgrade the live profile."""
     edited = run(latest, edition, home, "edit", password=password, **restored)
     assert edited["expected"]["instructions"] != snapshot["expected"]["instructions"]
-    rollback = home.parent / f"{edition}-rollback"
+    rollback = home.parent / f"{edition}-rollback-{older.name}"
     recovered = run(
-        transfer,
+        older,
         edition,
         rollback,
         "restore",
@@ -133,9 +133,9 @@ def check_rollback(transfer, latest, edition, home, file, password, snapshot, re
     )
     recovered.pop("checked")
     assert recovered["uid"] != restored["uid"]
-    run(transfer, edition, rollback, "verify", password=password, **recovered)
+    run(older, edition, rollback, "verify", password=password, **recovered)
     run(latest, edition, home, "verify", password=password, **edited)
-    print(edition, "pre-upgrade backup reopened separately after a candidate edit.", flush=True)
+    print(edition, older.name, "backup reopened separately after a candidate edit.", flush=True)
 
 
 def check(versions, edition):
@@ -228,7 +228,7 @@ def check(versions, edition):
         if restored.pop("checked"):
             checked += 1
         run(latest, edition, home, "verify", password=secret, **restored)
-        if version.name == "transfer" and latest.name == "candidate":
+        if version.name in ("transfer", "prerelease") and latest.name == "candidate":
             check_rollback(version, latest, edition, home, file, secret, snapshot, restored)
         if version == profiles:
             run(latest, edition, home, "verify", password=password, **saved)
@@ -249,10 +249,13 @@ def main():
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     for name in STAGES:
         parser.add_argument("--" + name, required=True, metavar="REF")
-    parser.add_argument("--candidate", metavar="REF", help="Optional final upgrade after transfer")
+    parser.add_argument("--prerelease", metavar="REF", help="Optional 1.0 prerelease to upgrade")
+    parser.add_argument("--candidate", metavar="REF", help="Optional final upgrade")
     args = parser.parse_args()
     repo = args.repo.resolve()
-    names = (*STAGES, "candidate") if args.candidate else STAGES
+    if args.prerelease and not args.candidate:
+        parser.error("Choose the --candidate that upgrades the prerelease.")
+    names = (*STAGES, *(name for name in ("prerelease", "candidate") if getattr(args, name)))
     for name in names:
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_./-]{0,160}", getattr(args, name)):
             parser.error("Use a trusted local commit ID, branch or tag.")

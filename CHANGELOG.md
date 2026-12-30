@@ -24,6 +24,8 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 - The managed chat server no longer keeps copies of earlier prompts in RAM. They could use up to 8 GiB beyond the memory estimate.
 - A saved chat that this version cannot read, such as one from an unknown provider, no longer stops its protected profile from opening. The chat’s data stays in the profile, and **Profiles** shows how many chats are affected.
+- An interrupted restore or a failed write could leave a profile in the picker that would not open, and its name could not be reused. A failed backup could leave an incomplete file behind. A profile now appears only once it is complete, and a failed backup removes its partial file.
+- If the disk is full, unlocking a profile now says to check free space. It used to say the profile was open in another window.
 - In Workouts, the confirmation for a saved progression appears right away. It could previously arrive late and replace a warning in the next plan you opened.
 - In Assistant, choosing a replacement attachment immediately retires the previous file. Sending waits for the new file to finish loading. A failed or canceled read leaves the message editable.
 

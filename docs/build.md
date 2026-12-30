@@ -122,14 +122,15 @@ python -B -m tests.editions
 
 The rehearsal runs in a private network namespace. It checks both source ZIPs for unexpected paths, repeated entries, links and changed bytes before creating temporary development copies. Each edition starts offline and checks its Tips before any developer files are added. The runner then adds the applicable test sources to the temporary copies and runs Python, Node and the offscreen Qt suites. Use `--jobs 2` for two desktop checks at once if memory permits. The original archives stay free of tests.
 
-Run these separate checks in a normal Linux shell with the five previous release tags available locally. The [isolation guide](isolation.md#verify-on-linux) and the development checkouts under `tests/linux_accessibility` and `tests/upgrade` list prerequisites. Keep the tested commit and results together.
+Run these separate checks in a normal Linux shell with the five previous release tags and the RC1 tag available locally. The [isolation guide](isolation.md#verify-on-linux) and the development checkouts under `tests/linux_accessibility` and `tests/upgrade` list prerequisites. Keep the tested commit and results together.
 
 ```sh
 AETHER_TEST_NETNS=1 python -m unittest tests.test_isolation.LiveIsolationTests
 python -m tests.linux_accessibility
 python -I -B tests/upgrade/run.py \
   --legacy v0.3.1 --profiles v0.4.0 --studio v0.5.0 \
-  --planner v0.6.0 --transfer v0.7.0 --candidate HEAD
+  --planner v0.6.0 --transfer v0.7.0 \
+  --prerelease v1.0.0-rc.1 --candidate HEAD
 ```
 
 For rollback, use the backup made by the previous version. Restore into a separate older installation with its own data directory. Opening the candidate’s live profile in an older app can damage newer records. The rehearsal verifies separate restores and reopens both copies after editing the candidate.
