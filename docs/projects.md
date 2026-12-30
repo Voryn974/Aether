@@ -25,7 +25,7 @@ For keyboard navigation, **Expand sidebar** returns focus to the sidebar. Use **
 
 If you already have a chat open, select the destination project and choose **Move current chat here**. Review the destination and choose **Move chat**. The chat reopens with its unsent draft. If you switch projects or open another editor before the move finishes, Aether leaves that new view open.
 
-Moving a different conversation keeps the open chat, its draft and chosen references in place. Moving the active chat turns off local conversation context and clears pending references. Earlier replies and the draft stay with the moved chat. Wait for an in-progress reply to finish before moving its chat.
+Moving a different conversation keeps the open chat, its draft and chosen references in place. Moving the active chat turns off local and cloud conversation context and clears pending references. Earlier replies and the draft stay with the moved chat. Wait for an in-progress reply to finish before moving its chat.
 
 **Moving chat** means the change is still being saved. You can edit the draft or use another chat. Wait for the move to finish before sending or using Voice in that conversation. Closing the picker after choosing **Move chat** leaves the approved move in progress. If you move the chat or change one-time references while a cloud approval is pending, check the current draft and approve it again.
 
@@ -44,7 +44,7 @@ Moving a different conversation keeps the open chat, its draft and chosen refere
 4. Choose **Apply once**. The composer shows the number of references and whether cloud review is allowed. Use **Remove references** to clear them.
 5. Send your message. Cloud requests still need review and approval. Canceling keeps the draft and choices available. Sending, switching chats or editing a chosen record clears the selection.
 
-The reference block stays out of the stored user message. Model replies can quote the material and may appear in chat history or later local conversation context. Clear or delete any copies you no longer want. A local service can have its own storage and network access. See [Network isolation](isolation.md).
+The reference block stays out of the stored user message. Model replies can quote the material and may appear in chat history, later local conversation context or [Cloud context](privacy.md#earlier-messages-in-assistant) if you turn it on. If you edited a cloud request during its review, Cloud context repeats that whole approved copy, references included. Clear or delete any copies you no longer want. A local service can have its own storage and network access. See [Network isolation](isolation.md).
 
 ## Approve or forget a memory
 

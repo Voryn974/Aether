@@ -322,7 +322,7 @@ export function initProjects(ctx) {
       !(await confirmAction(
         label,
         para(
-          "The current chat and its draft move together. Earlier replies stay in the chat. Local conversation context and your chosen references will be turned off.",
+          "The current chat and its draft move together. Earlier replies stay in the chat. Conversation context and your chosen references will be turned off.",
         ),
         "Move chat",
       ))
@@ -474,7 +474,7 @@ export function initProjects(ctx) {
         hint(
           chat
             ? current
-              ? "This chat and its draft move together. Earlier turns stay in the chat. Moving turns off local conversation context and clears one-time references."
+              ? "This chat and its draft move together. Earlier turns stay in the chat. Moving turns off conversation context and clears one-time references."
               : "This chat and its draft move together. The open chat and its draft stay where they are."
             : "Choose a project for your new conversation. The current draft stays in its original chat.",
         ),
