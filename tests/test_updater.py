@@ -88,7 +88,7 @@ class Server:
             }
         )
 
-    def __call__(self, url, offset=0):
+    def __call__(self, url, offset=0, cancelled=None):
         self.requests.append((url, offset))
         if url == f"https://api.github.com/repos/{update_keys.REPOSITORY}/releases?per_page=20":
             return Reply(json.dumps(self.releases).encode())
@@ -108,6 +108,7 @@ class UpdaterCase(unittest.TestCase):
         self.root = Path(temporary.name)
         self.root.chmod(0o700)
         self.addCleanup(updater._approved.clear)
+        self.addCleanup(updater._unpacked.clear)
 
     def make(self, server, kind="deb", version="1.0.0", keys=(PUBLIC,), root=None):
         return Updater(
@@ -177,7 +178,7 @@ class DiscoveryTests(UpdaterCase):
 
     def test_unreadable_answers_fail_without_an_offer(self):
         for body in (b"{}", b"<html>", b"[" * 100000):
-            item = self.make(lambda url, offset=0, body=body: Reply(body))
+            item = self.make(lambda *args, body=body: Reply(body))
             with self.assertRaises(UpdateError):
                 self.check(item)
             self.assertIsNone(item.found)
@@ -280,7 +281,8 @@ class DownloadTests(UpdaterCase):
         server = Server(content=os.urandom(3 << 20))
         item = self.make(server)
         self.check(item)
-        calls = iter([False, True])
+        # Before the request, before the first block, then after it.
+        calls = iter([False, False, True])
         with self.assertRaises(OperationCancelled):
             self.download(item, lambda: next(calls, True))
         self.assertEqual(item.state()["found"]["received"], 1 << 20)
@@ -444,8 +446,28 @@ class InstallTests(UpdaterCase):
         self.assertEqual((new / "Aether/Aether").read_bytes(), PROGRAM)
         self.assertTrue((running / "keep").exists())
         self.assertEqual({p.name for p in running.parent.iterdir()}, {"old", new.name})
+        # A refused quit or a new workspace can still finish this install.
+        self.assertTrue(self.prepare(item)["quit"])
+        updater._unpacked.clear()
         with self.assertRaisesRegex(UpdateError, "already unpacked"):
             self.prepare(item)
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux portable archive")
+    def test_stop_after_unpacking_can_still_be_installed(self):
+        running = self.root / "apps" / "old"
+        running.mkdir(parents=True)
+        content = self.archive(f"Aether-{EDITION}-1.0.1-Linux-x86_64")
+        item = self.make(Server(content=content), "portable", root=running)
+        self.check(item)
+        self.download(item)
+        package = item.package("1.0.1")
+        new = running.parent / f"Aether-{EDITION}-1.0.1-Linux-x86_64"
+        with self.assertRaises(OperationCancelled):
+            item.prepare(package, lambda *a: None, new.exists)
+        with self.assertRaises(UpdateError):
+            item.commit()
+        self.assertTrue(self.prepare(item)["quit"])
+        item.commit()
 
     @unittest.skipUnless(sys.platform == "linux", "Linux portable archive")
     def test_portable_rejects_other_layouts_and_escaping_links(self):
@@ -514,6 +536,52 @@ class WorkspaceTests(UpdaterCase):
         with self.assertRaises(ValueError):
             self.app.dispatch("update-check", {"scheduled": True})
 
+    def test_a_failing_answer_still_counts_toward_the_daily_limit(self):
+        self.app.dispatch("update-auto", {"enabled": True, "confirm": True})
+        calls = []
+
+        def limited(*args):
+            calls.append(args)
+            raise UpdateError("GitHub is limiting requests.")
+
+        self.app.updater.opener = limited
+        reply = self.finish(self.app.dispatch("update-check", {"scheduled": True}))
+        self.assertEqual(reply["status"], "error")
+        for _ in range(2):
+            opened = self.make(limited)
+            self.assertFalse(opened.due())
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(self.app.dispatch("update-state", {})["checked"], 0)
+
+    def test_a_lock_between_requests_stops_the_next_one(self):
+        item = self.app.updater
+        locked = []
+        original = self.server.__call__
+
+        def lock_after_listing(url, offset=0, cancelled=None):
+            reply = original(url, offset, cancelled)
+            locked.append(True)
+            return reply
+
+        item.opener = lock_after_listing
+        with self.assertRaises(OperationCancelled):
+            item.check(lambda *a: None, lambda: bool(locked))
+        self.assertEqual(len(self.server.requests), 1)
+        item.opener = self.server
+        self.check(item)
+        count = len(self.server.requests)
+        locked.clear()
+        usage = mock.Mock(free=1 << 40)
+        with mock.patch.object(
+            updater.shutil, "disk_usage", side_effect=lambda path: locked.append(True) or usage
+        ):
+            with self.assertRaises(OperationCancelled):
+                self.download(item, lambda: bool(locked))
+        self.assertEqual(len(self.server.requests), count)
+        handler = updater._TLS(lambda: True)
+        with self.assertRaises(OperationCancelled):
+            handler.https_open(mock.Mock(full_url="https://github.com/x"))
+
     def test_locked_sessions_never_contact_github(self):
         self.app.dispatch("update-auto", {"enabled": True, "confirm": True})
         self.app.dispatch("lock", {"confirm": True})
@@ -526,7 +594,7 @@ class WorkspaceTests(UpdaterCase):
     def test_the_choice_is_not_stored_in_a_profile_document(self):
         self.app.dispatch("update-auto", {"enabled": True, "confirm": True})
         saved = json.loads((self.root / "data/updates.json").read_text())
-        self.assertEqual(set(saved), {"auto", "checked"})
+        self.assertEqual(set(saved), {"auto", "checked", "tried"})
 
     def test_running_work_blocks_the_install(self):
         self.finish(self.app.dispatch("update-check", {"confirm": True}))

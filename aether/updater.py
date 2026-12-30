@@ -64,16 +64,19 @@ class UpdateSettings(PrivateSettings):
     """One device-wide choice, shared by both editions and every profile."""
 
     name = "updates.json"
-    defaults = {"auto": False, "checked": 0}
+    # "tried" limits automatic checks. "checked" is the last answer from GitHub.
+    defaults = {"auto": False, "checked": 0, "tried": 0}
     max_bytes = 256
 
     def validate(self, payload):
         if (
             not isinstance(payload, dict)
-            or set(payload) != {"auto", "checked"}
+            or set(payload) != {"auto", "checked", "tried"}
             or type(payload["auto"]) is not bool
-            or type(payload["checked"]) is not int
-            or not 0 <= payload["checked"] < 1 << 40
+            or any(
+                type(payload[name]) is not int or not 0 <= payload[name] < 1 << 40
+                for name in ("checked", "tried")
+            )
         ):
             raise ValueError("Choose whether to check for updates.")
         return payload.copy()
@@ -89,7 +92,14 @@ def _check_url(url):
 
 
 class _TLS(urllib.request.HTTPSHandler):
+    def __init__(self, cancelled):
+        super().__init__(context=tls_context())
+        self.cancelled = cancelled
+
     def https_open(self, req):
+        # Runs for every hop, so a lock also stops a redirect that is under way.
+        if self.cancelled():
+            raise OperationCancelled()
         _check_url(req.full_url)
         destination(urllib.parse.urlsplit(req.full_url).hostname, proxy=None)
         return super().https_open(req)
@@ -101,7 +111,7 @@ class _Redirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def fetch(url, offset=0):
+def fetch(url, offset=0, cancelled=lambda: False):
     """Open one approved GitHub address. The same request is sent by every installation."""
     _check_url(url)
     # GitHub requires a user agent. Leave the version, edition and system out.
@@ -111,7 +121,7 @@ def fetch(url, offset=0):
     if offset:
         request.add_header("Range", f"bytes={offset}-")
     try:
-        opener = urllib.request.build_opener(_TLS(context=tls_context()), _Redirect())
+        opener = urllib.request.build_opener(_TLS(cancelled), _Redirect())
         return opener.open(request, timeout=20)
     except UpdateError:
         raise
@@ -241,9 +251,13 @@ def quarantine(path: Path):
     )
 
 
-def unpack_portable(package: Path, root: Path, edition: str, label: str, report, cancelled) -> Path:
+def unpack_portable(package, sha256, root, edition, label, report, cancelled) -> Path:
     """Unpack beside the running copy. The old folder stays untouched as a fallback."""
     destination_ = root.parent / f"Aether-{edition}-{label}-Linux-x86_64"
+    digest = _unpacked.get(destination_)
+    if digest and digest == sha256 and os.access(destination_ / "Aether/Aether", os.X_OK):
+        # An earlier attempt was stopped or refused after unpacking. Finish it.
+        return destination_
     if os.path.lexists(destination_):
         raise UpdateError(
             f"This version is already unpacked in {destination_.name}. "
@@ -272,6 +286,7 @@ def unpack_portable(package: Path, root: Path, edition: str, label: str, report,
         ):
             raise UpdateError("The update has an unexpected layout. Nothing was changed.")
         os.rename(folders[0], destination_)
+        _unpacked[destination_] = sha256
     return destination_
 
 
@@ -293,6 +308,8 @@ def _child_environment():
 
 
 _approved: list[Handoff] = []
+# Portable folders this process unpacked from a verified package but has not opened.
+_unpacked: dict[Path, str] = {}
 
 
 def finish():
@@ -340,6 +357,7 @@ class Updater:
         self.found = None
         self.handoff = None
         self._lock = threading.Lock()
+        self._saving = threading.Lock()
         self._forget_installed()
 
     # Local state
@@ -404,30 +422,43 @@ class Updater:
         return result
 
     def set_auto(self, enabled: bool):
-        self.settings.save({**self.settings.read(), "auto": enabled})
+        self._save(auto=enabled)
+
+    def _save(self, **changes):
+        with self._saving:
+            self.settings.save({**self.settings.read(), **changes})
+
+    def _open(self, url, cancelled, offset=0):
+        """Never start a request after a stop, a lock or the end of the session."""
+        if cancelled():
+            raise OperationCancelled()
+        return self.opener(url, offset, cancelled)
 
     def due(self):
         saved = self.settings.read()
         # A clock set back must not postpone checks forever.
-        return saved["auto"] and not 0 <= time.time() - saved["checked"] < DAY
+        return saved["auto"] and not 0 <= time.time() - saved["tried"] < DAY
 
     # Remote work, always on a cancellable worker
 
     def check(self, report, cancelled):
         report(0, "Asking GitHub for the latest version…")
-        with self.opener(
-            f"https://{_API}/repos/{update_keys.REPOSITORY}/releases?per_page=20"
+        if cancelled():
+            raise OperationCancelled()
+        # Count the attempt first, so a failing answer is not asked for again
+        # each time Aether opens. Without this record the daily limit is lost.
+        self._save(tried=int(time.time()))
+        with self._open(
+            f"https://{_API}/repos/{update_keys.REPOSITORY}/releases?per_page=20", cancelled
         ) as response:
             listing = _read(response, _MAX_LISTING, cancelled)
-        # Record the attempt that reached GitHub, even if nothing new was found.
-        with contextlib.suppress(ValueError):
-            self.settings.save({**self.settings.read(), "checked": int(time.time())})
         try:
             releases = json.loads(listing)
             if not isinstance(releases, list):
                 raise ValueError
         except (ValueError, RecursionError):
             raise UpdateError("GitHub returned an unexpected answer. Try again later.") from None
+        self._save(checked=int(time.time()))
         best = None
         for release in releases:
             if not isinstance(release, dict) or release.get("draft") is not False:
@@ -455,7 +486,7 @@ class Updater:
         names = {a.get("name") for a in assets or [] if isinstance(a, dict)}
         if self.keys and manifest_name(label) in names:
             report(0.5, "Verifying the signed release details…")
-            with self.opener(self._asset(label, manifest_name(label))) as response:
+            with self._open(self._asset(label, manifest_name(label)), cancelled) as response:
                 envelope = _read(response, MAX_ENVELOPE, cancelled)
             manifest = open_manifest(envelope, self.keys, label)
             found = Found(label, True, notes=notes_for(manifest, EDITION))
@@ -536,7 +567,7 @@ class Updater:
             with partial.writer(offset, size) as stream:
                 if offset < size:
                     url = self._asset(package["version"], package["name"])
-                    with self.opener(url, offset) as response:
+                    with self._open(url, cancelled, offset) as response:
                         self._copy(response, stream, offset, size, report, cancelled)
                 report(0.99, "Verifying the complete file…")
                 try:
@@ -584,6 +615,7 @@ class Updater:
 
     def discard(self):
         with self._lock:
+            self.handoff = None
             self._clear_except(None)
         if self.found and self.found.package and (self._ready() or self._partial().received()):
             raise UpdateError("Another Aether window is using this download.")
@@ -618,7 +650,9 @@ class Updater:
             handoff = Handoff(("/usr/bin/open", str(path)), path, package["sha256"])
         elif kind == "portable":
             try:
-                folder = unpack_portable(path, root, EDITION, package["version"], report, cancelled)
+                folder = unpack_portable(
+                    path, package["sha256"], root, EDITION, package["version"], report, cancelled
+                )
             except (OSError, tarfile.TarError) as error:
                 raise UpdateError(
                     "The disk is full. Free some space and try again."

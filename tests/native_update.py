@@ -90,7 +90,7 @@ class Release:
         self.corrupt = False
         self.offsets = []
 
-    def __call__(self, url, offset=0):
+    def __call__(self, url, offset=0, cancelled=None):
         name = url.rpartition("/")[2]
         if name.startswith("releases?"):
             return Reply(self.listing.open("rb"))

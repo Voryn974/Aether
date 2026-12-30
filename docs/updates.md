@@ -20,7 +20,7 @@ Windows Setup has no publisher signature and the Mac app is not notarized by App
 
 ## When Aether contacts GitHub
 
-- Only when you choose **Check now**, **Download update** or **Resume download**, or when you turn on **Check when Aether opens**. That option is off by default and checks at most once a day. It applies to both editions and every profile on the computer.
+- Only when you choose **Check now**, **Download update** or **Resume download**, or when you turn on **Check when Aether opens**. That option is off by default and tries at most once a day, even if GitHub does not answer. It applies to both editions and every profile on the computer.
 - A check asks `api.github.com` for the public list of releases, then reads one signed file from `github.com` if there is a newer version. Every installation sends the same request. GitHub can see your IP address, the time and that the request came from Aether. Aether does not send your version, edition, profile or any content.
 - A download comes from `github.com` and its delivery host. The filename shows your edition and system.
 - These requests follow your system proxy settings and appear in the [request monitor](privacy.md#check-destinations-and-stop-access) as **Aether updates**.
