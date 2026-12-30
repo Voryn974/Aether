@@ -29,6 +29,22 @@ Machine reads local system information when opened. Choose **Refresh** to take a
 
 These readings describe the system as seen by the app. Containers and operating system permissions can limit reported resources. Unknown readings remain unreported. An available engine means Aether detected an executable. Model compatibility still depends on hardware, memory and model format. See **Model library** to check specific models.
 
+## This device in the sidebar
+
+**This device** in the Assistant sidebar shows RAM and graphics memory in use, updated every 10 seconds. Select it to see processor usage and, for each graphics card, usage, memory, temperature, power, fan speed and clocks. These update every 2 seconds. **Hardware and engines** opens the matching page in Model library. Aether stops reading while the sidebar is out of sight.
+
+With several cards, the collapsed widget follows the one with the most memory. The details list all of them. Aether shows only what the system reports and labels the rest **Not reported**. It needs no administrator rights or extra driver.
+
+| System | Source | Usually missing |
+| --- | --- | --- |
+| Windows, any card | The counters and adapter data Task Manager uses. GPU usage is the busiest engine. Power is a percentage of the card’s limit. | GPU clock. Integrated graphics often omit temperature, power and fan speed. |
+| Linux, NVIDIA | The library installed with NVIDIA’s driver | Fan speed on laptops |
+| Linux, AMD | Kernel sensor files | Memory clock |
+| Linux, Intel | Kernel sensor files where present | Usage and memory |
+| Apple silicon | macOS graphics statistics | Temperature, power, fan speed and clocks |
+
+Integrated graphics and Apple silicon use RAM instead of separate VRAM, so the widget says **Shared with RAM**. On Linux, a laptop card that has powered down shows **Asleep**, because reading it would wake it. Aether does not read processor temperature, which needs an extra driver on Windows.
+
 ## Verification
 
-With desktop dependencies installed, run `python -m tests.usage_smoke`. The test uses a temporary profile, a simulated local chat provider and synthetic UI fixtures. It checks counters, estimates, rates, history limits, clearing, unknown hardware readings and responsive layouts. Add `--capture PATH` for screenshots. Tests need no external credentials or live AI service.
+With desktop dependencies installed, run `python -m tests.usage_smoke` and `python -m tests.device_smoke`. The test uses a temporary profile, a simulated local chat provider and synthetic UI fixtures. It checks counters, estimates, rates, history limits, clearing, unknown hardware readings and responsive layouts. Add `--capture PATH` for screenshots. Tests need no external credentials or live AI service.

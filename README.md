@@ -598,7 +598,8 @@ See the [Studio walkthrough](docs/studio.md), [queue and gallery](docs/studio.md
 <summary>Check system load</summary>
 
 1. Use Refresh to update this computer’s hardware readings.
-2. Compare available memory while models are running. Stop unused models or lower image resolution if space is tight.
+2. For live readings, expand This device in the sidebar. It shows RAM, VRAM, GPU usage and temperature where your system reports them.
+3. Compare available memory while models are running. Stop unused models or lower image resolution if space is tight.
 
 </details>
 

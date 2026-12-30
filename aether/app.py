@@ -20,6 +20,7 @@ from .appearance import DEFAULTS, THEME_DEFAULTS, AppearanceStore, portable_them
 from .chat_history import ChatHistory
 from .committee import Committee
 from .credential_store import CredentialStore, KeyNotSaved, KeySettings
+from .device_monitor import DeviceMonitor
 from .edition import FULL
 from .groups import ModelGroups
 from .image_inputs import ImageInputs
@@ -60,6 +61,7 @@ class Workspace:
         self.appearance = AppearanceStore(data_root)
         self.menu = MenuStore(data_root)
         self.vault = Vault()
+        self.device = DeviceMonitor()
         self.paper = PaperJournal(data_root)
         self.instructions = Instructions(data_root)
         self.projects = Projects(root=profile_store)
@@ -889,6 +891,10 @@ class Workspace:
             return self.groups.read()
         if action == "committee-plan":
             return self.committee.plan(p.get("ids"))
+        if action == "device":
+            if set(p) != {"detail"}:
+                raise ValueError("Unexpected device reading options.")
+            return self.device.read(flag(p, "detail"))
         if action == "library":
             catalog = [dict(row) for row in self.hub.catalog()]
             installed = [dict(row) for row in self.hub.inventory()]
@@ -1156,6 +1162,7 @@ class Workspace:
                 job.stop.set()
                 if job.thread:
                     threads.append(job.thread)
+        self.device.close()
         self.committee.stop()
         for thread in threads:
             thread.join(timeout=1)

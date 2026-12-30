@@ -677,9 +677,6 @@ body:has(#appearance[open]) {
   }
 }
 @media (max-height: 645px) {
-  #sidebar #device {
-    display: none;
-  }
   #sidebar .recents {
     min-height: 72px;
   }
@@ -698,7 +695,7 @@ body:has(#appearance[open]) {
   #sidebar:has(.session-entry:nth-child(2)) #device {
     padding-block: 6px;
   }
-  #sidebar:has(.session-entry:nth-child(2)) #device :is(#memory, #ram) {
+  #sidebar:has(.session-entry:nth-child(2)) #device progress {
     display: none;
   }
 }
@@ -762,7 +759,7 @@ body:has(#appearance[open]) {
   }
 }
 @media (max-height: 710px) {
-  #sidebar #device {
+  #sidebar #device progress {
     display: none;
   }
   #sidebar nav button,
