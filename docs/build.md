@@ -102,7 +102,7 @@ python -m tests.suite
 python -m aether --offline --check
 ```
 
-- GitHub runs the Python and JavaScript tests on every pull request and on pushes to `main` and release branches. The Qt suite, accessibility checks and native builds stay manual.
+- GitHub runs the Python, JavaScript and Qt desktop tests on every pull request and on pushes to `main` and release branches. Accessibility checks and native builds stay manual.
 - The distribution tests check the edition, version, interface assets, document links and export exclusions. The Qt suite runs each desktop test in a separate process with temporary application data. On headless Linux use `python -m tests.suite --offscreen --jobs 2` if sufficient RAM is available. Use `QT_QPA_PLATFORM=offscreen` and `QT_QUICK_BACKEND=software` for an individual headless desktop check.
 - When adding a guide or screenshot, register its filename in `_GUIDES` or `_FIGURES` in `scripts/build.py`. The desktop build copies those files only. Use a clean checkout and review the files you intend to distribute. Run `python -m unittest tests.test_build tests.test_distribution` after a documentation change.
 - For JavaScript checks, use Node.js 24.2 or later and run `node --test tests/*.mjs`. When changing Tips or file sets, update the help text under `aether/ui`, run `node scripts/update_guide.mjs` and commit the resulting README changes. `node scripts/update_guide.mjs --check` detects differences without writing. The packaged app does not need Node.js.
