@@ -11,6 +11,14 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from aether.app import Workspace
+from aether.credential_store import CredentialStore
+
+
+class NoCredentials(CredentialStore):
+    """Tests type keys into the real page. Never reach this computer's own store."""
+
+    def __init__(self):
+        self.name, self._call = "", None
 
 
 @contextmanager
@@ -49,7 +57,10 @@ def desktop_case(*, capture_dir=None, test_library=None, isolated=False):
     desktop.Page.javaScriptConsoleMessage = lambda _s, level, message, line, source: errors.append(
         (level.name, message, line, source)
     )
-    with tempfile.TemporaryDirectory() as tmp:
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        patch("aether.app.CredentialStore", NoCredentials),
+    ):
         root = Path(tmp)
         app = Workspace(
             test_library or root / "models", isolated=isolated, data_root=root / "profile"

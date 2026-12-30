@@ -12,7 +12,7 @@ Aether is a desktop preview for one trusted user on a trusted computer. **All fo
 
 | Permission | What you authorize |
 | --- | --- |
-| Cloud APIs | [Refreshing a model list](docs/cloud-models.md) sends the session key to that provider. Generation sends the selected model, prompt, settings and any earlier messages you approved to the chosen OpenAI, Anthropic or Google API. Each provider sees only its own API key. |
+| Cloud APIs | [Refreshing a model list](docs/cloud-models.md) sends your key to that provider. Generation sends the selected model, prompt, settings and any earlier messages you approved to the chosen OpenAI, Anthropic or Google API. Each provider sees only its own API key. |
 | Model downloads | Browsing the built-in catalog stays local. An exact repository lookup sends its name to Hugging Face. A public **LoRA keyword search** shows the term for approval and sends it to Hugging Face. Keep private details out of searches. File transfers identify the repository, revision and filename and can use approved delivery hosts and the system proxy. Hardware readings stay local. |
 | Inbox connections | The [connected service](docs/inbox-connections.md) receives its credentials and read-only requests for the chosen account or channel. Scheduled refresh can continue in other tabs. Inbox cannot send, delete or mark messages read. Sending text to a cloud AI for drafting requires separate approval. |
 | Market data | Coinbase Exchange receives approved USD pairs, intervals and time ranges. Optional requests fetch a broad sentiment index from Alternative.me and headlines from CoinDesk. Feed requests exclude your question. The optional [research proxy](docs/market-data.md#connections) can see destination names. |
@@ -70,6 +70,7 @@ Both editions share `~/.aether` under the current user’s home folder (`%USERPR
 | `instructions.json` | Saved custom instructions and where they apply |
 | `committees.json` | Saved model groups and configuration |
 | `paper-journal.json` | Saved paper simulations and notes |
+| `cloud-keys.json` | Whether to keep provider keys in the OS credential store, once you change the switch. It never contains a key |
 | `updates.json` and `updates/` | Whether to check for updates daily, the time of the last check and any downloaded installer |
 | `models/` or the folder passed with `--models` | Downloaded and imported weights, verification metadata, `aether_paths.yaml` containing the library path and `chat-limits.json` with the context and answer length chosen for each model |
 
@@ -83,7 +84,7 @@ Full also stores planner entries, health data, goals, imported activity, workout
 
 **Session memory** includes provider keys, Inbox credentials, messages, chats, drafts, usage counters, Studio previews and the note index. Aether omits key values from its settings and state responses. After about 30 minutes without a key press, pointer press or scroll in the app, external permissions expire. Background polling does not extend them. Expiration disconnects Inbox, forgets credentials and requests cancellation of external work. Loaded messages, drafts and local work can remain visible. In Full, the length and end time (or time left) of a focus timer stay in memory through a profile lock or workspace switch so the timer can resume. The desktop returns them only to the same workspace once it is open, never writes them to disk and drops them when Aether closes.
 
-**Optional OS storage** is separate. You can explicitly save a provider key in Windows Credential Manager, macOS Keychain or Linux Secret Service, scoped to the current profile and provider. Access depends on your OS account. No saved key loads automatically. A saved key outlasts inactivity, profile locks and session clearing. Delete it in **Privacy & keys** before discarding the profile. Revoke it separately with the provider if needed.
+**Saved provider keys** are separate. With **Keep keys on this device** on, which is the default, adding a key also saves it in Windows Credential Manager, macOS Keychain or Linux Secret Service, scoped to the current profile and provider. Access depends on your OS account, and other software running under it may be able to read the key. Aether reads saved keys only after you turn on Cloud APIs or load one yourself, never on startup. It never writes a key to its own files, a profile backup or an export. Turn the switch off to use keys for one session only. A saved key outlasts inactivity, profile locks and session clearing. Delete it in **Privacy & keys** before discarding the profile. Revoke it separately with the provider if needed.
 
 **Clear session** requests cancellation, stops managed local chat, forgets in-memory keys and connections, disconnects the vault and clears session content. Quit before handing over the computer. Neither action securely erases memory, swap, crash records or provider logs. Local chat startup briefly creates a key file. Speech synthesis can create a temporary WAV. A forced shutdown may leave temporary files.
 

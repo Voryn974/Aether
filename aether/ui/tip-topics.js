@@ -284,7 +284,7 @@ export const topics = {
     "Enable only what you need. Cloud APIs, downloads, Inbox connections and market data have separate switches.",
     "In Cloud access by feature, choose Block to keep a feature local. Ask first still requires your approval.",
     "You can change a switch without leaving the keyboard. Press Space to toggle it and Escape to cancel a review.",
-    "Add key connects for this session. Where available, expand the OS store under a provider to save, load or delete a key for this profile.",
+    "Keep keys on this device saves each key in your OS credential store and reconnects it when you turn on Cloud APIs. Delete a key with the button beside its field.",
     "Open Request monitor to see which hosts Aether tried to contact. Lock for session blocks new external requests until restart. Use OS isolation to restrict separate services too.",
     "Save your work before choosing Clear session. Standard loses its projects and chats. The last page you choose while clearing opens when the reset finishes.",
     "To check a backup without opening a profile, use Restore on the lock screen. Enter the backup password and choose Check backup.",
