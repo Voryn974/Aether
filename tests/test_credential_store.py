@@ -230,7 +230,7 @@ class KeptKeys(CredentialCase):
         self.store._call.reset_mock()
         self.assertEqual(self.connect()["connected"], [])
         self.store._call.assert_not_called()
-        self.assertFalse(self.reopen().keep_keys)
+        self.assertFalse(self.reopen().dispatch("state", {})["keepKeys"])
         # An explicit load still works, and the saved copy was never removed.
         self.credential("load")
         self.assertEqual(self.app.keys["openai"], self.value)
@@ -286,11 +286,71 @@ class KeptKeys(CredentialCase):
             self.assertEqual(self.app.keys, expected)
             self.assertFalse(self.app._credential_busy)
 
+    def test_unreadable_choice_counts_as_an_opt_out(self):
+        self.credential("save")
+        saved = self.root / "data" / "cloud-keys.json"
+        self.api("key-keep", {"keep": False})
+        for data in (b"", b'{"keep": fal', b'{"keep": true, "more": 1}', b"[]", b"\xff" * 80):
+            saved.write_bytes(data)
+            state = self.api("state", {})
+            self.assertEqual((state["keepKeys"], state["keepKeysUnreadable"]), (False, True))
+            self.api("clear", {})
+            self.store._call.reset_mock()
+            self.assertEqual(self.connect()["connected"], [])
+            self.enable()
+            with self.assertRaisesRegex(ValueError, "is off"):
+                self.credential("keep")
+            self.store._call.assert_not_called()
+        if store.os.name == "posix":
+            saved.write_text('{"keep":true}')
+            saved.chmod(0o644)
+            self.assertFalse(self.api("state", {})["keepKeys"])
+        saved.unlink()
+        state = self.api("state", {})
+        self.assertEqual((state["keepKeys"], state["keepKeysUnreadable"]), (True, False))
+
+    def test_opting_out_in_another_window_applies_here(self):
+        self.credential("keep")
+        self.assertTrue(self.values)
+        self.reopen().dispatch("key-keep", {"keep": False})
+        self.store._call.reset_mock()
+        with self.assertRaisesRegex(ValueError, "is off"):
+            self.credential("keep")
+        self.api("clear", {})
+        self.assertEqual(self.connect()["connected"], [])
+        self.store._call.assert_not_called()
+        self.enable()
+        self.credential("save")  # A reviewed copy stays available.
+        self.store._call.assert_called_once()
+
+    def test_delete_during_a_store_request_disconnects_and_stays_deleted(self):
+        self.credential("save")
+        call = self.store._call.side_effect
+
+        def interrupted(action, account, secret):
+            if action == "load" and account.endswith("/openai"):
+                with self.assertRaisesRegex(ValueError, "open credential request"):
+                    self.credential("delete")
+            return call(action, account, secret)
+
+        def busy(action, account, secret):
+            with self.assertRaisesRegex(ValueError, "open credential request"):
+                self.credential("delete")
+            self.assertFalse(self.app.keys)
+            return call(action, account, secret)
+
+        self.store._call.side_effect = busy
+        with self.assertRaisesRegex(ValueError, "Session changed"):
+            self.credential("save")
+        self.assertFalse(self.app.keys)
+        self.store._call.side_effect = interrupted
+        self.assertEqual(self.connect()["connected"], [])
+        self.assertFalse(self.app.keys)
+
     def test_delete_always_disconnects_the_key(self):
         # Never saved: nothing to delete, but the connected key must go.
         self.assertFalse(self.credential("delete")["keys"])
-        with self.assertRaises(store.KeyNotSaved):
-            self.credential("delete")
+        self.assertFalse(self.credential("delete")["keys"])
         self.enable()
         self.store._call.side_effect = OSError(self.value)
         with self.assertRaises(RuntimeError):

@@ -37,7 +37,8 @@ Moving a draft between tools stays local. If you then request a cloud response, 
 **Keep keys on this device** is on by default when Aether detects a supported system store. Adding a key saves it in that store, on this computer only. The next time you turn on **Cloud APIs**, Aether reconnects your saved keys. This works after a restart, an update, **Clear session**, a profile lock or 30 minutes without interaction. A saved key stays until you delete it.
 
 - Aether still starts with Cloud APIs off. It reads the store only after you turn the switch on or choose **Load saved key**, and every request still needs your approval.
-- Turn **Keep keys on this device** off to use new keys for one session only. This applies to every profile on the computer. Keys you saved earlier stay in the store and stop reconnecting until you turn the switch on again. Turning it on also saves the keys that are connected at that moment.
+- Turn **Keep keys on this device** off to use new keys for one session only. This applies to every profile on the computer. Keys you saved earlier stay in the store and stop reconnecting until you turn the switch on again. Turning it on also saves the keys that are connected at that moment and replaces any different saved copy.
+- If Aether cannot read the saved choice, it treats the switch as off and says so.
 - Turn it off before adding a key on a shared OS account.
 
 ### Manage a saved key

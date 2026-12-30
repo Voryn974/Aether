@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import threading
 import time
-from collections import deque
+from collections import Counter, deque
 from pathlib import Path
 
 from . import (
@@ -75,9 +75,10 @@ class Workspace:
         self.keys = {}
         self.reviews = CloudReviews()
         self.credentials = CredentialStore()
-        # Whether to keep keys is one choice for the device, not for a profile.
+        # One choice for the device, not for a profile. Another window can change
+        # it, so read it again at each use.
         self.key_settings = KeySettings(self.data_root)
-        self.keep_keys = self.key_settings.read()["keep"]
+        self._key_revision = Counter()
         self._credential_busy = False
         self._credential_epoch = 0
         self._cloud_epoch = 0
@@ -164,6 +165,7 @@ class Workspace:
         self.events.appendleft({"time": time.strftime("%H:%M:%S"), "where": where, "event": event})
 
     def _state(self):
+        keep = self.key_settings.choice()
         return {
             "version": __version__,
             "releaseStage": RELEASE_STAGE,
@@ -177,7 +179,8 @@ class Workspace:
             "keys": list(self.keys),
             "features": self.reviews.features(),
             "credentialStore": "" if self.isolated else self.credentials.name,
-            "keepKeys": self.keep_keys,
+            "keepKeys": keep is True,
+            "keepKeysUnreadable": keep is None,
             "cloudHosts": generation.CLOUD_HOSTS.copy(),
             "providers": list(self.providers.values()),
             "running": self.hub.running(),
@@ -223,6 +226,7 @@ class Workspace:
         if key != "":
             key = key_value(key)
         self._credential_epoch += 1
+        self._key_revision[provider] += 1
         self.reviews.invalidate(provider=provider)
         self.jobs.revoke("cloud", provider=provider)
         if key == "":
@@ -244,23 +248,31 @@ class Workspace:
                 self.closed
                 or self.isolated
                 or provider not in generation.CLOUD_HOSTS
-                or action not in ("load", "save", "delete")
+                or action not in ("load", "save", "keep", "delete")
                 or set(p) != {"provider", "operation", "confirm"}
                 or p["confirm"] != action + ":" + provider
             ):
                 raise ValueError("Confirm the credential operation for this provider.")
             if action != "delete" and (self.locked or not self.cloud):
                 raise ValueError("Enable cloud access first.")
+            if action == "delete":
+                # Forget the connected key first. It must not stay in use, or come
+                # back from a pending load, because the OS store is busy or locked.
+                if provider in self.keys:
+                    self._key({"provider": provider, "key": ""})
+                self._credential_epoch += 1
+                self._key_revision[provider] += 1
             if self._credential_busy:
                 raise ValueError("Complete the open credential request first.")
+            if action == "keep":
+                # Saved without a separate review, so the switch decides here and
+                # not in the page. The user may have turned it off in the meantime.
+                if self.key_settings.choice() is not True:
+                    raise ValueError("Keep keys on this device is off.")
+                action = "save"
             key = self.keys.get(provider) if action == "save" else None
             if action == "save" and not key:
                 raise ValueError("Add a session key first.")
-            # Forget the connected key first. It must not stay in use because the
-            # OS store is locked or never held a copy.
-            connected = action == "delete" and provider in self.keys
-            if connected:
-                self._key({"provider": provider, "key": ""})
             profile = getattr(self, "profile_id", "default")
             epoch = self._credential_epoch
             self._credential_busy = True
@@ -268,7 +280,7 @@ class Workspace:
             try:
                 result = self.credentials.perform(action, profile, provider, key)
             except KeyNotSaved:
-                if not connected:
+                if action != "delete":
                     raise
                 result = None
             with self.lock:
@@ -306,7 +318,7 @@ class Workspace:
             if self.closed or self.isolated or self.locked or not self.cloud:
                 raise ValueError("Enable cloud access first.")
             result = {"connected": [], "failed": []}
-            if not self.keep_keys or not self.credentials.name:
+            if self.key_settings.choice() is not True or not self.credentials.name:
                 return result
             if self._credential_busy:
                 raise ValueError("Complete the open credential request first.")
@@ -316,9 +328,9 @@ class Workspace:
         def current():
             return (
                 not self.closed
-                and self.keep_keys
                 and epoch == self._cloud_epoch
                 and profile == self.profile_id
+                and self.key_settings.choice() is True
             )
 
         try:
@@ -329,6 +341,7 @@ class Workspace:
                     if provider in self.keys:
                         continue
                     name = self.providers[provider]["name"]
+                    revision = self._key_revision[provider]
                 try:
                     key = self.credentials.perform("load", profile, provider)
                 except KeyNotSaved:
@@ -338,11 +351,11 @@ class Workspace:
                     result["failed"].append(name)
                     continue
                 with self.lock:
-                    # Cloud access may have been turned off, or a new key entered,
-                    # while the OS was asking the user to unlock its store.
+                    # Cloud access may have been turned off, or this key replaced or
+                    # deleted, while the OS was asking the user to unlock its store.
                     if not current():
                         break
-                    if provider not in self.keys:
+                    if revision == self._key_revision[provider]:
                         self._key({"provider": provider, "key": key})
                         self._audit(name, "Saved key connected")
                         result["connected"].append(name)
@@ -352,8 +365,8 @@ class Workspace:
                 self._credential_busy = False
 
     def _keep_keys(self, p):
-        self.keep_keys = self.key_settings.save(p)["keep"]
-        self._audit("Aether", "Keep keys " + ("on" if self.keep_keys else "off"))
+        keep = self.key_settings.save(p)["keep"]
+        self._audit("Aether", "Keep keys " + ("on" if keep else "off"))
         return self._state()
 
     def _generate(self, p, *, comfy_desktop=False):

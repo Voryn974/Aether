@@ -15,7 +15,7 @@ from pathlib import Path
 
 from .genio import CLOUD_HOSTS
 from .privacy import key_value
-from .settings_store import PrivateSettings
+from .settings_store import PrivateSettings, _load, _location
 
 _UNAVAILABLE = "The OS credential store is unavailable or locked. Use a session key instead."
 _ABSENT = "No saved API key was found for this provider and profile."
@@ -51,6 +51,23 @@ class KeySettings(PrivateSettings):
         ):
             raise ValueError("Choose whether to keep keys on this device.")
         return payload.copy()
+
+    def choice(self):
+        """The current choice, or None when a saved choice exists but cannot be read.
+
+        read() would answer with the default and could undo an opt-out.
+        """
+        with self._lock:
+            if self._root is None:
+                return self._memory["keep"]
+            try:
+                with _location(self._root, self.name, create=False) as (path, folder):
+                    saved = _load(path, folder, self.max_bytes, self.decode)
+            except FileNotFoundError:
+                saved = None
+            except (OSError, ValueError, RecursionError):
+                return None
+            return self.defaults["keep"] if saved is None else saved["keep"]
 
 
 def _function(library, name, result, *arguments):

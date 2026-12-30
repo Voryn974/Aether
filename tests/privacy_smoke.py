@@ -218,7 +218,7 @@ def kept_keys(ui, saved, calls, credential):
     try:
         again.credentials.name, again.credentials._call = "Simulated", credential
         calls.clear()
-        assert again.keep_keys and not again.cloud and not again.keys and not calls
+        assert not again.cloud and not again.keys and not calls
         again.dispatch("privacy", {"cloud": True})
         again.dispatch("credential-connect", {})
         assert again.keys == {"openai": first, "anthropic": second}
@@ -246,6 +246,49 @@ def kept_keys(ui, saved, calls, credential):
     wait("document.querySelector('#toast').textContent.includes('Key saved in')")
     assert ui.app.keys == {"openai": "synthetic-newer-value", "anthropic": second}
     assert b"synthetic-newer-value" in saved.values()
+
+    # Opting out while a prompt is open also covers a key already waiting to be saved.
+    started.clear()
+    release.clear()
+    cloud_off()
+    kept = dict(saved)
+    try:
+        cloud_on()
+        ui.wait_event(started)
+        ui.write(".keyrow input", "synthetic-opted-out")
+        click(".keyrow button")
+        wait("document.querySelector('.keyrow input').placeholder === 'Key added'")
+        click("#keep-keys")
+        wait("document.querySelector('#keep-keys').ariaChecked === 'false'")
+    finally:
+        release.set()
+    wait("document.querySelector('#toast').textContent.includes('for this session only')")
+    assert saved == kept and ui.app.keys["openai"] == "synthetic-opted-out"
+    cloud_off()
+    click("#keep-keys")
+    wait("document.querySelector('#keep-keys').ariaChecked === 'true'")
+
+    # Deleting during a prompt disconnects now and removes the saved copy afterwards.
+    started.clear()
+    release.clear()
+    try:
+        cloud_on()
+        ui.wait_event(started)
+        ui.write(".keyrow input", "synthetic-deleted")
+        click(".keyrow button")
+        wait("document.querySelector('.keyrow input').placeholder === 'Key added'")
+        js("document.querySelector('#device-delete-openai').click()")
+        click("#dialogactions .danger")
+        wait("document.querySelector('.keyrow input').placeholder !== 'Key added'")
+        assert "openai" not in ui.app.keys and saved == kept
+    finally:
+        release.set()
+    wait("document.querySelector('#toast').textContent.includes('No OpenAI key is saved')")
+    assert "openai" not in ui.app.keys
+    assert [records[account] for account in saved] == ["anthropic"]
+    ui.write(".keyrow input", "synthetic-newer-value")
+    click(".keyrow button")
+    wait("document.querySelector('#toast').textContent.includes('Key saved in')")
 
     # A refused prompt explains itself and leaves the session usable.
     def refuse(action, account, secret):
@@ -301,6 +344,8 @@ def exercise(ui):
                 raise KeyNotSaved()
             return saved[account]
         if action == "delete":
+            if account not in saved:
+                raise KeyNotSaved()
             del saved[account]
 
     # No real OS credential service or internet requests.

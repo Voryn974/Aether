@@ -108,7 +108,7 @@ export function cloudFeatures(ctx) {
   return card;
 }
 
-export function deviceKeys(ctx, provider, refresh) {
+export function deviceKeys(ctx, provider, refresh, useStore) {
   const { id, name } = provider;
   const store = ctx.state.credentialStore;
   if (!store) return null;
@@ -135,7 +135,7 @@ export function deviceKeys(ctx, provider, refresh) {
       "Delete the saved " +
         name +
         " key for this profile and forget any connected session key. This cannot revoke the key with your provider.",
-      "Saved and session keys removed",
+      "No " + name + " key is saved for this profile",
     ],
   };
   const actions = box("row wrap");
@@ -159,7 +159,14 @@ export function deviceKeys(ctx, provider, refresh) {
         );
         if (!approved || !actions.isConnected) return;
         try {
-          await ctx.api("credential", { provider: id, operation, confirm: operation + ":" + id });
+          // Disconnect at once, even if the store is still waiting on a prompt.
+          if (remove && ctx.state.keys.includes(id)) {
+            await ctx.api("key", { provider: id, key: "" });
+            await refresh();
+          }
+          await useStore(() =>
+            ctx.api("credential", { provider: id, operation, confirm: operation + ":" + id }),
+          );
         } finally {
           await refresh();
         }

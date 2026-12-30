@@ -1514,6 +1514,9 @@ function useStore(run) {
   return result;
 }
 const keepsKeys = () => !!state.credentialStore && state.keepKeys;
+// The desktop checks the switch again when this reaches the store.
+const keepKey = (id) =>
+  useStore(() => api("credential", { provider: id, operation: "keep", confirm: "keep:" + id }));
 
 async function connectSavedKeys() {
   if (!keepsKeys()) return;
@@ -1657,7 +1660,7 @@ function providerFields({ id, name }) {
     let result = clear ? "Key removed" : "Key connected for this session";
     if (!clear && keepsKeys())
       try {
-        await keep();
+        await keepKey(id);
         result = "Key saved in " + state.credentialStore;
       } catch (error) {
         result =
@@ -1667,8 +1670,6 @@ function providerFields({ id, name }) {
       }
     if (fields.isConnected && !$("dialog").open) toast(result);
   }
-  const keep = () =>
-    useStore(() => api("credential", { provider: id, operation: "save", confirm: "save:" + id }));
   const submit = permissionButton("", () => save(false));
   submit.disabled = !state.cloud;
   key.onkeydown = (event) => {
@@ -1683,7 +1684,7 @@ function providerFields({ id, name }) {
   );
   const line = box("keyrow", box("row", icon("key", 16), name), key, submit);
   fields.append(line);
-  const stored = deviceKeys(workspaceTools, { id, name }, refreshKey);
+  const stored = deviceKeys(workspaceTools, { id, name }, refreshKey, useStore);
   if (stored) fields.append(stored);
 
   let models;
@@ -1729,11 +1730,13 @@ function keepKeysControl() {
         for (const change of keyFields.values()) change();
       }
       // Keys entered while this was off are connected but not saved yet.
+      let failure;
       if (keep)
-        for (const id of [...state.keys])
-          await useStore(() =>
-            api("credential", { provider: id, operation: "save", confirm: "save:" + id }),
-          );
+        for (const id of [...state.keys]) {
+          if (!keepsKeys()) return;
+          await keepKey(id).catch((error) => (failure ??= error));
+        }
+      if (failure && keepsKeys()) throw failure;
     },
     "switch",
   );
@@ -1749,7 +1752,10 @@ function keepKeysControl() {
         " until you delete it. Saved keys reconnect whenever you turn on Cloud APIs, including after a restart or an update."
       : "New keys last for this session only. Keys already saved stay in " +
         state.credentialStore +
-        " until you delete them below.";
+        " until you delete them below. Turning this on saves the connected keys and replaces any different saved copy.";
+    if (state.keepKeysUnreadable)
+      detail.textContent =
+        "Aether could not read your saved choice, so it is not saving or reconnecting keys. To choose again, close Aether and delete cloud-keys.json from the .aether folder in your home folder.";
   }
   update();
   return row(box("grow", heading("Keep keys on this device"), detail), sw);
