@@ -282,7 +282,11 @@ class BasePreservesFullRecords(unittest.TestCase):
         "entries": [
             {"id": "1" * 32, "kind": "food", "day": "2025-01-02", "name": "Rice bowl"}
             | {"slot": "lunch", "kcal": 200, "protein": 10, "carbs": 25, "fat": 5}
-            | {"serving": "0.5 servings", "source": "Meal plan", "note": "Planned meal " + "2" * 32},
+            | {
+                "serving": "0.5 servings",
+                "source": "Meal plan",
+                "note": "Planned meal " + "2" * 32,
+            },
             {"id": "3" * 32, "kind": "future", "field": ["kept", 1]},
         ],
     }
