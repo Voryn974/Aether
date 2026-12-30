@@ -32,7 +32,7 @@ _ROOT = {
     # Base leaves these alone while it runs, so Base must also name them here.
     "records": re.compile(
         r"paper-journal\.(?:json|lock)|reminders\.json|planner\.sqlite3(?:-journal|-wal|-shm)?"
-        rf"|\.planner-[a-z0-9_]{8}\.tmp|{_TEMPORARY.format('paper-journal|reminders')}"
+        rf"|\.planner-[a-z0-9_]{{8}}\.tmp|{_TEMPORARY.format('paper-journal|reminders')}"
     ),
 }
 _PROFILE = re.compile(rf"[0-9a-f]{{32}}\.(?:aether|lock)|{_TEMPORARY.format('[0-9a-f]{32}')}")

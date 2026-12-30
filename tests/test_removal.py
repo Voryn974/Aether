@@ -65,6 +65,7 @@ class RemovalTests(unittest.TestCase):
             "paper-journal.lock",
             "planner.sqlite3",
             "planner.sqlite3-wal",
+            ".planner-abc12_xy.tmp",
             f"profiles/{UID}.aether",
             f"profiles/{UID}.lock",
             f"profiles/.{UID}-{'0' * 24}.tmp",
