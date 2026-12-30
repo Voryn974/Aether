@@ -36,6 +36,7 @@ appearance.json
 
 committees.json
 paper-journal.json
+paper-journal.lock
 instructions.json
 
 # Keep machine-local state, build outputs and temporary fixtures out of releases.

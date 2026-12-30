@@ -110,7 +110,13 @@ class PaperJournal(PrivateSettings):
         except (OSError, ValueError):
             raise ValueError("Could not update local settings.") from None
         if not locked:
-            raise ValueError("The paper journal is busy in another Aether window. Try again.")
+            if lock.error() == QLockFile.LockError.LockFailedError:
+                raise ValueError("The paper journal is busy in another Aether window. Try again.")
+            # A full disk or a read-only folder also stops Clear, so say what to check.
+            raise ValueError(
+                "Could not update the paper journal. Nothing was changed. "
+                "Check free disk space and folder access, then try again."
+            )
         try:
             yield
         finally:

@@ -105,6 +105,7 @@ class DistributionTests(unittest.TestCase):
             "aether/projects.json",
             "aether/instructions.json",
             "docs/paper-journal.json",
+            "docs/paper-journal.lock",
             "tests/.env",
             "tests/local.key",
             "assets/model.gguf",

@@ -1,5 +1,7 @@
 """Check the manual, offline paper journal with hypothetical prices only."""
 
+import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -208,6 +210,39 @@ class PaperTests(unittest.TestCase):
         self.paper.handle("paper-clear", reviewed)
         self.paper.handle("paper-open", trade(note="newer"))
         self.assertTrue(self.paper.handle("paper-clear", reviewed)["changed"])
+
+    @unittest.skipUnless(os.name == "posix", "Uses a POSIX file size limit")
+    def test_full_disk_is_not_reported_as_another_window(self):
+        self.paper.handle("paper-open", trade(note="kept"))
+        reviewed = self.review()
+        copy = self.run_copy(
+            """
+            import json, resource, signal
+            signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+            hard = resource.getrlimit(resource.RLIMIT_FSIZE)[1]
+            resource.setrlimit(resource.RLIMIT_FSIZE, (0, hard))
+            for action, payload in (
+                ("paper-open", trade()),
+                ("paper-clear", json.loads(sys.argv[2])),
+            ):
+                try:
+                    paper.handle(action, payload)
+                except ValueError as error:
+                    print(error, flush=True)
+            """,
+            json.dumps(reviewed),
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        lines = copy.communicate(timeout=30)[0].splitlines()
+        self.assertEqual(copy.returncode, 0)
+        self.assertEqual(len(lines), 2)
+        for line in lines:
+            self.assertIn("Check free disk space", line)
+            self.assertNotIn("another Aether window", line)
+        self.assertEqual(self.review(), reviewed)
+        # With space available again, the same review still clears.
+        self.assertEqual(self.paper.handle("paper-clear", reviewed)["entries"], [])
 
     def test_busy_copy_leaves_the_journal_unchanged(self):
         self.paper.handle("paper-open", trade(note="kept"))
