@@ -61,6 +61,14 @@ def choice(ui):
     assert ui.js("document.querySelector('#cm-prompt').value") == QUESTION
 
 
+def reopen(ui):
+    """Wait for the redraw that follows the asynchronous member lookup."""
+    ui.js("document.querySelector('#cm-select').dataset.old='yes'")
+    ui.click("#sidebar [data-screen=chat]")
+    ui.click("#sidebar [data-screen=committee]")
+    ui.wait("document.querySelector('#cm-select:not([data-old])')", 12)
+
+
 def finished(ui):
     ui.wait(
         "document.querySelector('#cm-start') && !document.querySelector('#cm-prompt').disabled", 12
@@ -130,6 +138,32 @@ def exercise(ui, memory):
         ui.click("#cm-queue")
         answered(ui)
 
+    # A cloud reply arrives during the choice and stays after a skip.
+    ui.app.dispatch("privacy", {"cloud": True})
+    ui.app.dispatch("key", {"provider": "openai", "key": "simulated"})
+    reopen(ui)
+    ui.click("#cm-select")
+    ui.wait("document.querySelectorAll('.cm-choice').length>2", 12)
+    ui.js(
+        "[...document.querySelectorAll('.cm-choice')]"
+        ".find(x=>x.textContent.includes('OpenAI')).querySelector('input').click()"
+    )
+    ui.by_text("Done")
+    ui.wait("document.querySelectorAll('.cm-chip').length===3")
+    approve(ui, memory)
+    dialog(ui, "Send to cloud?")
+    ui.by_text("Send once")
+    choice(ui)
+    ui.wait("document.querySelector('.cm-grid').textContent.includes('Cloud plan')", 12)
+    ui.click("#cm-queue-skip")
+    finished(ui)
+    assert ui.js("document.querySelector('.cm-card .cm-answer').textContent") == "Cloud plan"
+    assert ui.js("document.querySelectorAll('.cm-card .bad').length") == 2
+    assert not Worker.started
+    ui.app.dispatch("privacy", {"cloud": False})
+    reopen(ui)
+    ui.wait("document.querySelectorAll('.cm-chip').length===2", 12)
+
     # Clearing the session forgets a waiting choice.
     approve(ui, memory)
     choice(ui)
@@ -166,6 +200,7 @@ def main():
         patch.object(models, "_memory", return_value=ROOM) as memory,
         patch.object(models, "ModelHub", Worker),
         patch.object(generation, "_local_chat", return_value={"text": "Start with the herbs."}),
+        patch.object(generation, "generate", return_value={"text": "Cloud plan"}),
     ):
         exercise(ui, memory)
     print("Committee low memory checks passed.")
