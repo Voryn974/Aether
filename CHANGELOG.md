@@ -40,6 +40,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 - In Full, transferring a workout again after renaming it or changing its activity type now shows a possible match to review. It was previously offered as a new workout, for both encrypted phone transfers and CSV files.
 <!-- full:end -->
 - In Assistant, choosing a replacement attachment immediately retires the previous file. Sending waits for the new file to finish loading. A failed or canceled read leaves the message editable.
+- In Market desk, text you redacted in a review stays redacted when you change the research team, close and reopen the review, retry or stop. The original question or excerpts could previously return and be sent to the new provider after a fresh approval. The chart discussion now lets you redact the question and notes once for all roles, and a redaction made in one role’s exact preview carries over to the next.
 
 ### Known issues
 
