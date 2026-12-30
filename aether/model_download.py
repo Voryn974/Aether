@@ -22,6 +22,10 @@ _CHANGED = "Saved download changed. Refresh Model library and review it again."
 _ID = re.compile("[0-9a-f]{64}")
 
 
+class FileChanged(ValueError):
+    """The file on disk was replaced or written while Aether was using it."""
+
+
 class OperationCancelled(RuntimeError):
     """An explicit stop is recoverable even with every byte on disk."""
 
@@ -264,4 +268,4 @@ class Partial:
             or current.st_mtime_ns != original.st_mtime_ns
             or current.st_ctime_ns != original.st_ctime_ns
         ):
-            raise ValueError(_CHANGED)
+            raise FileChanged(_CHANGED)

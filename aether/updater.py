@@ -32,7 +32,7 @@ from pathlib import Path
 from . import RELEASE_VERSION, update_keys
 from .edition import FULL
 from .genio import tls_context
-from .model_download import OperationCancelled, Partial, check_response
+from .model_download import FileChanged, OperationCancelled, Partial, check_response
 from .network_monitor import destination
 from .settings_store import PrivateSettings
 from .update_manifest import (
@@ -572,6 +572,11 @@ class Updater:
                 report(0.99, "Verifying the complete file…")
                 try:
                     partial.verify(stream, size, package["sha256"], cancelled)
+                except FileChanged:
+                    raise UpdateError(
+                        "The download changed while Aether was checking it, so it was "
+                        "discarded. Nothing was installed. Try again."
+                    ) from None
                 except ValueError:
                     raise UpdateError(
                         "The download does not match the signed release and was discarded. "
