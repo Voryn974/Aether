@@ -77,6 +77,8 @@ class ChatHistory:
             raise ValueError("Unexpected chat provider.")
         return {
             "text": text,
+            # Only a reply cut off by a length limit carries this flag.
+            **({"truncated": True} if answer.get("truncated") is True else {}),
             "source": {
                 "provider": provider,
                 "identity": field(source, "identity", 1024),

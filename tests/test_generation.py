@@ -375,6 +375,102 @@ class Local(unittest.TestCase):
             send.assert_not_called()
 
 
+class LengthLimit(unittest.TestCase):
+    """Every chat provider reports a reply that stopped at a length limit."""
+
+    def ask(self, provider, response):
+        name = "gemma3:4b" if provider in ("ollama", "lmstudio") else None
+        with (
+            patch.object(generation, "_list_chat", return_value=[name]),
+            patch.object(generation, "_ollama_local", return_value=True),
+            patch.object(Call, "send") as send,
+        ):
+            details = {"model_info": {"general.architecture": "gemma3"}}
+            send.side_effect = [details, response] if provider == "ollama" else [response]
+            return generation.generate(request(provider, model=name), "key")
+
+    def check(self, provider, envelope, limits, complete):
+        for reason in limits:
+            with self.subTest(provider=provider, reason=reason):
+                self.assertEqual(
+                    self.ask(provider, envelope("Partial", reason)),
+                    {"text": "Partial", "truncated": True},
+                )
+                with self.assertRaisesRegex(GenerationError, "length limit before writing"):
+                    self.ask(provider, envelope("", reason))
+        for reason in complete:
+            with self.subTest(provider=provider, reason=reason):
+                self.assertEqual(self.ask(provider, envelope("Done", reason)), {"text": "Done"})
+                with self.assertRaisesRegex(GenerationError, "No usable text"):
+                    self.ask(provider, envelope("", reason))
+
+    def test_openai(self):
+        def envelope(text, reason):
+            return {
+                "status": "incomplete" if reason else "completed",
+                "incomplete_details": {"reason": reason} if reason else None,
+                "output": [{"type": "message", "content": [{"type": "output_text", "text": text}]}],
+            }
+
+        self.check("openai", envelope, ["max_output_tokens"], [None, "content_filter"])
+
+    def test_anthropic(self):
+        def envelope(text, reason):
+            return {"stop_reason": reason, "content": [{"type": "text", "text": text}]}
+
+        self.check(
+            "anthropic",
+            envelope,
+            ["max_tokens", "model_context_window_exceeded"],
+            ["end_turn", "refusal"],
+        )
+
+    def test_gemini(self):
+        def envelope(text, reason):
+            return {
+                "candidates": [{"finishReason": reason, "content": {"parts": [{"text": text}]}}]
+            }
+
+        self.check("gemini", envelope, ["MAX_TOKENS"], ["STOP", "SAFETY"])
+        # Reasoning can use the whole allowance, leaving no parts or no content at all.
+        for candidate in ({"content": {"role": "model"}}, {}):
+            response = {"candidates": [{**candidate, "finishReason": "MAX_TOKENS"}]}
+            with (
+                self.subTest(candidate=candidate),
+                self.assertRaisesRegex(GenerationError, "length limit before writing"),
+            ):
+                self.ask("gemini", response)
+
+    def stream(self, provider, *events):
+        lines = [json.dumps(event).encode() for event in events]
+        if provider != "ollama":
+            lines = [b"data: " + line + b"\n" for line in [*lines, b"[DONE]"]]
+        return genio.read_chat(io.BytesIO(b"\n".join(lines) + b"\n"), 4096, Call(provider))
+
+    def test_ollama(self):
+        def envelope(text, reason):
+            return self.stream(
+                "ollama",
+                {"message": {"content": text}, "done": False},
+                {"message": {"content": ""}, "done": True, "done_reason": reason},
+            )
+
+        self.check("ollama", envelope, ["length"], ["stop", None])
+
+    def test_llama_and_lm_studio(self):
+        def envelope(text, reason):
+            # The usage event that follows has no choices and must not clear the reason.
+            return self.stream(
+                "llama",
+                {"choices": [{"delta": {"content": text}, "finish_reason": None}]},
+                {"choices": [{"delta": {}, "finish_reason": reason}]},
+                {"choices": []},
+            )
+
+        for provider in ("llama", "lmstudio"):
+            self.check(provider, envelope, ["length"], ["stop", None])
+
+
 class Graphs(unittest.TestCase):
     def test_template_inventory_matches_exact_trusted_repo_and_file(self):
         inventory = [

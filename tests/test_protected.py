@@ -316,6 +316,16 @@ class TranscriptTests(unittest.TestCase):
         self.app.dispatch("chat-erase", {"confirm": True})
         self.assertEqual(self.app.dispatch("chat-history", {})["count"], 0)
 
+    def test_only_a_length_limit_flag_is_saved_with_an_answer(self):
+        self.history.configure({"days": 30, "history": True})
+        for value, saved in ((True, True), (False, None), ("yes", None)):
+            with self.subTest(value=value):
+                self.turn["answers"][0]["truncated"] = value
+                self.app.dispatch("chat-record", self.data)
+                answer = self.app.dispatch("chat-history", {})["chats"][0]["turns"][0]["answers"][0]
+                self.assertIs(answer.get("truncated"), saved)
+                self.app.dispatch("chat-erase", {"confirm": True})
+
     def test_project_association_and_deletion(self):
         self.history.configure({"days": 30, "history": True})
         self.app.dispatch("chat-record", self.data)
