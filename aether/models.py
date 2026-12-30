@@ -33,7 +33,7 @@ from typing import NamedTuple
 
 import psutil
 
-from . import zimage_library
+from . import chat_limits, zimage_library
 from .genio import COMMITTEE_LIMIT, GenerationError, tls_context
 from .image_components import Component, check_local_folder, publish_new
 from .image_family import checkpoint_family, inspect_file
@@ -573,12 +573,7 @@ def cpu_capacity() -> int:
     return max(1, count - (1 if count >= 4 else 0))
 
 
-def chat_memory(size: int) -> int:
-    """Conservative CPU weight + runtime allowance at a 2,048-token context."""
-    return size + max(_GIB, size // 4)
-
-
-def _fit(item, hw: dict, installed=False, received=0) -> dict:
+def _fit(item, hw: dict, installed=False, received=0, limits=None) -> dict:
     def verdict(level, reason):
         return {"level": level, "reason": reason}
 
@@ -599,9 +594,10 @@ def _fit(item, hw: dict, installed=False, received=0) -> dict:
     if not hw.get("ram") or available is None:
         return verdict("unknown", "Available memory could not be measured.")
     if item.category == "gguf":
-        need = chat_memory(item.size)
+        limits = limits or chat_limits.describe(item.size)
+        need = limits["bytes"]
         budget, capacity, label = available, hw["ram"], "RAM"
-        detail = "CPU estimate at a 2,048-token context"
+        detail = f"CPU estimate at a {limits['context']:,}-token context"
     elif (
         not flux
         and item.kind == "image"
@@ -787,8 +783,8 @@ class _Artifact:
         part = zimage_library.PARTS.get(self.category)
         return part is not None and (self.file, self.size, self.sha256) == part
 
-    def describe(self, hw, path=None, *, received=0):
-        details = {}
+    def describe(self, hw, path=None, *, received=0, limits=None):
+        details = {"limits": limits} if limits else {}
         if received:
             details["received"] = received
         if self.repo == LOCAL_SOURCE:
@@ -808,7 +804,7 @@ class _Artifact:
             "format": self.format,
             "category": self.category,
             "installed": path is not None,
-            "fit": _fit(self, hw, path is not None, received),
+            "fit": _fit(self, hw, path is not None, received, limits),
             "local_name": self.local_name,
             "path": str(path) if path else None,
         }
@@ -1163,10 +1159,11 @@ class ModelHub:
         self._writer = threading.Lock()
         self._offers = {}
         self._presets_checked = {}
-        self._process = self._model_id = self._key = None
+        self._process = self._model_id = self._key = self._limits = None
         self._tested = False
         self._gpu_time, self._gpus = float("-inf"), []
         self.comfy_config = self.root / "aether_paths.yaml"
+        self._limits_file = self.root / "chat-limits.json"
         if worker:
             # A short-lived committee worker only reads the existing library.
             return
@@ -1265,6 +1262,10 @@ class ModelHub:
             raise ValueError("Missing or truncated model file.")
         return item, path
 
+    def _describe(self, item, hw, path):
+        limits = self.chat_limits(item, path) if item.category == "gguf" else None
+        return item.describe(hw, path, limits=limits)
+
     def inventory(self) -> list[dict]:
         """Validate manifests and file sizes without hashing all weights on every refresh."""
         hw = self.hardware()
@@ -1272,10 +1273,48 @@ class ModelHub:
         for manifest in self._folder(".index").glob("*.json"):
             try:
                 item, path = self._installed(manifest.stem)
-                results.append(item.describe(hw, path))
+                results.append(self._describe(item, hw, path))
             except (OSError, ValueError):
                 continue
         return sorted(results, key=lambda entry: (entry["kind"], entry["file"]))
+
+    def _saved_limits(self) -> dict:
+        try:
+            if not _regular(self._limits_file) or self._limits_file.stat().st_size > _MIB:
+                return {}
+            saved = json.loads(_read(self._limits_file))
+        except (OSError, ValueError, RecursionError):
+            return {}
+        return saved if isinstance(saved, dict) else {}
+
+    def chat_limits(self, item, path) -> dict:
+        """The context and answer length this chat model will use at its next start."""
+        return chat_limits.describe(
+            item.size, chat_limits.header(path), self._saved_limits().get(item.id)
+        )
+
+    def set_chat_limits(self, model_id: str, context: int, answer: int) -> dict:
+        """Save a reviewed choice. A running model keeps the limits it started with."""
+        with self._writing():
+            if (current := self.running()) and current["id"] == model_id:
+                raise RuntimeError("Stop the model before changing its limits.")
+            item, path = self._installed(model_id)
+            if item.category != "gguf":
+                raise ValueError("Only standalone GGUF chat models have these limits.")
+            if not chat_limits.valid(context, answer, chat_limits.header(path)):
+                raise ValueError("Choose a listed context and answer length for this model.")
+            self._save_limits({model_id: {"context": context, "answer": answer}})
+            return self.chat_limits(item, path)
+
+    def _save_limits(self, changes):
+        # Drop entries for files that were removed since the last change.
+        saved = {**self._saved_limits(), **changes}
+        kept = {
+            uid: value
+            for uid, value in saved.items()
+            if _SHA.fullmatch(uid) and _regular(self._manifest(uid))
+        }
+        _write_private(self._limits_file, json.dumps(kept))
 
     def _image_files(self):
         """List managed downloads and local additions without following directory links."""
@@ -1612,7 +1651,7 @@ class ModelHub:
                 self._offers[item.id] = item
                 with contextlib.suppress(ValueError):
                     _, path = self._installed(item.id)
-                    results.append(item.describe(hw, path))
+                    results.append(self._describe(item, hw, path))
                     continue
                 results.append(item.describe(hw, received=saved_sizes.get(item.id, 0)))
             while len(self._offers) > 2048:
@@ -1700,7 +1739,7 @@ class ModelHub:
                     "Could not transfer or save the model. Check the connection, disk space "
                     "and saved progress in Installed."
                 ) from None
-            return item.describe(hw, target)
+            return self._describe(item, hw, target)
 
     def file_state(self, model_id, path):
         """Bind a removal review to both the weight file and its index record."""
@@ -1755,6 +1794,9 @@ class ModelHub:
                     raise ValueError("File changed before removal. Review the library again.")
                 for name, folder in locations:
                     os.unlink(name, dir_fd=folder)
+            if model_id in self._saved_limits():
+                with contextlib.suppress(OSError, ValueError):
+                    self._save_limits({})
             return {"id": model_id, "removed": True}
 
     def running(self) -> dict | None:
@@ -1769,6 +1811,7 @@ class ModelHub:
                 "model": _MODEL,
                 "port": _PORT + self._worker,
                 "status": "tested" if self._tested else "starting",
+                "limits": self._limits,
             }
 
     def local_key(self) -> str:
@@ -1839,6 +1882,7 @@ class ModelHub:
             if executable is None:
                 raise RuntimeError("Install a current llama.cpp with llama-server on PATH.")
             self._verify(item, path, cancelled, progress)
+            limits = self.chat_limits(item, path)
             try:
                 with socket.socket() as probe:
                     # Restart immediately even if a previous connection is in
@@ -1865,7 +1909,7 @@ class ModelHub:
                         "--port",
                         str(_PORT + self._worker),
                         "--ctx-size",
-                        "2048",
+                        str(limits["context"]),
                         "--parallel",
                         "1",
                         "--offline",
@@ -1893,6 +1937,7 @@ class ModelHub:
                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                         )
                         self._process, self._model_id, self._key = proc, item.id, key
+                        self._limits = limits
                         atexit.register(self.stop)
                     _smoke_test(proc, key, cancelled, worker=self._worker)
                 with self._lock:
@@ -1921,6 +1966,6 @@ class ModelHub:
                 except subprocess.TimeoutExpired:
                     self._process.kill()
                     self._process.wait(timeout=5)
-            self._process = self._model_id = self._key = None
+            self._process = self._model_id = self._key = self._limits = None
             self._tested = False
             atexit.unregister(self.stop)

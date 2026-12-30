@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import Counter
 from pathlib import Path
 
-from . import committee, models
+from . import chat_limits, committee, models
 from .genio import COMMITTEE_LIMIT
 
 
@@ -33,7 +33,8 @@ def overview(workspace, catalog, installed):
     groups, projects = _references(workspace)
     for row in (*catalog, *installed):
         if row.get("category") == "gguf" and type(row.get("size")) is int:
-            row["chatBytes"] = models.chat_memory(row["size"])
+            limits = row.get("limits") or chat_limits.describe(row["size"])
+            row["chatBytes"] = limits["bytes"]
     for row in installed:
         if row.get("path"):
             try:

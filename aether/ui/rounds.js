@@ -1,5 +1,5 @@
 import { makeEffort } from "./effort.js";
-import { promptLimit } from "./members.js";
+import { promptLimit } from "./chat-limits.js";
 // Committee follow-ups use only explicitly included answers or the edited draft.
 // Every generated request is editable and shown before approval.
 import {
@@ -309,10 +309,10 @@ export function secondRound(
       m,
       text: ctx.prepare(prompts.get(m.key), "chat", !m.local),
     }));
-    const over = prepared.find(({ m, text }) => text.length > promptLimit(m.provider));
+    const over = prepared.find(({ m, text }) => text.length > promptLimit(m));
     meta.textContent = over
       ? "Shorten the review text or custom instructions to fit " +
-        promptLimit(over.m.provider).toLocaleString() +
+        promptLimit(over.m).toLocaleString() +
         " characters."
       : targets.length +
         (targets.length === 1 ? " reviewer" : " reviewers") +

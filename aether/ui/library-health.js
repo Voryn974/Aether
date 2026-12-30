@@ -15,6 +15,7 @@ import {
   make,
   modal,
   notice,
+  options,
   para,
   row,
   select,
@@ -23,6 +24,7 @@ import {
   toast,
   tool,
 } from "./kit.js";
+import { answerFor, limitLabel } from "./chat-limits.js";
 import { chatFit, installedChats, storagePlan, suggestions } from "./library-plan.js";
 
 const seconds = (value) => (value < 0.01 ? "<0.01" : value.toFixed(2)) + " s";
@@ -210,6 +212,78 @@ export function initLibraryHealth(ctx) {
     toast("Chat model unloaded.");
   }
 
+  // The library lists every supported context with its estimate for this file.
+  function limitFields(item) {
+    const { choices } = item.limits;
+    const label = (n, initial) => [String(n), n.toLocaleString() + (n === initial ? " · Default" : "")];
+    const context = select(
+      choices.map((choice) => label(choice.context, 2048)),
+      String(item.limits.context),
+    );
+    const answer = select([]);
+    context.name = "chatContext";
+    answer.name = "chatAnswer";
+    const detail = hint("");
+    detail.setAttribute("role", "status");
+    const chosen = () => choices.find((choice) => choice.context === Number(context.value));
+    function update(wanted) {
+      const { answers, bytes } = chosen();
+      const { budget } = ctx.library().resources;
+      options(
+        answer,
+        answers.map((n) => label(n, 512)),
+        String(answerFor(chosen(), wanted)),
+      );
+      detail.textContent =
+        "Estimated RAM " +
+        format(bytes) +
+        " · Budget " +
+        format(budget) +
+        (bytes > budget ? ". Choose a shorter context or free memory first." : "");
+      detail.classList.toggle("warn", bytes > budget);
+    }
+    // Remember the preferred answer length while comparing contexts.
+    let wanted = item.limits.answer;
+    context.onchange = () => update(wanted);
+    answer.onchange = () => (wanted = Number(answer.value));
+    update(wanted);
+    return {
+      node: stack(
+        wrap(
+          box("grow", field("Context tokens", context)),
+          box("grow", field("Answer tokens, up to", answer)),
+        ),
+        detail,
+        hint(
+          choices.length > 1
+            ? "Context holds the prompt, recent messages and answer. Longer settings use more memory and can take longer to answer."
+            : "This file does not list support for a longer context.",
+        ),
+      ),
+      async save() {
+        const next = { context: Number(context.value), answer: Number(answer.value) };
+        if (next.context === item.limits.context && next.answer === item.limits.answer) return;
+        await ctx.api("chat-limits", { id: item.id, ...next });
+        await ctx.refresh();
+      },
+    };
+  }
+
+  function limitsDialog(item) {
+    if (ctx.busy() || current) return toast("Finish the current operation first.");
+    const fields = limitFields(item);
+    const save = commitButton("Save", "check", async () => {
+      await fields.save();
+      closeModal();
+      ctx.redraw();
+      toast("Saved for this model’s next start.");
+    });
+    modal("Context and answer length", stack(heading(fullName(item)), fields.node), [
+      btn("Cancel", null, closeModal),
+      save,
+    ]);
+  }
+
   function compare() {
     const history = stack(
       hint(
@@ -309,7 +383,9 @@ export function initLibraryHealth(ctx) {
         hint(
           "Fixed local prompt · Up to " +
             library.resources.check.tokens +
-            " output tokens · 2,048-token context",
+            " output tokens · " +
+            item.limits.context.toLocaleString() +
+            "-token context",
         ),
         make("pre", "", library.resources.check.prompt),
         notice(
@@ -341,7 +417,7 @@ export function initLibraryHealth(ctx) {
           box(
             "grow",
             make("strong", "filename", fullName(entry)),
-            hint(format(entry.chatBytes) + " estimated RAM"),
+            hint(format(entry.chatBytes) + " estimated RAM · " + limitLabel(entry.limits)),
           ),
         ),
       );
@@ -668,6 +744,8 @@ export function initLibraryHealth(ctx) {
     status,
     clearSession,
     checkDialog,
+    limitFields,
+    limitsDialog,
     plan: () => storagePlan(ctx.library(), verified),
     busy: () => !!current,
   };

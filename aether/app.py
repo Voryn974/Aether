@@ -7,7 +7,15 @@ import time
 from collections import deque
 from pathlib import Path
 
-from . import RELEASE_STAGE, __version__, generation, image_options, library_health, models
+from . import (
+    RELEASE_STAGE,
+    __version__,
+    chat_limits,
+    generation,
+    image_options,
+    library_health,
+    models,
+)
 from .appearance import DEFAULTS, THEME_DEFAULTS, AppearanceStore, portable_theme
 from .chat_history import ChatHistory
 from .committee import Committee
@@ -278,12 +286,14 @@ class Workspace:
             raise ValueError("Choose a supported provider and format.")
         model = field(p, "model")
         limit = 32768
+        limits = None
         if mode in ("speech", "video"):
             limit = 4000
         elif provider == "diffusion":
             limit = 4096
         elif provider == "llama":
-            limit = 6000
+            limits = (self.hub.running() or {}).get("limits") or chat_limits.DEFAULT
+            limit = limits["prompt"]
         prompt = field(p, "prompt", limit)
         local = info["local"]
         feature = ""
@@ -346,6 +356,7 @@ class Workspace:
             if not self.hub.running() or self.jobs.active("runtime"):
                 raise ValueError("Start a downloaded GGUF in Model library first.")
             key = self.hub.local_key()
+            request["limits"] = limits
         if local and mode == "chat":
             if p.get("structured") is True:
                 request["structured"] = True
@@ -470,7 +481,7 @@ class Workspace:
             raise ValueError("Wait for the local chat to finish.")
         ids = p.get("ids")
         strategy = field(p, "strategy")
-        prompt = field(p, "prompt", 6000)
+        prompt = field(p, "prompt", chat_limits.PROMPT)
         release = p.get("release", "")
         if not ids or p.get("confirm") != ids:
             raise ValueError("Confirm the local committee members before running them.")
@@ -483,12 +494,14 @@ class Workspace:
             or (structured is not True and structured != "meal")
         ):
             raise ValueError("Structured drafts require one local planner model.")
-        self.committee.validate(ids, strategy, release)
+        limits = self.committee.validate(ids, strategy, release)["limits"]
         if "memberPrompts" in p:
             prompts = p["memberPrompts"]
             if not isinstance(prompts, dict) or set(prompts) != set(ids):
                 raise ValueError("Review the prompt and role for each local member.")
-            prompt = {uid: field(prompts, uid, 6000) for uid in ids}
+            prompt = {uid: field(prompts, uid, limits[uid]["prompt"]) for uid in ids}
+        else:
+            field(p, "prompt", min(row["prompt"] for row in limits.values()))
 
         # Only a planner draft needs an output schema. Normal Committee
         # rounds and other writing tasks use free-form chat.
@@ -533,6 +546,15 @@ class Workspace:
         job = self.jobs.submit("runtime", "", start)
         self._audit("llama.cpp", "Local model test")
         return {"id": job}
+
+    def _chat_limits(self, p):
+        if self.jobs.active("committee") or self.jobs.active("runtime"):
+            raise ValueError("Wait for the current model operation to finish.")
+        if set(p) != {"id", "context", "answer"}:
+            raise ValueError("Choose a context and answer length for one model.")
+        limits = self.hub.set_chat_limits(field(p, "id"), p["context"], p["answer"])
+        self._audit("Library", "Chat limits changed")
+        return limits
 
     def _market_news(self, p):
         from . import headlines
@@ -882,6 +904,8 @@ class Workspace:
                 return result
             if action in ("start", "stop", "remove"):
                 return self._runtime(action, p)
+            if action == "chat-limits":
+                return self._chat_limits(p)
             if action == "market-status":
                 uid = field(p, "id")
                 if self.jobs.get(uid).channel != "markets":

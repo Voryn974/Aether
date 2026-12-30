@@ -24,7 +24,7 @@ import {
 } from "./kit.js";
 import { icon } from "./icons.js";
 import { bindChatRow } from "./chat-models.js";
-import { promptLimit } from "./members.js";
+import { promptLimit } from "./chat-limits.js";
 import {
   availableDefault,
   moveConversation,
@@ -174,7 +174,7 @@ export function initProjects(ctx) {
       items: referenceItems(data, active),
       chosen: suggested ? [suggested] : chosen,
       allowCloud: !suggested && allowCloud,
-      limit: Math.min(32768, ...ctx.selected().map((target) => promptLimit(target.provider))),
+      limit: Math.min(32768, ...ctx.selected().map((target) => promptLimit(target, ctx.state.running))),
       apply(ids, cloud) {
         if (scope !== active || data.revision !== revision) {
           consume();

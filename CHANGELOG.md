@@ -10,6 +10,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Added
 
+- In Model library, choose **Context and answer length** for a downloaded chat model. Pick a context of up to 32,768 tokens where the model supports it, and answers of up to 4,096. The defaults stay at 2,048 and 512. Memory estimates, prompt limits, chat history, Committee and the chat speed check follow your choice.
 - Getting started and the command-line version now identify the exact candidate. Windows Setup shows the prerelease version in Installed apps.
 - Both candidate and stable release checklists include the downloadable changelog in the SHA-256 list and the GitHub build attestation.
 

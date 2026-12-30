@@ -11,9 +11,9 @@ Open **Committee** in the Assistant sidebar. A round asks multiple chat models o
 
 ## Ask a question
 
-Write the prompt and optionally choose **Obsidian note** to add a reviewed excerpt. Shorten the question, context or instructions if the text exceeds 6,000 characters for a managed GGUF or 32,768 for other chat models. These bounds are approximate guides to the engines’ token limits.
+Write the prompt and optionally choose **Obsidian note** to add a reviewed excerpt. Shorten the question, context or instructions if the text exceeds 32,768 characters, or the limit of a managed GGUF. That limit is 6,000 by default and grows with a [longer context](models.md#context-and-answer-length). These bounds are approximate guides to the engines’ token limits.
 
-Choose **Together if possible** or **Consecutively**, then **Ask committee**. For managed downloads Aether estimates each worker’s memory from its file size and runtime overhead. It reserves at least 512 MiB or 20% of available RAM for other work, whichever is greater, and allows at most six simultaneous workers subject to CPU capacity. The plan is checked again at execution. Free memory can change while a model loads.
+Choose **Together if possible** or **Consecutively**, then **Ask committee**. For managed downloads Aether estimates each worker’s memory from its file size, chosen context and runtime overhead. It reserves at least 512 MiB or 20% of available RAM for other work, whichever is greater, and allows at most six simultaneous workers subject to CPU capacity. The plan is checked again at execution. Free memory can change while a model loads.
 
 - If all selected downloads fit individually but the group is too large, Aether offers to load them one at a time. Cancelling leaves the selection available for editing.
 - When a single download exceeds the budget, free memory or remove it from your selection. This leaves the installed file intact. Aether can offer to stop an active model and measure again.
