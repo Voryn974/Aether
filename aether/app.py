@@ -31,6 +31,7 @@ from .privacy import CloudReviews, earlier_messages, key_value
 from .project_transfer import ProjectTransfers
 from .projects import Projects
 from .studio_presets import StudioPresets
+from .updater import Updater
 from .validation import field, flag
 from .vault import Vault
 
@@ -53,6 +54,8 @@ class Workspace:
         self.profile_label = profile_store.label if profile_store else "Standard"
         if profile_store is not None:
             data_root = profile_store
+        # Updates belong to the device, not to the open profile.
+        self.updater = Updater(self.data_root)
         self.appearance = AppearanceStore(data_root)
         self.vault = Vault()
         self.paper = PaperJournal(data_root)
@@ -598,6 +601,72 @@ class Workspace:
         self._audit("Markets", "Public market data requested")
         return {"id": uid}
 
+    def _update(self, action, p):
+        updater = self.updater
+        if action == "update-state":
+            return {
+                **updater.state(),
+                "locked": self.locked,
+                "due": not self.locked and updater.due(),
+                "running": bool(self.jobs.active("update")),
+            }
+        if action == "update-auto":
+            if set(p) != {"enabled", "confirm"} or p["confirm"] is not True:
+                raise ValueError("Confirm the update setting first.")
+            updater.set_auto(flag(p, "enabled"))
+            return {}
+        if action == "update-check":
+            # A startup check carries no click. Trust only the saved choice.
+            scheduled = p == {"scheduled": True}
+            if not scheduled and p != {"confirm": True}:
+                raise ValueError("Confirm contacting GitHub first.")
+            if self.locked:
+                raise ValueError("External access is locked for this launch.")
+            if scheduled and not updater.due():
+                raise ValueError("No update check is due.")
+            uid = self.jobs.submit("update", "updates", updater.check)
+            self._audit("GitHub", "Update check requested")
+            return {"id": uid}
+        if self.jobs.active("update"):
+            raise ValueError("Wait for the current update step to finish.")
+        if action == "update-discard":
+            if p != {"confirm": True}:
+                raise ValueError("Confirm discarding the downloaded update.")
+            updater.discard()
+            return {}
+        package = updater.package(field(p, "version", 32))
+        if set(p) != {"version", "confirm"} or p["confirm"] is not True:
+            raise ValueError("Review the update first.")
+        if action == "update-download":
+            if self.locked:
+                raise ValueError("External access is locked for this launch.")
+            uid = self.jobs.submit(
+                "update",
+                "updates",
+                lambda report, cancelled: updater.download(package, report, cancelled),
+            )
+            self._audit("GitHub", "Update download requested")
+            return {"id": uid}
+        if action != "update-prepare":
+            raise ValueError("Unknown action.")
+        self._update_ready()
+        uid = self.jobs.submit(
+            "update", "", lambda report, cancelled: updater.prepare(package, report, cancelled)
+        )
+        return {"id": uid}
+
+    def _update_ready(self):
+        if any(not job.done for job in self.jobs.tasks.values()):
+            raise ValueError("Finish or stop current downloads, chats and renders first.")
+
+    def commit_update(self):
+        """Only the desktop calls this, immediately before it closes the window."""
+        with self.lock:
+            if self.closed:
+                raise ValueError("Session ended.")
+            self._update_ready()
+            self.updater.commit()
+
     def import_checkpoint(self, chosen: Path):
         """Only the desktop file picker supplies this path. Never accept a JS path."""
         with self.lock:
@@ -815,11 +884,14 @@ class Workspace:
                     self.planner.discard_health()
                 self.image_inputs.clear()
                 self.locked = True
+                self.jobs.revoke("updates")
                 return self._policy(
                     {"cloud": False, "downloads": False, "inbox": False, "markets": False}
                 )
             if action == "privacy":
                 return self._policy(p)
+            if action.startswith("update-"):
+                return self._update(action, p)
             if action == "cloud-feature":
                 if self.locked:
                     raise ValueError("External access is locked for this launch.")

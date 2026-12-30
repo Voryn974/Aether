@@ -17,6 +17,8 @@ Aether is a desktop preview for one trusted user on a trusted computer. **All fo
 | Inbox connections | The [connected service](docs/inbox-connections.md) receives its credentials and read-only requests for the chosen account or channel. Scheduled refresh can continue in other tabs. Inbox cannot send, delete or mark messages read. Sending text to a cloud AI for drafting requires separate approval. |
 | Market data | Coinbase Exchange receives approved USD pairs, intervals and time ranges. Optional requests fetch a broad sentiment index from Alternative.me and headlines from CoinDesk. Feed requests exclude your question. The optional [research proxy](docs/market-data.md#connections) can see destination names. |
 
+**Aether updates** are separate from these permissions. Aether asks GitHub about new versions only when you choose **Check now**, or once a day if you turn that on. **Lock for session**, `--offline` and `--isolated` block it. Downloads need your approval and a valid signature from the release key. See [updates](docs/updates.md) for what GitHub can see and how a file is verified.
+
 External services can observe your IP address and request timing. Some actions offer to enable a permission for the session. Check the switches afterward. Search results and repository lookups authorize no transfer of weights. Review the exact file or [set of files](docs/models.md) before downloading. Stopping a set leaves completed files installed. Interrupted downloads can leave a partial file and a descriptor in the model library’s `.downloads/` folder. These identify the repository, revision and file. Aether needs approval to check the revision and request the remaining bytes. Use **Installed → Discard** to remove a partial file locally. Clearing a session leaves these files in place.
 
 ### Review AI requests
@@ -68,6 +70,7 @@ Both editions share `~/.aether` under the current user’s home folder (`%USERPR
 | `instructions.json` | Saved custom instructions and where they apply |
 | `committees.json` | Saved model groups and configuration |
 | `paper-journal.json` | Saved paper simulations and notes |
+| `updates.json` and `updates/` | Whether to check for updates daily, the time of the last check and any downloaded installer |
 | `models/` or the folder passed with `--models` | Downloaded and imported weights, verification metadata, `aether_paths.yaml` containing the library path and `chat-limits.json` with the context and answer length chosen for each model |
 
 <!-- full:start -->

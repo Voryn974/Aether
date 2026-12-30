@@ -23,6 +23,8 @@ Moving a draft between tools stays local. If you then request a cloud response, 
 
 **Ask first** restores the review step. It never enables Cloud APIs on its own. These choices last for the current workspace session. Turning Cloud APIs off clears the active keys and cancels cloud requests. A cancellation cannot recall text already sent or reverse provider charges.
 
+**Aether updates** are not one of these switches. Aether contacts GitHub when you choose **Check now**, or once a day if you turn that on under **Updates**. **Lock for session** blocks it. See [updates](updates.md#when-aether-contacts-github).
+
 ## Connect a provider
 
 1. Turn on **Cloud APIs** and confirm. Enter your own provider API key in the matching password field.

@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 
 from .image_components import check_local_folder
-from .model_files import UNAVAILABLE_ATTRIBUTES
+from .model_files import UNAVAILABLE_ATTRIBUTES, change_time
 
 RESUME_ERROR = (
     "The server could not resume this file. Saved bytes were kept. "
@@ -20,6 +20,10 @@ RESUME_ERROR = (
 )
 _CHANGED = "Saved download changed. Refresh Model library and review it again."
 _ID = re.compile("[0-9a-f]{64}")
+
+
+class FileChanged(ValueError):
+    """The file on disk was replaced or written while Aether was using it."""
 
 
 class OperationCancelled(RuntimeError):
@@ -262,6 +266,6 @@ class Partial:
             or not os.path.samestat(original, current)
             or current.st_size != original.st_size
             or current.st_mtime_ns != original.st_mtime_ns
-            or current.st_ctime_ns != original.st_ctime_ns
+            or change_time(current) != change_time(original)
         ):
-            raise ValueError(_CHANGED)
+            raise FileChanged(_CHANGED)

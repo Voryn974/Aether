@@ -39,8 +39,43 @@ Name: "{userdesktop}\{#Product}"; Filename: "{app}\Aether\Aether.exe"; WorkingDi
 
 [Run]
 Filename: "{app}\Aether\Aether.exe"; WorkingDir: "{app}\Aether"; Description: "Open {#Product}"; Flags: nowait postinstall skipifsilent
+; An update started inside Aether opens the new version when Setup finishes.
+Filename: "{app}\Aether\Aether.exe"; WorkingDir: "{app}\Aether"; Flags: nowait skipifnotsilent; Check: OpenAfterUpdate
 
 [Code]
+function OpenProcess(Access: DWORD; Inherit: BOOL; Pid: DWORD): THandle;
+  external 'OpenProcess@kernel32.dll stdcall';
+function WaitForSingleObject(Handle: THandle; Milliseconds: DWORD): DWORD;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function CloseHandle(Handle: THandle): BOOL;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+function OpenAfterUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:AETHEROPEN|0}') = '1';
+end;
+
+// Aether passes its process ID when it starts an update. Wait for it to save
+// and exit. Never close it by force.
+function InitializeSetup: Boolean;
+var
+  Pid: Integer;
+  Handle: THandle;
+  Waited: DWORD;
+begin
+  Result := True;
+  Pid := StrToIntDef(ExpandConstant('{param:AETHERPID|0}'), 0);
+  if Pid <= 0 then Exit;
+  Handle := OpenProcess($00100000, False, Pid);
+  if Handle = 0 then Exit;
+  Waited := WaitForSingleObject(Handle, 120000);
+  CloseHandle(Handle);
+  if Waited = 0 then Exit;
+  Result := False;
+  SuppressibleMsgBox('Aether is still closing, so nothing was changed. ' +
+    'Open Aether and install the update again.', mbError, MB_OK, IDOK);
+end;
+
 // The x64 image engine was linked with MSVC 14.44 and uses OpenMP.
 // Microsoft services this runtime separately. Never fetch or run another
 // installer, and only open the documentation after an explicit request.

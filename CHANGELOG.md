@@ -10,6 +10,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Added
 
+- **Getting started → Updates** finds, downloads and verifies a newer version of your edition. Windows Setup and the Linux portable folder then open the new version for you. On a Mac you drag the app to Applications, and the Debian package needs one terminal command. Aether contacts GitHub only when you ask, or once a day if you turn that on. See [updates](docs/updates.md).
 - In Model library, choose **Context and answer length** for a downloaded chat model. Pick a context of up to 32,768 tokens where the model supports it, and answers of up to 4,096. The defaults stay at 2,048 and 512. Memory estimates, prompt limits, chat history, Committee and the chat speed check follow your choice.
 - Getting started and the command-line version now identify the exact candidate. Windows Setup shows the prerelease version in Installed apps.
 - In Assistant, **Cloud context** lets a cloud model follow up on its own earlier replies in the open chat. It is off by default. When you turn it on, the review shows every earlier message in full before you approve each send. It also works in chats reopened from saved history, except for questions you edited during a cloud review. See [Privacy & keys](docs/privacy.md#earlier-messages-in-assistant).
@@ -22,6 +23,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Fixed
 
+- On Windows, a model download could finish and then be rejected as changed, even though every byte was right. Reading Obsidian notes and importing models used the same faulty comparison. They now compare details Windows reports consistently and still check the contents.
 - In Create studio, a VAE from a different model family is now blocked before rendering, on this device and in ComfyUI. SD and SDXL decoders share the same layout, so a wrong one used to load and could ruin the image without an error. Your prompt and settings stay in place. A VAE whose family is not stated is labeled Unknown and stays usable.
 - If Aether is forced to close while it installs a finished download, the file returns to **Paused downloads** the next time you open the library. Choose **Verify and install** to check it without downloading it again. Before, the model was missing from the library and could not be downloaded again.
 - The managed chat server no longer keeps copies of earlier prompts in RAM. They could use up to 8 GiB beyond the memory estimate.

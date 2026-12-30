@@ -20,6 +20,7 @@ _LABELS = {
     "headlines": "News headlines",
     "lookup": "Model lookup",
     "download": "Model download",
+    "update": "Aether updates",
 }
 
 

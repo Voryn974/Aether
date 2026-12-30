@@ -9,6 +9,7 @@ export const topics = {
     "Choose Tips or press F1 to see steps for the page you are on. Press Escape to close Tips.",
     "Press F6 or Shift+F6 to move between visible panes. Tab moves between controls in a pane.",
     "Use What’s new to read about features, fixes and known issues included with this version.",
+    "Choose Updates to look for a newer version. Aether contacts GitHub only when you ask, or once a day if you turn that on.",
   ],
   chat: [
     "Add a local chat model",

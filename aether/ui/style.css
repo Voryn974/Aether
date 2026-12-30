@@ -1556,3 +1556,23 @@ dialog::backdrop {
 .release-entry li::marker {
   color: var(--accent);
 }
+.updates code {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.updates progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.updates .update-auto {
+  justify-content: flex-start;
+  cursor: pointer;
+}
+#guide.has-update::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--accent);
+}

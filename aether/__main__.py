@@ -8,7 +8,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import RELEASE_VERSION, isolation
+from . import RELEASE_VERSION, isolation, updater
 from .app import Workspace
 
 
@@ -44,7 +44,27 @@ def parse_args(argv=None):
     return args
 
 
+def _alert(message):
+    if sys.stderr is not None:
+        print(message, file=sys.stderr)
+    elif sys.platform == "win32":
+        import ctypes
+
+        ctypes.windll.user32.MessageBoxW(0, message, "Aether", 16)
+
+
 def main(argv=None):
+    result = _session(argv)
+    try:
+        # The workspace, profile and local engines have closed by now.
+        updater.finish()
+    except (OSError, RuntimeError) as exc:
+        _alert(f"The update did not start: {exc}")
+        return 1
+    return result
+
+
+def _session(argv):
     args = parse_args(argv)
     if os.name == "posix":
         os.umask(0o077)
@@ -83,13 +103,7 @@ def main(argv=None):
 
         return run(app, check=args.check)
     except (ImportError, RuntimeError, OSError, ValueError) as exc:
-        message = f"Aether could not start: {exc}"
-        if sys.stderr is not None:
-            print(message, file=sys.stderr)
-        elif sys.platform == "win32":
-            import ctypes
-
-            ctypes.windll.user32.MessageBoxW(0, message, "Aether", 16)
+        _alert(f"Aether could not start: {exc}")
         return 1
     finally:
         if app:

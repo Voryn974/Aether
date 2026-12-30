@@ -15,7 +15,7 @@ from pathlib import Path
 
 from .genio import MIB, GenerationError
 from .image_family import inspect_file, standalone_sd
-from .model_files import UNAVAILABLE_ATTRIBUTES, weights_name
+from .model_files import UNAVAILABLE_ATTRIBUTES, change_time, weights_name
 
 _LIMIT = 2048 * MIB
 _CHECKPOINT_LIMIT = 16 << 30
@@ -105,7 +105,7 @@ def _stamp(info, category):
         or not 8 < info.st_size <= limit
     ):
         raise GenerationError(_invalid(category))
-    return info.st_dev, info.st_ino, info.st_mtime_ns, info.st_ctime_ns, info.st_size
+    return info.st_dev, info.st_ino, info.st_mtime_ns, change_time(info), info.st_size
 
 
 def _local_file(path: Path, category: str) -> None:

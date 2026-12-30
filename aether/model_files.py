@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import stat
 
@@ -27,6 +28,16 @@ MANAGED_NAME = re.compile(r"-[0-9a-f]{16}\.safetensors\Z", re.I)
 # Reserved source in the private index. A Hub repository always has an owner/name.
 LOCAL_SOURCE = "local"
 _COMPONENT = re.compile(r"(?:^|[-._+])(loras?|vae)(?=[-._+]|$)", re.I)
+
+
+def change_time(info: os.stat_result) -> int:
+    """A change marker that compares equal for an open file and its path.
+
+    On Windows os.fstat reports the last change here while os.lstat reports the
+    creation time, so an untouched file looks modified. Callers there rely on
+    the file identity, size, modification time and contents.
+    """
+    return 0 if os.name == "nt" else info.st_ctime_ns
 
 
 def weights_name(name) -> bool:

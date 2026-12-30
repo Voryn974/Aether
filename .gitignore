@@ -53,3 +53,4 @@ core.*
 *.jks
 *.gradle.local
 local.properties
+updates.json
