@@ -1763,7 +1763,8 @@ class ModelHub:
                 # A stop right after hashing still precedes publication. Keep
                 # the staged pair to verify on the next approved attempt.
                 _cancel(cancelled)
-                with stage.publishing():
+                # Another app only holds this briefly while it lists the library.
+                with stage.publishing(wait=2):
                     try:
                         if _regular(self._path(item)) or _regular(self._manifest(model_id)):
                             raise ValueError("A conflicting file appeared during download.")

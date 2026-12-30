@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import tempfile
+import threading
 import unittest
 import urllib.error
 import urllib.request
@@ -370,6 +371,15 @@ class PartialTests(unittest.TestCase):
         target.write_bytes(BODY[:-1])
         other.partials()
         self.assertTrue(target.exists())
+
+    def test_finished_download_waits_for_another_app_listing_the_library(self):
+        self.stage_complete()
+        held = Partial(self.part.parent, self.uid).publishing()
+        held.__enter__()
+        timer = threading.Timer(0.3, held.__exit__, (None, None, None))
+        timer.start()
+        self.addCleanup(timer.join)
+        self.resume_saved(models.ModelHub(self.root))
 
     def test_every_interrupted_publication_is_restored_in_one_listing(self):
         name, body = "second.gguf", GGUF + bytes(4096)

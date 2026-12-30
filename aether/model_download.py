@@ -8,6 +8,7 @@ import json
 import os
 import re
 import stat
+import time
 from pathlib import Path
 
 from .image_components import check_local_folder
@@ -194,13 +195,21 @@ class Partial:
             raise
 
     @contextlib.contextmanager
-    def publishing(self):
+    def publishing(self, wait=0):
         """Keep another app sharing this library from undoing a publication in progress."""
+        deadline = time.monotonic() + wait
         path = self.data.parent / "publish.lock"
         with contextlib.suppress(FileExistsError):
             _open(path, writable=True, create=True).close()
         with _open(path, writable=True) as stream:
-            _lock(stream)
+            while True:
+                try:
+                    _lock(stream)
+                    break
+                except ValueError:
+                    if time.monotonic() >= deadline:
+                        raise
+                    time.sleep(0.05)
             yield
 
     def reclaim(self, target: Path, size: int) -> bool:
