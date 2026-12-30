@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import secrets
+from importlib.util import find_spec
 
 from aether.edition import FULL
 
@@ -156,10 +157,11 @@ def compare(actual, expected):
     assert not changed, f"Record groups changed: {changed}"
 
 
-def record(app, chat, project, question):
+def record(app, chat, project, question, **flags):
     answers = [
         {
             "text": "Sample reply",
+            **flags,
             "source": {"provider": provider, "model": label, "identity": provider + "-fixture"},
         }
         for provider, label in (("ollama", "Studio 3B"), ("lmstudio", "Survey 1B"))
@@ -198,7 +200,9 @@ def populate(app):
 def advance(app, stage, before):
     """Exercise actual writes after the previous documents have been read."""
     current = next(chat for chat in before["chats"] if chat["project"])
-    record(app, current["id"], current["project"], "Review at " + stage)
+    # Older records have no length limit flag. The candidate adds one beside them.
+    flags = {"truncated": True} if stage == "candidate" and find_spec("aether.chat_limits") else {}
+    record(app, current["id"], current["project"], "Review at " + stage, **flags)
     if stage == "studio":
         recipe = {
             "name": "Twilight",
@@ -226,6 +230,7 @@ def advance(app, stage, before):
     updated = next(chat for chat in after["chats"] if chat["id"] == current["id"])
     assert updated["turns"][:-1] == current["turns"]
     assert updated["turns"][-1]["question"] == "Review at " + stage
+    assert all(answer.items() >= flags.items() for answer in updated["turns"][-1]["answers"])
     assert [item for item in after["chats"] if not item["project"]] == [
         item for item in before["chats"] if not item["project"]
     ]
