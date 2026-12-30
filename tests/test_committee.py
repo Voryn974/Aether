@@ -24,7 +24,7 @@ class CommitteeTests(unittest.TestCase):
         self.addCleanup(self.session.close)
         self.api = self.session.dispatch
         self.panel = self.session.committee
-        self.item = SimpleNamespace(kind="chat", category="gguf", size=GIB)
+        self.item = SimpleNamespace(id=IDS[0], kind="chat", category="gguf", size=GIB)
         self.enterContext(
             patch.object(self.session.hub, "_installed", return_value=(self.item, None))
         )
