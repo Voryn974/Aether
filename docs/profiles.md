@@ -23,7 +23,7 @@ Aether starts in **Standard** on a new installation. It keeps chats in memory an
 ## Keep or delete chats
 
 1. In a protected profile open **Profiles**. Check **Save new Assistant conversations**, choose a retention period and select **Apply settings**. The default is off. Turning it on starts with the next typed turn.
-2. Submit a message in Assistant. Completed answers save the visible question, reply text and model attribution. Open a saved chat from the sidebar after unlocking. Live drafts, failed answers and the attachment or reference bodies are omitted. A model may quote part of a reference in its answer.
+2. Submit a message in Assistant. Completed answers save the visible question, reply text and model attribution. For cloud replies, Aether also records whether you approved the question exactly as written, for [Cloud context](privacy.md#earlier-messages-in-assistant). It does not save the edited copy. Open a saved chat from the sidebar after unlocking. Live drafts, failed answers and the attachment or reference bodies are omitted. A model may quote part of a reference in its answer.
 3. Use the delete control next to one conversation, or **Profiles → Erase saved chats** to remove them all from disk. Clear the session or lock to remove open conversations from view.
 4. Turning off saving keeps old records hidden after the next unlock. A shorter retention period immediately prunes older turns. Expiration is checked when opening, reading, saving, changing retention and backing up. It is based on each saved turn. It does not modify a backup you previously saved.
 

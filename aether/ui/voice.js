@@ -14,6 +14,7 @@ import {
   select,
   spacer,
   stack,
+  cutOffNotice,
 } from "./kit.js";
 import { icon } from "./icons.js";
 
@@ -107,8 +108,11 @@ export function initVoice(ctx) {
     const reply = box("voice-reply");
     const transcript = box("voice-turn", question, reply);
     transcript.hidden = true;
+    // Outside the scrolling transcript, so a long reply cannot push it out of view.
+    const cutOff = box("voice-cut-off");
+    cutOff.setAttribute("role", "status");
     const instructions = hint();
-    const live = stack(signal, instructions, transcript);
+    const live = stack(signal, instructions, transcript, cutOff);
     live.hidden = true;
     const root = box(
       "stack voice-panel",
@@ -363,6 +367,7 @@ export function initVoice(ctx) {
       instructions.textContent = "Microphone off · " + context.model;
       question.textContent = text;
       reply.textContent = "";
+      cutOff.replaceChildren();
       transcript.hidden = false;
       try {
         const answer = await ctx.send({
@@ -373,6 +378,7 @@ export function initVoice(ctx) {
         if (!alive(s)) return;
         if (!answer) throw Error("Voice chat stopped. Check the reply in Assistant.");
         reply.textContent = answer;
+        if (s.control.truncated) cutOff.append(cutOffNotice());
         if (speaker.value) {
           report("Reading aloud…");
           s.control = {};

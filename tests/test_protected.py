@@ -95,9 +95,7 @@ class StorageTests(unittest.TestCase):
                 picker.assert_not_called()
 
     def test_check_backup_leaves_picker_locked_and_rechecks_file_on_restore(self):
-        profile = self.folder.create(
-            "Original", self.password, {"notes.json": {"text": "Private"}}
-        )
+        profile = self.folder.create("Original", self.password, {"notes.json": {"text": "Private"}})
         self.addCleanup(profile.close)
         backup = self.path / "portable.aether"
         profile.backup(backup)
@@ -326,6 +324,24 @@ class TranscriptTests(unittest.TestCase):
                 answer = self.app.dispatch("chat-history", {})["chats"][0]["turns"][0]["answers"][0]
                 self.assertIs(answer.get("truncated"), saved)
                 self.app.dispatch("chat-erase", {"confirm": True})
+
+    def test_only_an_exact_cloud_approval_flag_is_kept(self):
+        self.history.configure({"days": 30, "history": True})
+        text = "Approved copy that must not be stored"
+        rows = []
+        for provider, flag in (
+            ("openai", True),
+            ("openai", 1),
+            ("openai", None),
+            ("ollama", True),
+        ):
+            source = {"provider": provider, "identity": "one", "model": "one"}
+            rows.append({"text": "Reply", "source": source, "unedited": flag, "approved": text})
+        self.app.dispatch("chat-record", {**self.data, "turn": {**self.turn, "answers": rows}})
+        chats = self.app.dispatch("chat-history", {})["chats"]
+        answers = chats[0]["turns"][0]["answers"]
+        self.assertEqual([row.get("unedited") for row in answers], [True, None, None, None])
+        self.assertNotIn(text, json.dumps(chats))
 
     def test_project_association_and_deletion(self):
         self.history.configure({"days": 30, "history": True})

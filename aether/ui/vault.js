@@ -22,6 +22,7 @@ import {
   input,
   editArea,
   format,
+  cutOffNotice,
 } from "./kit.js";
 import { initWriting } from "./writing.js";
 import { icon } from "./icons.js";
@@ -502,8 +503,8 @@ export function initVault(ctx) {
         ),
       ].join("\n\n"),
       valid: () => generation === token,
-      finish(text, origin) {
-        answer = { text, origin, titles: notes.map((n) => n.title) };
+      finish(text, origin, cutOff) {
+        answer = { text, origin, cutOff, titles: notes.map((n) => n.title) };
       },
       changed: () => {
         if (active()) renderDetail();
@@ -561,6 +562,7 @@ export function initVault(ctx) {
             }),
           ),
           response,
+          copy.cutOff ? cutOffNotice() : null,
           box(
             "row wrap",
             btn("Save to Obsidian", "book", () => saveNote(copy.text, "Answer about notes")),

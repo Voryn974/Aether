@@ -195,8 +195,10 @@ export function researchJob(ctx, round, current, repaint) {
         icon: role[2],
         fact: step.fact,
         model: model.title,
+        provider: model.provider,
         effort: model.effort,
         text: answer.text,
+        truncated: answer.truncated === true,
         checks: checkReadings(answer.text, round.evidence, plan, scenario),
       });
     }
