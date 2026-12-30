@@ -63,6 +63,7 @@ def _windows(root, output, edition, version, work, compiler, check_install):
     installer = output / (basename + ".exe")
     if installer.exists():
         raise FileExistsError(installer)
+    size = sum(f.stat().st_size for f in root.rglob("*") if f.is_file())
     _run(
         compiler,
         "/Qp",
@@ -71,6 +72,8 @@ def _windows(root, output, edition, version, work, compiler, check_install):
         f"/DDisplayVersion={RELEASE_VERSION}",
         f"/DFilename={basename}",
         f"/DPayload={root}",
+        f"/DPayloadSize={size}",
+        f"/DPayloadText={size / 1e9:.1f} GB",
         f"/DDestination={output}",
         ROOT / "scripts" / "windows.iss",
     )

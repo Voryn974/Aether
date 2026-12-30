@@ -19,6 +19,7 @@ _UNAVAILABLE = "The OS credential store is unavailable or locked. Use a session 
 _ABSENT = "No saved API key was found for this provider and profile."
 _ERROR = "The OS credential store did not complete this operation."
 _PROFILES = re.compile(r"(?:default|[0-9a-f]{32})")
+_ACCOUNT = "Aether/cloud/v1/"
 _PTR = c.c_void_p
 _OUT = c.POINTER(_PTR)
 
@@ -35,6 +36,7 @@ def _function(library, name, result, *arguments):
 
 
 def _windows(action, account, secret):
+    """Returns the secret for "load" and account names, never secrets, for "list"."""
     from ctypes import wintypes as w
 
     class Credential(c.Structure):
@@ -66,6 +68,21 @@ def _windows(action, account, secret):
     elif action == "delete":
         delete = _function(dll, "CredDeleteW", w.BOOL, w.LPCWSTR, w.DWORD, w.DWORD)
         ok = delete(account, generic, 0)
+    elif action == "list":
+        enumerate_ = _function(
+            dll, "CredEnumerateW", w.BOOL, w.LPCWSTR, w.DWORD, w.LPDWORD, c.POINTER(c.POINTER(ref))
+        )
+        free = _function(dll, "CredFree", None, _PTR)
+        count, rows = w.DWORD(), c.POINTER(ref)()
+        ok = enumerate_(account + "*", 0, c.byref(count), c.byref(rows))
+        if ok:
+            try:
+                found = (rows[index].contents for index in range(count.value))
+                return [item.TargetName for item in found if item.Type == generic]
+            finally:
+                free(rows)
+        if c.get_last_error() == 1168:
+            return []
     else:
         read = _function(dll, "CredReadW", w.BOOL, w.LPCWSTR, w.DWORD, w.DWORD, c.POINTER(ref))
         free = _function(dll, "CredFree", None, _PTR)
@@ -111,6 +128,8 @@ def _mac(action, account, secret):
                 if not data.value or not 1 <= length.value <= 2048:
                     raise _StoreError(_ERROR)
                 return c.string_at(data, length.value)
+            if action == "exists":
+                return True
             if action == "delete":
                 status = _function(api, "SecKeychainItemDelete", c.c_int, _PTR)(item)
             else:
@@ -188,6 +207,13 @@ def _linux(action, account, secret):
             ok = clear(schema, *args)
             if error.value or not ok:
                 raise _StoreError(_ERROR if error.value else _ABSENT)
+        elif action == "exists":
+            # Matches attributes only. It neither unlocks the keyring nor loads a secret.
+            search = _function(api, "secret_password_search_sync", _PTR, _PTR, c.c_int, _PTR, _OUT)
+            rows = search(schema, 0, *args)
+            if error.value or not rows:
+                raise _StoreError(_ERROR if error.value else _ABSENT)
+            return True
         else:
             read = _function(api, "secret_password_lookup_sync", _PTR, _PTR, _PTR, _OUT)
             value = read(schema, *args)
@@ -225,7 +251,7 @@ class CredentialStore:
             or action not in ("load", "save", "delete")
         ):
             raise _StoreError(_ERROR)
-        account = "Aether/cloud/v1/" + profile + "/" + provider
+        account = _ACCOUNT + profile + "/" + provider
         secret = (
             c.create_string_buffer(key_value(key).encode("ascii")) if action == "save" else None
         )
@@ -241,3 +267,35 @@ class CredentialStore:
         finally:
             if secret is not None:
                 c.memset(secret, 0, c.sizeof(secret))
+
+    def saved(self, profiles):
+        """List (profile, provider) pairs with a saved key. No secret is returned.
+
+        Windows can list them all. Elsewhere, only the given profiles are checked.
+        """
+        if not self._call:
+            return []
+        if sys.platform == "win32":
+            try:
+                names = self._call("list", _ACCOUNT, None)
+            except Exception:
+                raise _StoreError(_ERROR) from None
+            pairs = {tuple(name.removeprefix(_ACCOUNT).split("/", 1)) for name in names}
+            return sorted(
+                pair
+                for pair in pairs
+                if len(pair) == 2 and _PROFILES.fullmatch(pair[0]) and pair[1] in CLOUD_HOSTS
+            )
+        found = []
+        for profile in profiles:
+            for provider in CLOUD_HOSTS:
+                try:
+                    self._call("exists", _ACCOUNT + profile + "/" + provider, None)
+                except _StoreError as error:
+                    if str(error) != _ABSENT:
+                        raise
+                except Exception:
+                    raise _StoreError(_ERROR) from None
+                else:
+                    found.append((profile, provider))
+        return found
