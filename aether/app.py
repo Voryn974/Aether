@@ -19,7 +19,7 @@ from . import (
 from .appearance import DEFAULTS, THEME_DEFAULTS, AppearanceStore, portable_theme
 from .chat_history import ChatHistory
 from .committee import Committee
-from .credential_store import CredentialStore
+from .credential_store import CredentialStore, KeyNotSaved, KeySettings
 from .edition import FULL
 from .groups import ModelGroups
 from .image_inputs import ImageInputs
@@ -75,8 +75,12 @@ class Workspace:
         self.keys = {}
         self.reviews = CloudReviews()
         self.credentials = CredentialStore()
+        # Whether to keep keys is one choice for the device, not for a profile.
+        self.key_settings = KeySettings(self.data_root)
+        self.keep_keys = self.key_settings.read()["keep"]
         self._credential_busy = False
         self._credential_epoch = 0
+        self._cloud_epoch = 0
         self.providers = {
             "diffusion": {
                 "id": "diffusion",
@@ -173,6 +177,7 @@ class Workspace:
             "keys": list(self.keys),
             "features": self.reviews.features(),
             "credentialStore": "" if self.isolated else self.credentials.name,
+            "keepKeys": self.keep_keys,
             "cloudHosts": generation.CLOUD_HOSTS.copy(),
             "providers": list(self.providers.values()),
             "running": self.hub.running(),
@@ -190,6 +195,7 @@ class Workspace:
             raise ValueError("External access is locked for this launch.")
         if not cloud:
             self._credential_epoch += 1
+            self._cloud_epoch += 1
             self.reviews.invalidate()
             self.keys.clear()
             for uid in self._defaults:
@@ -250,11 +256,21 @@ class Workspace:
             key = self.keys.get(provider) if action == "save" else None
             if action == "save" and not key:
                 raise ValueError("Add a session key first.")
+            # Forget the connected key first. It must not stay in use because the
+            # OS store is locked or never held a copy.
+            connected = action == "delete" and provider in self.keys
+            if connected:
+                self._key({"provider": provider, "key": ""})
             profile = getattr(self, "profile_id", "default")
             epoch = self._credential_epoch
             self._credential_busy = True
         try:
-            result = self.credentials.perform(action, profile, provider, key)
+            try:
+                result = self.credentials.perform(action, profile, provider, key)
+            except KeyNotSaved:
+                if not connected:
+                    raise
+                result = None
             with self.lock:
                 if (
                     self.closed
@@ -266,8 +282,6 @@ class Workspace:
                     )
                 if action == "load":
                     self._key({"provider": provider, "key": key_value(result)})
-                elif action == "delete" and provider in self.keys:
-                    self._key({"provider": provider, "key": ""})
                 self._audit(
                     self.providers[provider]["name"],
                     {
@@ -280,6 +294,67 @@ class Workspace:
         finally:
             with self.lock:
                 self._credential_busy = False
+
+    def _connect_saved(self, p):
+        """Reconnect kept keys after the user turns on Cloud APIs. Never on startup.
+
+        As in _credential, a native prompt must not hold the workspace lock.
+        """
+        with self.lock:
+            if p:
+                raise ValueError("Unexpected saved key options.")
+            if self.closed or self.isolated or self.locked or not self.cloud:
+                raise ValueError("Enable cloud access first.")
+            result = {"connected": [], "failed": []}
+            if not self.keep_keys or not self.credentials.name:
+                return result
+            if self._credential_busy:
+                raise ValueError("Complete the open credential request first.")
+            profile, epoch = self.profile_id, self._cloud_epoch
+            self._credential_busy = True
+
+        def current():
+            return (
+                not self.closed
+                and self.keep_keys
+                and epoch == self._cloud_epoch
+                and profile == self.profile_id
+            )
+
+        try:
+            for provider in generation.CLOUD_HOSTS:
+                with self.lock:
+                    if not current():
+                        break
+                    if provider in self.keys:
+                        continue
+                    name = self.providers[provider]["name"]
+                try:
+                    key = self.credentials.perform("load", profile, provider)
+                except KeyNotSaved:
+                    continue
+                except RuntimeError:
+                    # One damaged or refused entry must not hide the others.
+                    result["failed"].append(name)
+                    continue
+                with self.lock:
+                    # Cloud access may have been turned off, or a new key entered,
+                    # while the OS was asking the user to unlock its store.
+                    if not current():
+                        break
+                    if provider not in self.keys:
+                        self._key({"provider": provider, "key": key})
+                        self._audit(name, "Saved key connected")
+                        result["connected"].append(name)
+            return result
+        finally:
+            with self.lock:
+                self._credential_busy = False
+
+    def _keep_keys(self, p):
+        self.keep_keys = self.key_settings.save(p)["keep"]
+        self._audit("Aether", "Keep keys " + ("on" if self.keep_keys else "off"))
+        return self._state()
 
     def _generate(self, p, *, comfy_desktop=False):
         provider = field(p, "provider")
@@ -345,7 +420,7 @@ class Workspace:
             if p.get("confirm") != provider:
                 raise ValueError("Confirm this cloud request before sending.")
             if provider not in self.keys:
-                raise ValueError("Add a session key in Privacy before continuing.")
+                raise ValueError("Add an API key in Privacy & keys before continuing.")
             if mode == "chat" and opts.get("effort", "default") != "default":
                 effort = opts.get("effort")
                 if not isinstance(effort, str) or effort not in info.get("effort", {}).get(
@@ -694,6 +769,8 @@ class Workspace:
             raise ValueError("Session ended.")
         if action == "credential":
             return self._credential(p)
+        if action == "credential-connect":
+            return self._connect_saved(p)
         # Bind this request to one endpoint. A later UI change cannot reroute an active job.
         comfy_desktop = False
         if "comfyDesktop" in p:
@@ -915,6 +992,8 @@ class Workspace:
                 return {}
             if action == "key":
                 return self._key(p)
+            if action == "key-keep":
+                return self._keep_keys(p)
             if action in ("cloud-model-add", "cloud-model-reset", "cloud-model-list"):
                 return self._models(action, p)
             if action == "chat-check":

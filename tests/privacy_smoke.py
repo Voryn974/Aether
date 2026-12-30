@@ -7,6 +7,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from aether import generation
+from aether.app import Workspace
+from aether.credential_store import KeyNotSaved
 from tests.desktop_case import desktop_case, hold_reply
 from tests.inbox_smoke import request, select
 from tests.test_cloud_models import REPLIES, reply
@@ -159,6 +161,130 @@ def permission_focus(ui):
     assert not ui.app.keys
 
 
+def kept_keys(ui, saved, calls, credential):
+    """A key added once returns after every reset until the user deletes it."""
+    click, wait, js = ui.click, ui.wait, ui.js
+    cloud = "[data-permission=cloud]"
+    first, second = "synthetic-kept-value", "synthetic-second-value"
+    records = {f"Aether/cloud/v1/default/{name}": name for name in ("openai", "anthropic")}
+
+    def cloud_on():
+        click(cloud)
+        click("#dialogactions .primary")
+        wait("document.querySelector('[data-permission=cloud]').ariaChecked === 'true'")
+
+    def cloud_off():
+        click(cloud)
+        wait("document.querySelector('[data-permission=cloud]').ariaChecked === 'false'")
+        assert not ui.app.keys
+
+    # A key connected while the switch was off is saved when it turns on.
+    ui.write(".keyrow input", first)
+    click(".keyrow button")
+    wait("document.querySelector('#toast').textContent.includes('for this session')")
+    assert not saved
+    calls.clear()
+    click("#keep-keys")
+    wait("!document.querySelector('#keep-keys').hasAttribute('aria-busy')")
+    wait("document.querySelector('#keep-keys').ariaChecked === 'true'")
+    assert calls == ["save"] and list(saved.values()) == [first.encode()]
+
+    # Add key now saves by itself.
+    ui.write("[aria-label*='Claude'][type=password]", second)
+    js("document.querySelectorAll('.keyrow button.secondary')[1].click()")
+    wait("document.querySelector('#toast').textContent.includes('Key saved in')")
+    assert {records[account]: value for account, value in saved.items()} == {
+        "openai": first.encode(),
+        "anthropic": second.encode(),
+    }
+    js("document.querySelector('#provider-keys').scrollIntoView()")
+    ui.capture("kept-keys")
+
+    # Off and on again, with a partly typed key left alone.
+    cloud_off()
+    cloud_on()
+    wait("document.querySelector('#toast').textContent.includes('Saved keys connected')")
+    assert ui.app.keys == {"openai": first, "anthropic": second}
+    wait("document.querySelectorAll('.keyrow button.icon').length === 2")
+
+    # Inactivity turns access off. It never touches the saved copies.
+    assert ui.app.reset_permissions()
+    js("window.dispatchEvent(new Event('aether-expired'))")
+    wait("document.querySelector('[data-permission=cloud]').ariaChecked === 'false'")
+    assert not ui.app.keys and len(saved) == 2
+
+    # A new process opens with access off and reconnects only after consent.
+    again = Workspace(ui.app.hub.root, data_root=ui.app.data_root)
+    try:
+        again.credentials.name, again.credentials._call = "Simulated", credential
+        calls.clear()
+        assert again.keep_keys and not again.cloud and not again.keys and not calls
+        again.dispatch("privacy", {"cloud": True})
+        again.dispatch("credential-connect", {})
+        assert again.keys == {"openai": first, "anthropic": second}
+    finally:
+        again.close()
+
+    # A slow OS prompt keeps the page usable. A key typed meanwhile wins.
+    started, release = threading.Event(), threading.Event()
+
+    def slow(action, account, secret):
+        if action == "load" and account.endswith("/openai"):
+            started.set()
+            assert release.wait(15)
+        return credential(action, account, secret)
+
+    ui.app.credentials._call = slow
+    try:
+        cloud_on()
+        ui.wait_event(started)
+        ui.write(".keyrow input", "synthetic-newer-value")
+        click(".keyrow button")
+        wait("document.querySelector('.keyrow input').placeholder === 'Key added'")
+    finally:
+        release.set()
+    wait("document.querySelector('#toast').textContent.includes('Key saved in')")
+    assert ui.app.keys == {"openai": "synthetic-newer-value", "anthropic": second}
+    assert b"synthetic-newer-value" in saved.values()
+
+    # A refused prompt explains itself and leaves the session usable.
+    def refuse(action, account, secret):
+        raise OSError("synthetic failure")
+
+    ui.app.credentials._call = refuse
+    ui.write(".keyrow input", "synthetic-unsaved-value")
+    click(".keyrow button")
+    wait("document.querySelector('#toast').textContent.includes('for this session only')")
+    assert ui.app.keys["openai"] == "synthetic-unsaved-value"
+    cloud_off()
+    cloud_on()
+    wait("document.querySelector('#toast').textContent.includes('Could not load the saved key')")
+    assert not ui.app.keys
+    ui.app.credentials._call = credential
+    cloud_off()
+    cloud_on()
+    wait("document.querySelectorAll('.keyrow button.icon').length === 2")
+
+    # Removing a kept key asks first, then deletes the saved copy too.
+    js("document.querySelector('.keyrow button.icon').focus()")
+    click("#privacyPage [aria-label='Delete saved key']")
+    click("#dialogactions .secondary")
+    assert len(saved) == 2 and "openai" in ui.app.keys
+    click("#privacyPage [aria-label='Delete saved key']")
+    click("#dialogactions .danger")
+    wait("document.querySelectorAll('.keyrow button.icon').length === 1")
+    wait("document.activeElement === document.querySelector('.keyrow input')")
+    assert [records[account] for account in saved] == ["anthropic"]
+    cloud_off()
+    cloud_on()
+    wait("document.querySelectorAll('.keyrow button.icon').length === 1")
+    assert ui.app.keys == {"anthropic": second}
+    for path in ui.root.rglob("*"):
+        if path.is_file():
+            data = path.read_bytes()
+            assert not any(value.encode() in data for value in (first, second))
+
+
 def exercise(ui):
     from PySide6.QtTest import QTest
 
@@ -171,6 +297,8 @@ def exercise(ui):
         if action == "save":
             saved[account] = secret.value
         if action == "load":
+            if account not in saved:
+                raise KeyNotSaved()
             return saved[account]
         if action == "delete":
             del saved[account]
@@ -182,6 +310,13 @@ def exercise(ui):
         click("#rail [data-screen=chat]")
     click("#privacy")
     permission_focus(ui)
+    # Turning Cloud APIs on looks for kept keys. This run starts with none.
+    assert set(calls) == {"load"} and not ui.app.keys
+    assert js("document.querySelector('#keep-keys').ariaChecked === 'true'")
+    # With the switch off, saving and loading stay separate, explicit steps.
+    click("#keep-keys")
+    wait("document.querySelector('#keep-keys').ariaChecked === 'false'")
+    calls.clear()
     write(".keyrow input", synthetic)
     js("document.querySelectorAll('.keyrow input')[1].value = 'unsent-second-provider'")
     js("document.querySelector('.keyrow button').focus()")
@@ -319,6 +454,7 @@ def exercise(ui):
     wait("!document.querySelector('#cloud-options-openai')")
     assert calls == ["save", "load", "delete"]
     assert not saved and not ui.app.keys
+    kept_keys(ui, saved, calls, credential)
 
 
 if __name__ == "__main__":

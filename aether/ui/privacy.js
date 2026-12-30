@@ -118,7 +118,7 @@ export function deviceKeys(ctx, provider, refresh) {
       "Save this key in " + store + "?",
       "Replace any saved " +
         name +
-        " key for this profile. It stays in your OS account after Aether closes or you clear this session. Aether never reloads it automatically.",
+        " key for this profile. It stays in your OS account after Aether closes or you clear this session.",
       "Key saved in " + store,
     ],
     load: [
@@ -178,7 +178,7 @@ export function deviceKeys(ctx, provider, refresh) {
     make("summary", "", name + " · " + store),
     stack(
       hint(
-        "Optional. Save a copy of your session key or load a previous one. Aether checks the store only when you request it.",
+        "Manage the saved key for this profile. Aether never displays it. Deleting it here does not revoke it with the provider.",
       ),
       actions,
     ),

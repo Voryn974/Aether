@@ -6,7 +6,7 @@ Both editions start with external access off. Open **Privacy & keys** from the s
 
 Use **F6** or **Shift+F6** to move between panes. **Tab** moves between controls. Press **Space** to change a switch and **Escape** to cancel a review. After confirming, listen for the switch state or check the access indicator. Aether ignores repeat activations while it saves the change. If the response is interrupted, it asks the desktop service for the current setting.
 
-Editing a different permission leaves unrelated key fields and expanded sections open. Turning Cloud APIs off clears the provider fields and session keys. Leaving the page discards unsubmitted keys. Permission reviews close when the session’s external access expires.
+Editing a different permission leaves unrelated key fields and expanded sections open. Turning Cloud APIs off clears the provider fields and disconnects your keys. Leaving the page discards unsubmitted keys. Permission reviews close when the session’s external access expires.
 
 ## Choose what can leave the app
 
@@ -21,28 +21,36 @@ Expand **Cloud access by feature**. Choose **Block** for any feature that should
 
 Moving a draft between tools stays local. If you then request a cloud response, the destination tool's permission applies. For example, a draft moved from Inbox to Committee uses the Committee permission when you submit it.
 
-**Ask first** restores the review step. It never enables Cloud APIs on its own. These choices last for the current workspace session. Turning Cloud APIs off clears the active keys and cancels cloud requests. A cancellation cannot recall text already sent or reverse provider charges.
+**Ask first** restores the review step. It never enables Cloud APIs on its own. These choices last for the current workspace session. Turning Cloud APIs off disconnects the active keys and cancels cloud requests. Saved keys stay in your OS account. A cancellation cannot recall text already sent or reverse provider charges.
 
 **Aether updates** are not one of these switches. Aether contacts GitHub when you choose **Check now**, or once a day if you turn that on under **Updates**. **Lock for session** blocks it. See [updates](updates.md#when-aether-contacts-github).
 
 ## Connect a provider
 
 1. Turn on **Cloud APIs** and confirm. Enter your own provider API key in the matching password field.
-2. Choose **Add key**. This connects the key for this session only. To disconnect just that provider, use **Remove session key** beside its field.
+2. Choose **Add key**. Where a supported OS credential store is available, Aether also saves the key there until you delete it. To remove one provider’s key, use the delete button beside its field.
 3. Expand its chat models to choose a built-in suggestion, add a model ID or approve a provider lookup. See [cloud model choices and effort](cloud-models.md).
 4. Choose your model in the feature you want to use. Check the recipients, settings and text before approving.
 
-### Optional OS credential storage
+### Keep keys on this device
 
-If the app detects a supported system store, expand the provider’s entry for that store. The options are Windows Credential Manager, macOS Keychain and Linux Secret Service. Linux needs the system `libsecret-1` library, a local D-Bus session and an available Secret Service keyring.
+**Keep keys on this device** is on by default when Aether detects a supported system store. Adding a key saves it in that store, on this computer only. The next time you turn on **Cloud APIs**, Aether reconnects your saved keys. This works after a restart, an update, **Clear session**, a profile lock or 30 minutes without interaction. A saved key stays until you delete it.
+
+- Aether still starts with Cloud APIs off. It reads the store only after you turn the switch on or choose **Load saved key**, and every request still needs your approval.
+- Turn **Keep keys on this device** off to use new keys for one session only. This applies to every profile on the computer. Keys you saved earlier stay in the store and stop reconnecting until you turn the switch on again. Turning it on also saves the keys that are connected at that moment.
+- Turn it off before adding a key on a shared OS account.
+
+### Manage a saved key
+
+Expand the provider’s entry for the store. The supported stores are Windows Credential Manager, macOS Keychain and Linux Secret Service. Linux needs the system `libsecret-1` library, a local D-Bus session and an available Secret Service keyring.
 
 - **Save a copy** writes the connected key to the OS store. Confirm replacement of any saved copy for this provider and profile.
-- **Load saved key** connects the saved copy for this session after confirmation. Aether never loads a saved key on startup or displays its value. The OS may also request permission or an unlock.
-- **Delete saved key** removes the saved copy and disconnects the current session key for this provider. You can delete a saved copy with Cloud APIs off. To revoke the key itself, use the provider’s account controls.
+- **Load saved key** connects the saved copy for this session after confirmation. Use it if a saved key could not reconnect. Aether never displays its value. The OS may also request permission or an unlock. macOS can ask again after an Aether update.
+- **Delete saved key**, or the delete button beside the key field, removes the saved copy and disconnects the current session key for this provider. You can delete a saved copy with Cloud APIs off. To revoke the key itself, use the provider’s account controls.
 
 Aether uses the active profile’s identifier and provider to select the OS record. The OS account controls access. Other software running under that account may also have access. Saved copies survive **Clear session**, external permission lock and app restarts. Delete them before discarding a profile or uninstalling. These controls are for AI provider keys only. Inbox tokens stay in memory.
 
-If a store is unavailable, locked or fails, use a session key. Aether has no plaintext file fallback. A failed load does not silently connect another provider.
+If a store is unavailable, locked or fails, the key works for the current session only and Aether says so. This includes Linux desktops without a keyring. Aether has no plaintext file fallback. A failed load does not silently connect another provider.
 
 ## Review and redact a prompt
 

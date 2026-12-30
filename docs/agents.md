@@ -6,7 +6,7 @@ Open **Agents** in the assistant sidebar. In the Full edition, enter the assista
 
 ## Try a two-role draft
 
-1. Select **Planner** and choose a provider and model. Choose a downloaded GGUF directly, start and test it first in **Model library**, or scan a running local service. Cloud providers require cloud access and a session key. Choose **Manage models in Privacy & keys** to add an eligible cloud chat model ID.
+1. Select **Planner** and choose a provider and model. Choose a downloaded GGUF directly, start and test it first in **Model library**, or scan a running local service. Cloud providers require cloud access and an API key. Choose **Manage models in Privacy & keys** to add an eligible cloud chat model ID.
 2. Enter a task, such as “Propose an outline for a neighborhood newsletter.” Expand **Review exact prompt** to see the name, instructions and task together. Choose **Generate draft**.
 3. Select part of the answer and choose **Hand off**. With no selection the entire visible answer appears for review. Choose **Reviewer**, edit the text, then select **Add to prompt**. This appends to the receiver's existing task and draws a directional link. You can edit it again before generating.
 4. Choose a model for the reviewer, add a question and review the prompt. Each cloud generation asks for separate confirmation with the exact text and destination. A handoff does not contact a model.

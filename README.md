@@ -36,7 +36,7 @@ For contributors, the [build guide](docs/build.md) explains how to run from sour
 
 - **Move by keyboard.** Press **F6** to move between panes and **Shift+F6** to go back. In [Assistant](docs/quick.md#move-between-panes), move between the conversation and your message without tabbing through every reply.
 - **Review agent drafts.** In [Agents](docs/agents.md), keep reading the task as a draft finishes. Choose **Read draft** when you are ready.
-- **Review permissions.** In [Privacy & keys](docs/privacy.md), change a switch without losing another field you were editing. Turning Cloud APIs off still clears session keys.
+- **Review permissions.** In [Privacy & keys](docs/privacy.md), change a switch without losing another field you were editing. Turning Cloud APIs off disconnects your keys. Keys you keep on this device reconnect when you turn it on again.
 - **Check recovery.** Use a separate test profile for the candidate. Keep a backup from before you upgraded. [Check the file](docs/profiles.md) and try a restore into a fresh profile before relying on it.
 
 ## Keep your work together
@@ -608,7 +608,7 @@ See the [Studio walkthrough](docs/studio.md), [queue and gallery](docs/studio.md
 1. Enable only what you need. Cloud APIs, downloads, Inbox connections and market data have separate switches.
 2. In Cloud access by feature, choose Block to keep a feature local. Ask first still requires your approval.
 3. You can change a switch without leaving the keyboard. Press Space to toggle it and Escape to cancel a review.
-4. Add key connects for this session. Where available, expand the OS store under a provider to save, load or delete a key for this profile.
+4. Keep keys on this device saves each key in your OS credential store and reconnects it when you turn on Cloud APIs. Delete a key with the button beside its field.
 5. Open Request monitor to see which hosts Aether tried to contact. Lock for session blocks new external requests until restart. Use OS isolation to restrict separate services too.
 6. Save your work before choosing Clear session. Standard loses its projects and chats. The last page you choose while clearing opens when the reset finishes.
 7. To check a backup without opening a profile, use Restore on the lock screen. Enter the backup password and choose Check backup.
@@ -776,7 +776,7 @@ Choose up to six notes to ask a question. The crystal control in Assistant and *
 
 Open **[Custom instructions](docs/instructions.md)** once. Choose **Professional** and **No emojis** or write your own rules. After saving, every eligible text request gets your style automatically. Switch off **Apply to cloud models too** for local-only preferences.
 
-For cloud use, enable **Cloud APIs** under [Privacy & keys](docs/privacy.md) and enter your own session key. You can save a copy in a supported OS credential store, block cloud use by feature, edit a prompt before sending and check recent destinations. Use **Refresh from provider** or add a documented API model ID. [Reasoning effort](docs/cloud-models.md) appears where the selected model supports it. Provider access and billing are separate from consumer subscriptions. Review prompts and destinations before approving a request. Market research also offers a one-round approval for future evidence and AI handoffs.
+For cloud use, enable **Cloud APIs** under [Privacy & keys](docs/privacy.md) and enter your own key. Aether keeps it in a supported OS credential store until you delete it, unless you turn off **Keep keys on this device**. You can also block cloud use by feature, edit a prompt before sending and check recent destinations. Use **Refresh from provider** or add a documented API model ID. [Reasoning effort](docs/cloud-models.md) appears where the selected model supports it. Provider access and billing are separate from consumer subscriptions. Review prompts and destinations before approving a request. Market research also offers a one-round approval for future evidence and AI handoffs.
 
 | Tool | How to use it |
 | --- | --- |
