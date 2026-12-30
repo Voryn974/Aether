@@ -311,7 +311,8 @@ class TranscriptTests(unittest.TestCase):
         self.assertFalse(self.app.dispatch("chat-history", {"summary": True})["chats"])
         self.history.configure({"days": 30, "history": False})
         self.assertEqual(
-            self.app.dispatch("chat-history", {}), {"count": 1, "enabled": False, "chats": []}
+            self.app.dispatch("chat-history", {}),
+            {"count": 1, "unreadable": 0, "enabled": False, "chats": []},
         )
         self.app.dispatch("chat-erase", {"confirm": True})
         self.assertEqual(self.app.dispatch("chat-history", {})["count"], 0)

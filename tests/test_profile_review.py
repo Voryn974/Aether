@@ -102,6 +102,89 @@ class ProfileReview(unittest.TestCase):
                 self.assertEqual(self.session.status()["options"]["days"], 30)
                 self.assertEqual(self.session.app.dispatch("chat-history", {})["count"], 1)
 
+    def add_unreadable(self):
+        """Store one chat from a provider this version lacks, plus one damaged record."""
+        store = self.session.app.profile_store
+        source = {"provider": "retired", "model": "m", "identity": "m", "extra": "kept"}
+        turns = [
+            {
+                "id": f"{n:032x}",
+                "question": f"Older question {n}",
+                "answers": [{"source": source, "text": "Older answer"}],
+                "time": START + seconds,
+            }
+            for n, seconds in ((8, 0), (9, 5 * DAY))
+        ]
+        unknown = {"id": "c" * 32, "project": "", "turns": turns, "future": {"field": 1}}
+        damaged = {"id": "d" * 32, "turns": "unexpected"}
+        chats = store.read("chat-history.json")["chats"]
+        store.write("chat-history.json", {"chats": [unknown, *chats, damaged]})
+        return unknown, damaged
+
+    def stored(self):
+        document = self.session.app.profile_store.read("chat-history.json")
+        return {row["id"]: row for row in document["chats"]} if document else {}
+
+    def test_unreadable_chats_stay_intact_and_never_block_the_profile(self):
+        uid = self.create()
+        with at(5 * DAY):
+            self.retention(30)
+            self.record(1)
+            unknown, damaged = self.add_unreadable()
+            before = self.stored()
+            self.open(uid)
+            result = self.session.app.dispatch("chat-history", {})
+            self.assertEqual([chat["id"] for chat in result["chats"]], ["a" * 32])
+            self.assertEqual((result["count"], result["unreadable"]), (3, 2))
+            self.assertEqual(self.stored(), before)
+
+            # Every operation that rewrites the history carries them along.
+            chat = "a" * 32
+            self.record(2)
+            self.session.app.dispatch(
+                "chat-associate", {"confirm": True, "projects": {chat: "e" * 32}}
+            )
+            self.retention(90)
+            history = self.session.app.history
+            with history.project_rows() as rows:
+                history.save_project("sample.json", {}, rows)
+            self.session.app.dispatch("chat-forget", {"confirm": True, "id": chat})
+            self.assertEqual(self.stored(), {"c" * 32: unknown, "d" * 32: damaged})
+
+            backup = self.root / "copy.aether"
+            self.action("backup", chosen=backup)
+            self.session.lock()
+            self.action("restore", chosen=backup, label="Restored", password=self.password)
+            self.assertEqual(self.stored(), {"c" * 32: unknown, "d" * 32: damaged})
+
+            # A version that knows the provider shows the chat again.
+            app = self.session.app
+            app.providers["retired"] = {**app.providers["ollama"], "name": "Retired"}
+            result = app.dispatch("chat-history", {})
+            self.assertEqual([chat["id"] for chat in result["chats"]], ["c" * 32])
+            self.assertEqual(len(result["chats"][0]["turns"]), 2)
+            self.assertEqual(result["unreadable"], 1)
+
+    def test_retention_limits_and_erase_include_unreadable_chats(self):
+        uid = self.create()
+        with at(5 * DAY):
+            self.retention(30)
+            self.record(1)
+            unknown, damaged = self.add_unreadable()
+            with patch("aether.chat_history._MAX_SAVED_BYTES", 600), self.assertRaises(ValueError):
+                self.record(2)
+            self.retention(1)
+            self.open(uid)
+            kept = {**unknown, "turns": unknown["turns"][1:]}
+            self.assertEqual(self.stored()["c" * 32], kept)
+        with at(7 * DAY):
+            self.open(uid)
+            # Only the record without readable dates outlives its retention.
+            self.assertEqual(self.stored(), {"d" * 32: damaged})
+            self.session.app.dispatch("chat-erase", {"confirm": True})
+            self.assertEqual(self.stored(), {})
+            self.assertEqual(self.session.app.dispatch("chat-history", {})["count"], 0)
+
     def test_standard_name_is_reserved_for_the_unprotected_workspace(self):
         with self.assertRaises(ValueError):
             self.create("  StAnDaRd ")

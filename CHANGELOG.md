@@ -16,6 +16,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Fixed
 
+- A saved chat that this version cannot read, such as one from an unknown provider, no longer stops its protected profile from opening. The chat’s data stays in the profile, and **Profiles** shows how many chats are affected.
 - In Assistant, choosing a replacement attachment immediately retires the previous file. Sending waits for the new file to finish loading. A failed or canceled read leaves the message editable.
 
 ### Known issues
