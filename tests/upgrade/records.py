@@ -121,6 +121,8 @@ def snapshot(app, *, protected):
     assert status["full"] == FULL and status["locked"] and status["isolated"]
     assert not any(status.get(key) for key in ("keys", "cloud", "downloads", "markets", "inbox"))
     result = {key: app.dispatch(key, {}) for key in ("instructions", "committee-groups", "paper")}
+    # Compare the saved trades. Later releases also reply with a revision of them.
+    result["paper"] = {"entries": result["paper"]["entries"]}
     result["appearance"] = app.dispatch("appearance", {})["preferences"]
     if FULL:
         planner = app.dispatch("planner", WINDOW)
