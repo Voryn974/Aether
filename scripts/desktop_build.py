@@ -45,6 +45,7 @@ def check_path(path: PurePosixPath) -> None:
             "appearance.json",
             "instructions.json",
             "menu.json",
+            "menu.lock",
             "paper-journal.json",
             "paper-journal.lock",
             "committees.json",

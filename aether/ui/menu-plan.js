@@ -16,15 +16,6 @@ export function arrange(defaults, saved) {
   return items;
 }
 
-export function move(items, id, to) {
-  const from = items.findIndex((item) => item.id === id);
-  if (from < 0) return items;
-  const next = items.slice();
-  const [item] = next.splice(from, 1);
-  next.splice(Math.max(0, Math.min(next.length, to)), 0, item);
-  return next;
-}
-
 const same = (a, b) =>
   a.length === b.length && a.every((item, i) => item.id === b[i].id && item.hidden === b[i].hidden);
 

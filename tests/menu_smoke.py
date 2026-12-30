@@ -8,6 +8,8 @@ from unittest.mock import patch
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 
+from aether.menu import MenuStore
+
 from .desktop_case import desktop_case
 
 ASSISTANT = "#sidebar nav[data-menu=assistant]"
@@ -51,7 +53,14 @@ def reopen(ui):
     ui.wait("document.documentElement?.dataset.ready==='yes'", 45)
 
 
-def drag(ui, source, target):
+def edit(ui, button="#customize-menu"):
+    """Wait out the previous dialog, whose rows stay until its close event."""
+    ui.wait("!document.querySelector('.menu-items')")
+    ui.click(button)
+    ui.wait("document.querySelector('#dialog[open] .menu-items')")
+
+
+def drag(ui, source, target, cancel=False):
     """Use real pointer events, so losing the pointer mid-drag would fail here."""
 
     def middle(item, part):
@@ -70,6 +79,9 @@ def drag(ui, source, target):
         QTest.mouseMove(view, start + (end - start) * step / 8)
         QTest.qWait(40)
     ui.wait("document.querySelector('.menu-item.dragging')")
+    if cancel:
+        QTest.keyClick(view, Qt.Key_Escape)
+        ui.wait("!document.querySelector('#dialog[open]')")
     QTest.mouseRelease(view, Qt.LeftButton, Qt.NoModifier, end)
     ui.wait("!document.querySelector('.menu-item.dragging')")
 
@@ -77,8 +89,7 @@ def drag(ui, source, target):
 def assistant_menu(ui):
     standard = shown(ui, ASSISTANT)
     assert standard[:3] == ["chat", "projects", "committee"], standard
-    ui.click("#customize-menu")
-    ui.wait("document.querySelector('#dialog[open] .menu-items')")
+    edit(ui)
     assert rows(ui) == standard
     assert ui.js("document.querySelector('.menu-item[data-item=chat] .switch').disabled")
 
@@ -110,11 +121,41 @@ def assistant_menu(ui):
     saved(ui, {"assistant": {"order": rows(ui), "hidden": ["market"]}})
 
     # A failed save puts the menu back and says so.
-    with patch.object(ui.app.menu, "save", side_effect=ValueError("The disk is full.")):
+    with patch.object(ui.app.menu, "change", side_effect=ValueError("The disk is full.")):
         ui.click(".menu-item[data-item=agents] .switch")
         ui.wait("document.querySelector('#dialog-status').textContent==='The disk is full.'")
     ui.wait("document.querySelector('.menu-item[data-item=agents] .switch.enabled')")
     assert shown(ui, ASSISTANT) == expected
+
+    # Escape during a drag abandons it.
+    before = rows(ui)
+    drag(ui, "library", "chat", cancel=True)
+    edit(ui)
+    assert rows(ui) == before and shown(ui, ASSISTANT) == expected
+    ui.by_text("Done")
+
+    # Another window's change shows up when the editor opens, and survives a save here.
+    other = {"order": ["studio", "chat"], "hidden": ["studio"]}
+    MenuStore(ui.root / "profile").change({"group": "tools", "menu": other})
+    edit(ui)
+    ui.click(".menu-item[data-item=agents] .switch")
+    ui.wait(f"!document.querySelector('{ASSISTANT} [data-screen=agents]').offsetWidth")
+    ui.click(".menu-item[data-item=agents] .switch")
+    saved(ui, {"tools": other, "assistant": {"order": before, "hidden": ["market"]}})
+    ui.by_text("Done")
+    MenuStore(ui.root / "profile").change({"group": "tools", "menu": None})
+
+    # A failed load shows the standard menu, but editing starts from the saved one.
+    with patch.object(ui.app.menu, "read", side_effect=ValueError("Too many requests.")):
+        reopen(ui)
+        ui.js("document.querySelector('#customize-menu').click()")
+        ui.wait("document.querySelector('#toast').textContent==='Too many requests.'")
+        assert not ui.js("!!document.querySelector('dialog[open]')")
+    edit(ui)
+    if ui.js("!!document.querySelector('#rail')"):
+        ui.by_text("Assistant sidebar")
+        ui.wait("document.querySelector('.menu-item[data-item=market]')")
+    assert rows(ui) == before
     ui.by_text("Done")
 
     reopen(ui)
@@ -136,8 +177,7 @@ def assistant_menu(ui):
     for width, height in ((1380, 900), (960, 620)):
         ui.window.resize(width, height)
         ui.wait(f"innerWidth==={width} && innerHeight==={height}")
-        ui.click("#customize-menu")
-        ui.wait("document.querySelector('#dialog[open] .menu-items')")
+        edit(ui)
         assert ui.js(
             "{const d=document.querySelector('#dialogbody');d.scrollWidth<=d.clientWidth+1 &&"
             "document.querySelector('#dialogactions').getBoundingClientRect().bottom<=innerHeight}"
@@ -147,7 +187,7 @@ def assistant_menu(ui):
     ui.window.resize(1380, 900)
     ui.wait("innerWidth===1380")
 
-    ui.click("#customize-menu")
+    edit(ui)
     ui.click("#menu-reset")
     saved(ui, {})
     assert shown(ui, ASSISTANT) == standard == rows(ui)
@@ -166,8 +206,7 @@ def daily_menus(ui):
     ui.window.resize(1380, 900)
     ui.wait("innerHeight===900")
     assert tools == ["chat", "committee", "studio", "library"], tools
-    ui.click("#rail [data-customize-menu]")
-    ui.wait("document.querySelector('#dialog[open] .menu-items')")
+    edit(ui, "#rail [data-customize-menu]")
     assert rows(ui) == daily
     ui.click(".menu-item[data-item=meals] .switch")
     ui.click(".menu-item[data-item=habits] [aria-label='Move Habits up']")
@@ -182,6 +221,10 @@ def daily_menus(ui):
     assert shown(ui, DAILY) == daily
     ui.by_text("Done")
     ui.capture("daily-menu")
+    ui.wait_event(
+        Poll(lambda: "inbox" not in ui.app.menu.read().get("tools", {}).get("hidden", ["inbox"])),
+        description="the saved AI shortcuts",
+    )
     reopen(ui)
     assert shown(ui, DAILY) == daily
     assert shown(ui, TOOLS) == [*tools, "inbox"]
@@ -190,7 +233,7 @@ def daily_menus(ui):
     # Hiding every daily page leaves the Aether button as the way back to Today.
     ui.click("#sidebar [data-screen=today]")
     ui.wait("document.querySelector('#today').childElementCount")
-    ui.click("#rail [data-customize-menu]")
+    edit(ui, "#rail [data-customize-menu]")
     for page in daily:
         ui.click(f".menu-item[data-item={page}] .switch")
     ui.wait(f"document.querySelector('{DAILY}').hidden")

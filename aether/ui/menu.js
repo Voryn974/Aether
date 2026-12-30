@@ -1,8 +1,8 @@
 // Choose which pages the menus show and in what order. The buttons in
 // index.html are the standard menus: their order, and `hidden` for optional ones.
-import { $, box, btn, closeModal, group, hint, make, modal, problem, stack, tool } from "./kit.js";
+import { $, box, btn, closeModal, group, hint, make, modal, problem, stack, toast, tool } from "./kit.js";
 import { icon } from "./icons.js";
-import { arrange, move, pack } from "./menu-plan.js";
+import { arrange, pack } from "./menu-plan.js";
 
 const about = {
   daily: "The top of the narrow menu on Today, Calendar and your other daily pages.",
@@ -49,17 +49,15 @@ export function initMenu({ api, pages }) {
     }
   }
 
-  // Changes apply at once. Saves run one at a time so the last one wins.
-  function save() {
+  // Changes apply at once. Saves run one at a time so the last one wins. Send
+  // only this menu, since another window may have changed a different one.
+  function save(menu) {
     saving = saving.then(async () => {
-      const next = { ...saved };
-      for (const menu of menus) {
-        const packed = pack(menu.defaults, menu.items, saved[menu.id]);
-        if (packed) next[menu.id] = packed;
-        else delete next[menu.id];
-      }
       try {
-        saved = await api("menu-save", next);
+        saved = await api("menu-save", {
+          group: menu.id,
+          menu: pack(menu.defaults, menu.items, saved[menu.id]),
+        });
       } catch (error) {
         apply(saved);
         if ($("menu-items")) draw(shown);
@@ -77,7 +75,8 @@ export function initMenu({ api, pages }) {
   function itemRow(menu, list, item) {
     const name = pages[item.id];
     const { locked } = menu.defaults.find((entry) => entry.id === item.id);
-    const place = () => menu.items.findIndex((entry) => entry.id === item.id);
+    const state = () => menu.items.find((entry) => entry.id === item.id);
+    const place = () => Array.from(list.children).indexOf(line);
     const grip = box("menu-grip", icon("menu", 16));
     grip.title = "Drag to reorder";
     const up = tool("Move " + name + " up", "up", () => shift(-1));
@@ -100,7 +99,7 @@ export function initMenu({ api, pages }) {
     line.dataset.item = item.id;
 
     function refresh() {
-      const { hidden } = menu.items[place()];
+      const { hidden } = state();
       line.classList.toggle("off", hidden);
       toggle.classList.toggle("enabled", !hidden);
       toggle.setAttribute("aria-checked", String(!hidden));
@@ -110,19 +109,22 @@ export function initMenu({ api, pages }) {
     line.refresh = refresh;
 
     // Move the neighbors, never this row, so it keeps focus and the pointer.
+    // Only finish changes the menu, so an abandoned drag leaves nothing behind.
     function settle(to) {
       const from = place();
       if (to === from) return;
       const others = Array.from(list.children).filter((node) => node !== line);
       if (to > from) line.before(...others.slice(from, to));
       else line.after(...others.slice(to, from));
-      menu.items = move(menu.items, item.id, to);
     }
     function finish() {
+      menu.items = Array.from(list.children, (node) =>
+        menu.items.find((entry) => entry.id === node.dataset.item),
+      );
       for (const node of list.children) node.refresh();
       paint(menu);
       status.textContent = name + " is now " + (place() + 1) + " of " + menu.items.length + ".";
-      save();
+      save(menu);
     }
     function shift(step) {
       settle(place() + step);
@@ -131,13 +133,13 @@ export function initMenu({ api, pages }) {
       (pressed.disabled ? (step < 0 ? down : up) : pressed).focus();
     }
     toggle.onclick = () => {
-      const hidden = !menu.items[place()].hidden;
+      const hidden = !state().hidden;
       menu.items = menu.items.map((entry) => (entry.id === item.id ? { ...entry, hidden } : entry));
       refresh();
       paint(menu);
       status.textContent =
         name + (hidden ? " is hidden. Search can still open it." : " is in the menu.");
-      save();
+      save(menu);
     };
 
     let start = -1;
@@ -159,15 +161,14 @@ export function initMenu({ api, pages }) {
       );
       line.scrollIntoView({ block: "nearest" });
     };
-    grip.onpointerup = grip.onpointercancel = (event) => {
+    grip.onpointerup = grip.onpointercancel = grip.onlostpointercapture = (event) => {
       if (start < 0) return;
-      if (event.type === "pointercancel") settle(start);
+      if (event.type !== "pointerup" || !$("dialog").open) settle(start);
       const moved = place() !== start;
       start = -1;
       line.classList.remove("dragging");
       if (moved) finish();
     };
-    refresh();
     return line;
   }
 
@@ -179,6 +180,7 @@ export function initMenu({ api, pages }) {
     list.setAttribute("role", "group");
     list.setAttribute("aria-label", menu.label);
     list.append(...menu.items.map((item) => itemRow(menu, list, item)));
+    for (const node of list.children) node.refresh();
     status.textContent = "";
     const reset = btn(
       "Restore standard menu",
@@ -189,7 +191,7 @@ export function initMenu({ api, pages }) {
         draw(id);
         status.textContent = menu.label + " restored.";
         $("menu-reset").focus();
-        save();
+        save(menu);
       },
       "subtle",
     );
@@ -220,7 +222,16 @@ export function initMenu({ api, pages }) {
     );
   }
 
-  function open() {
+  async function open() {
+    // Read the saved menus again. Another window may have changed them, and
+    // editing after a failed load would replace them with the standard ones.
+    await saving;
+    try {
+      apply(await api("menu"));
+    } catch (error) {
+      return problem(error);
+    }
+    if (document.querySelector("dialog[open]")) return;
     // Start with the menu that is on screen.
     const visible = menus.find((menu) => menu.nav.getClientRects().length);
     draw((visible || menus.find((menu) => menu.id === "assistant")).id);
@@ -231,7 +242,11 @@ export function initMenu({ api, pages }) {
     open,
     async load() {
       // An unreadable menu must never keep a workspace from opening.
-      apply(await api("menu").catch(() => ({})));
+      try {
+        apply(await api("menu"));
+      } catch {
+        toast("Your saved menu couldn’t be loaded. Open Customize menu to try again.");
+      }
     },
   };
 }

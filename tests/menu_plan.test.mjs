@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { arrange, move, pack } from "../aether/ui/menu-plan.js";
+import { arrange, pack } from "../aether/ui/menu-plan.js";
 
 const standard = [
   { id: "chat", hidden: false, locked: true },
@@ -19,17 +19,10 @@ test("a workspace without a saved menu gets the standard one, and saves nothing"
 });
 
 test("a changed menu survives saving", () => {
-  const items = move(arrange(standard), "inbox", 0).map((item) => ({ ...item, hidden: item.id === "studio" }));
+  const items = ["inbox", "chat", "studio", "library"].map((id) => ({ id, hidden: id === "studio" }));
   const saved = pack(standard, items);
   assert.deepEqual(saved, { order: ["inbox", "chat", "studio", "library"], hidden: ["studio"] });
   assert.deepEqual(arrange(standard, saved), items);
-});
-
-test("moves stay inside the menu", () => {
-  const items = arrange(standard);
-  assert.deepEqual(ids(move(items, "chat", 99)), ["studio", "library", "inbox", "chat"]);
-  assert.deepEqual(ids(move(items, "library", -4)), ["library", "chat", "studio", "inbox"]);
-  assert.equal(move(items, "missing", 0), items);
 });
 
 test("Assistant cannot be hidden by a saved menu", () => {

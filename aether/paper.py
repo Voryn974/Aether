@@ -8,12 +8,11 @@ import math
 import re
 import secrets
 import threading
-from contextlib import contextmanager
 from datetime import UTC, datetime
 from decimal import Decimal
 
 from .market import SYMBOLS
-from .settings_store import PrivateSettings, _location
+from .settings_store import PrivateSettings
 
 _FIELDS = {
     "symbol",
@@ -86,41 +85,11 @@ class PaperJournal(PrivateSettings):
     name = "paper-journal.json"
     defaults = {"entries": []}
     max_bytes = 14 << 20
+    label = "paper journal"
 
     def __init__(self, root=None):
         super().__init__(root)
         self._operations = threading.Lock()
-
-    @contextmanager
-    def _exclusive(self):
-        """Keep another running copy of Aether out between this change's read and save.
-
-        Standard data can be open in two copies at once. Protected profiles already
-        allow only one. Qt releases the lock of a copy that crashed.
-        """
-        if self._root is None:
-            yield
-            return
-        from PySide6.QtCore import QLockFile
-
-        try:
-            with _location(self._root, self.name, create=True):
-                lock = QLockFile(str(self._root / "paper-journal.lock"))
-                locked = lock.tryLock(3000)
-        except (OSError, ValueError):
-            raise ValueError("Could not update local settings.") from None
-        if not locked:
-            if lock.error() == QLockFile.LockError.LockFailedError:
-                raise ValueError("The paper journal is busy in another Aether window. Try again.")
-            # A full disk or a read-only folder also stops Clear, so say what to check.
-            raise ValueError(
-                "Could not update the paper journal. Nothing was changed. "
-                "Check free disk space and folder access, then try again."
-            )
-        try:
-            yield
-        finally:
-            lock.unlock()
 
     def validate(self, data):
         error = ValueError("Check the local paper journal.")

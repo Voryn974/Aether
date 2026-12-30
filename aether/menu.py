@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import threading
 
 from .settings_store import PrivateSettings
 
@@ -30,6 +31,27 @@ class MenuStore(PrivateSettings):
     name = "menu.json"
     defaults = {}
     max_bytes = 64 << 10
+    label = "menu"
+
+    def __init__(self, root=None):
+        super().__init__(root)
+        self._operations = threading.Lock()
+
+    def change(self, request):
+        """Replace one menu, or drop it for the standard one, and keep the others.
+
+        Another window may have saved a different menu since this one loaded.
+        """
+        if type(request) is not dict or request.keys() != {"group", "menu"}:
+            raise ValueError("Choose a menu to change.")
+        group, menu = request["group"], request["menu"]
+        self.validate({group: menu or {"order": [], "hidden": []}})
+        with self._operations, self._exclusive():
+            menus = self.read()
+            menus.pop(group, None)
+            if menu is not None:
+                menus[group] = menu
+            return self.save(menus) if menus else self.reset()
 
     def validate(self, values):
         error = ValueError("Choose which menu items to show and their order.")

@@ -767,7 +767,7 @@ class Workspace:
         if action == "menu":
             return self.menu.read()
         if action == "menu-save":
-            return self.menu.save(p) if p else self.menu.reset()
+            return self.menu.change(p)
         if action == "appearance":
             return {
                 "preferences": self.appearance.read(),
