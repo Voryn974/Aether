@@ -22,8 +22,12 @@ import { suggestRedactions } from "./redact.js";
 const warning =
   "This local check can miss names, addresses and other private details. Review the entire text.";
 
-export function reviewText(original, { label = "Prompt", limit = 32768, changed = () => {} } = {}) {
-  let current = original,
+// Pass text to start from an earlier edit of the same original.
+export function reviewText(
+  original,
+  { label = "Prompt", limit = 32768, text = original, changed = () => {} } = {},
+) {
+  let current = text,
     pending = false;
   const exact = make("pre", "shared-exact", current);
   const editor = stack();
@@ -100,7 +104,8 @@ export function reviewText(original, { label = "Prompt", limit = 32768, changed 
   );
   const undo = btn("Restore original", "undo", () => show(original), "subtle");
   bar.append(check, edit, undo);
-  undo.hidden = editor.hidden = true;
+  undo.hidden = current === original;
+  editor.hidden = true;
   return {
     root,
     read: () => current,
@@ -154,7 +159,7 @@ export async function reviewCloud(
   mode,
   feature,
   voice,
-  { estimate, valid = () => true } = {},
+  { estimate, edited, valid = () => true } = {},
 ) {
   const cloud = targets.filter((t) => !ctx.provider(t.provider)?.local);
   if (!cloud.length) return [];
@@ -188,7 +193,7 @@ export async function reviewCloud(
           ),
         ),
       );
-      return { model, earlier, review: group.review };
+      return { model, text, earlier, review: group.review };
     });
     const preview = feature === "committee" && estimate ? box("shared-estimate") : null;
     const detail = box(
@@ -234,7 +239,10 @@ export async function reviewCloud(
     }
     const accepted = confirmAction("Send to cloud?", detail, "Send once");
     ready();
-    if (!(await accepted) || !valid() || entries.some(({ review }) => !review.ready())) return null;
+    const agreed = await accepted;
+    // Callers can keep the settled text even if this send was canceled.
+    for (const { text, review } of entries) edited?.(text, review.read());
+    if (!agreed || !valid() || entries.some(({ review }) => !review.ready())) return null;
     const issued = [];
     try {
       for (const { model, earlier, review } of entries) {
