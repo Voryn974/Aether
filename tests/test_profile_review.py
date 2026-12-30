@@ -274,6 +274,89 @@ class ProfileReview(unittest.TestCase):
         self.assertCountEqual(entries, [first, second, moved])
 
 
+class BasePreservesFullRecords(unittest.TestCase):
+    """Run as Base in both editions, against records shaped like Full's."""
+
+    PLANNER = {
+        "goals": {"water": 1893, "kcal": 2000, "unit": "oz", "protein": 0, "carbs": 0, "fat": 0},
+        "entries": [
+            {"id": "1" * 32, "kind": "food", "day": "2025-01-02", "name": "Rice bowl"}
+            | {"slot": "lunch", "kcal": 200, "protein": 10, "carbs": 25, "fat": 5}
+            | {"serving": "0.5 servings", "source": "Meal plan", "note": "Planned meal " + "2" * 32},
+            {"id": "3" * 32, "kind": "future", "field": ["kept", 1]},
+        ],
+    }
+
+    def setUp(self):
+        for module in ("app", "profile_session"):
+            self.enterContext(patch(f"aether.{module}.FULL", False))
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.password = secrets.token_urlsafe(18)
+
+    def session(self):
+        app = Workspace(self.root / "models", data_root=self.root / "data", offline=True)
+        self.assertFalse(hasattr(app, "planner"))
+        session = ProfileSession(app)
+        self.addCleanup(session.close)
+        return session
+
+    def test_protected_records_survive_changes_backup_and_restore(self):
+        from aether.protected import ProfileFolder
+
+        documents = {"planner.json": self.PLANNER}
+        store = ProfileFolder(self.root / "data").create("Full", self.password, documents)
+        uid = store.uid
+        store.close()
+        session = self.session()
+
+        def act(name, chosen=None, **payload):
+            session.submit("profile-" + name, {"confirm": True, **payload}, chosen)
+
+        def check():
+            self.assertEqual(session.app.profile_store.read("planner.json"), self.PLANNER)
+
+        act("unlock", id=uid, password=self.password)
+        rules = dict(enabled=True, text="Use short paragraphs", cloud=False, creative=False)
+        session.app.instructions.save(rules)
+        act("options", options={"minutes": 5, "history": True, "days": 7})
+        session.app.dispatch("chat-erase", {"confirm": True})
+        with patch("aether.protected._write", side_effect=OSError), self.assertRaises(ValueError):
+            session.app.instructions.save({**rules, "text": "Interrupted"})
+        check()
+        changed = secrets.token_urlsafe(18)
+        act("password", old=self.password, password=changed)
+        session.app.dispatch("clear", {})
+        backup = self.root / "base.aether"
+        act("backup", chosen=backup)
+        session.lock()
+        act("unlock", id=uid, password=changed)
+        check()
+        self.assertEqual(session.app.instructions.read(), rules)
+        session.lock()
+        act("restore", chosen=backup, label="Restored", password=changed)
+        check()
+
+    def test_standard_planner_database_is_untouched(self):
+        folder = self.root / "data"
+        folder.mkdir(mode=0o700)
+        database = folder / "planner.sqlite3"
+        database.write_bytes(b"synthetic planner database")
+        database.chmod(0o600)
+        session = self.session()
+        session.app.instructions.reset()
+        session.app.dispatch("clear", {})
+        for action in ("planner", "planner-clear", "planner-save"):
+            with self.assertRaises(ValueError):
+                session.app.dispatch(action, {"confirm": True})
+        session.lock()
+        password = self.password
+        create = {"confirm": True, "copyStandard": True, "label": "Copy", "password": password}
+        session.submit("profile-create", create)
+        # Base leaves these records in Standard instead of copying them partially.
+        self.assertIsNone(session.app.profile_store.read("planner.json"))
+        self.assertEqual(database.read_bytes(), b"synthetic planner database")
+
+
 class DesktopProfileReview(unittest.TestCase):
     def test_desktop_activity_does_not_wait_for_project_or_planner_writes(self):
         import time
