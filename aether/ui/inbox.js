@@ -64,7 +64,9 @@ export function initInbox(ctx) {
     filter = "",
     counter = 0,
     profile = "",
-    epoch = 0;
+    epoch = 0,
+    asked = null,
+    live = null;
   let content, search, tabs, items, detail, alert, banner, refresh, empty;
   const active = () => ctx.active() === "inbox";
   const all = () =>
@@ -97,7 +99,7 @@ export function initInbox(ctx) {
       // Mirror the current API window. Keep a selected message or a draft in memory.
       for (const [uid, m] of messages)
         if (m.connection === s.connection && !fresh.has(uid)) {
-          if (uid !== current && !hasDraft(uid)) {
+          if (uid !== current && !hasDraft(uid) && !awaiting(uid)) {
             messages.delete(uid);
             seen.delete(uid);
             drafts.delete(uid);
@@ -145,8 +147,11 @@ export function initInbox(ctx) {
     const d = drafts.get(uid);
     return !!(d?.text || d?.suggestion || d?.subject || d?.instructions || d?.attachments.length);
   }
+  // A message whose reply is still being written has to outlast a refresh.
+  const awaiting = (uid) => writing.busy && asked === uid;
   function clearSession() {
     epoch++;
+    asked = live = null;
     sources.clearSession();
     writing.clearSession();
     drafts.clear();
@@ -365,12 +370,15 @@ export function initInbox(ctx) {
       return toast("Add instructions for the new email under Context & tone.");
     const token = epoch;
     const uid = current;
+    if (!writing.busy) asked = uid;
     return writing.ask({
       title: refine ? "Refine my draft" : m ? "Generate reply" : "Generate email",
       prompt: promptFor(d, m, refine),
       valid: () => token === epoch && drafts.get(uid) === d,
       changed: () => {
-        renderDetail();
+        // The person may be typing here or in another draft. Leave the fields alone.
+        if (live?.uid === current && live.actions.isConnected) live.update();
+        else renderDetail();
         updateList();
       },
       finish(text, origin) {
@@ -554,29 +562,30 @@ export function initInbox(ctx) {
       },
       "primary",
     );
-    const suggested = d.suggestion ? box("in-body", d.suggestion) : null;
-    const suggestion = suggested
-      ? box(
-          "in-suggestion stack",
-          row(
-            heading("Suggested text"),
-            tool("Dismiss suggestion", "close", () => {
-              d.suggestion = "";
-              renderDetail();
-              updateList();
-            }),
-          ),
-          hint("AI draft · " + d.origin + " · Check all names and commitments."),
-          suggested,
-          box(
-            "row wrap",
-            btn("Copy", "copy", () => ctx.copy(d.suggestion)),
-            ctx.linked("Inbox suggestion", () => d.suggestion, { node: suggested }),
-            spacer(),
-            use,
-          ),
-        )
-      : null;
+    const suggest = () => {
+      if (!d.suggestion) return null;
+      const suggested = box("in-body", d.suggestion);
+      return box(
+        "in-suggestion stack",
+        row(
+          heading("Suggested text"),
+          tool("Dismiss suggestion", "close", () => {
+            d.suggestion = "";
+            renderDetail();
+            updateList();
+          }),
+        ),
+        hint("AI draft · " + d.origin + " · Check all names and commitments."),
+        suggested,
+        box(
+          "row wrap",
+          btn("Copy", "copy", () => ctx.copy(d.suggestion)),
+          ctx.linked("Inbox suggestion", () => d.suggestion, { node: suggested }),
+          spacer(),
+          use,
+        ),
+      );
+    };
     const save = btn(
       "Save draft to Obsidian",
       "book",
@@ -595,18 +604,26 @@ export function initInbox(ctx) {
       controls();
       updateList();
     };
-    controls();
-    const actions = box("row wrap in-compose", refine, generate);
-    if (writing.busy)
+    const actions = box("row wrap in-compose");
+    const footer = box("row wrap", hint("Session only · No automatic sending"), linked, save);
+    let suggestion = null;
+    function update() {
+      controls();
       actions.replaceChildren(
-        hint("Writing a suggestion…"),
-        btn("Stop", "stop", () => writing.stop(), "danger"),
+        ...(writing.busy
+          ? [hint("Writing a suggestion…"), btn("Stop", "stop", () => writing.stop(), "danger")]
+          : [refine, generate]),
       );
+      suggestion?.remove();
+      suggestion = suggest();
+      if (suggestion) footer.before(suggestion);
+    }
     detail.append(original);
     if (!m) detail.append(subject);
     detail.append(row(heading("Your draft"), spacer(), undo, copy, discard), editor, actions, context);
-    if (suggestion) detail.append(suggestion);
-    detail.append(box("row wrap", hint("Session only · No automatic sending"), linked, save));
+    detail.append(footer);
+    update();
+    live = { uid, actions, update };
   }
   function draw() {
     if (!active()) return;

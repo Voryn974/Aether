@@ -14,6 +14,7 @@ import {
   input,
   select,
   field,
+  notice,
   section,
   editArea,
   toast,
@@ -60,6 +61,7 @@ export function initCommittee(ctx) {
     chosen = "",
     mode = "auto",
     run = null,
+    lowMemory = null,
     busy = false;
   const selected = () => members.filter((m) => picks?.has(m.key));
   function clearSession() {
@@ -71,7 +73,7 @@ export function initCommittee(ctx) {
     blind = conceal = false;
     summary = analysisSource = "";
     run?.stop(true);
-    run = null;
+    run = lowMemory = null;
     busy = false;
     mode = "auto";
     picks = null;
@@ -436,6 +438,7 @@ export function initCommittee(ctx) {
         ),
       );
     }
+    if (lowMemory) content.append(lowMemory);
     const area = box("stack");
     content.append(area);
     page.replaceChildren(content);
@@ -712,6 +715,34 @@ export function initCommittee(ctx) {
     present();
   }
 
+  // Shown in the page instead of a dialog, so the choice survives navigation
+  // and never competes with another review.
+  function offerQueue(resolve) {
+    const decide = (accepted) => {
+      lowMemory?.remove();
+      lowMemory = null;
+      resolve(accepted);
+      page.querySelector("#cm-stop")?.focus();
+    };
+    const queue = btn("Run one at a time", "chip", () => decide(true), "primary");
+    queue.id = "cm-queue";
+    const skip = btn("Skip downloaded models", null, () => decide(false));
+    skip.id = "cm-queue-skip";
+    lowMemory = box(
+      "card stack cm-low",
+      notice(
+        "There is no longer enough free memory to run these models together. Run them one at a time instead? Your question stays the same.",
+        "chip",
+        "warn",
+      ),
+      box("row wrap", queue, skip),
+    );
+    lowMemory.setAttribute("role", "alert");
+    page.querySelector(".cm-compose")?.after(lowMemory);
+    if (ctx.active() === "committee") lowMemory.scrollIntoView({ block: "nearest" });
+    else toast("Committee needs a choice before the downloaded models can run.");
+  }
+
   async function launch(targets, prompt, action = "first", back = null, prompts = null, roles = null) {
     const start = action === "first",
       refining = action === "refine" || action === "analysis";
@@ -778,7 +809,7 @@ export function initCommittee(ctx) {
         cards.push(...next);
       }
       cards.forEach((card, index) => (card.number = index + 1));
-      run = createRun(ctx);
+      run = createRun(ctx, { queueInstead: offerQueue });
       draw();
       await run.execute(
         request,
@@ -822,7 +853,7 @@ export function initCommittee(ctx) {
       if (mine === generation) {
         if (run?.stopped)
           for (const item of cards) if (!item.text && !item.error) item.error = "Stopped.";
-        run = null;
+        run = lowMemory = null;
         busy = false;
         draw();
         if (!approved && valid()) back?.();

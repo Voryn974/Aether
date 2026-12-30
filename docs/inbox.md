@@ -28,6 +28,8 @@ Edit **Message and context** before generating. Expand **Preview with custom ins
 
 For a cloud model, choose **Review cloud request**. Check the provider, model and complete text before choosing **Send once**. This sends that request to the AI provider. It does not send a reply to your contact. **Stop** requests cancellation. The provider may retain or charge for requests already received.
 
+You can keep typing, open another message or refresh while a suggestion is being written. It arrives as **Suggested text** below the draft it was requested for and never changes your wording by itself.
+
 Review **Suggested text** alongside your draft. **Dismiss suggestion** leaves the draft intact. **Use suggestion** replaces the draft and **Undo replacement** restores the previous version. **Discard draft** asks before clearing the draft and selected context.
 
 ## Connect live sources
