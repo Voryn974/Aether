@@ -22,15 +22,15 @@ EDITION = "Full" if FULL else "Base"
 OTHER = "Base" if FULL else "Full"
 
 _TEMPORARY = r"\.(?:{})-[0-9a-f]{{24}}\.tmp"
-_SETTINGS = ("appearance", "instructions", "committees", "updates", "cloud-keys")
+_SETTINGS = ("appearance", "instructions", "committees", "updates", "cloud-keys", "menu")
 _ROOT = {
     "settings": re.compile(
         rf"(?:{'|'.join(_SETTINGS)})\.json|{_TEMPORARY.format('|'.join(_SETTINGS))}"
     ),
     # Base leaves these alone while it runs, so Base must also name them here.
     "records": re.compile(
-        r"paper-journal\.(?:json|lock)|planner\.sqlite3(?:-journal|-wal|-shm)?"
-        rf"|\.planner-[a-z0-9_]+\.tmp|{_TEMPORARY.format('paper-journal')}"
+        r"paper-journal\.(?:json|lock)|reminders\.json|planner\.sqlite3(?:-journal|-wal|-shm)?"
+        rf"|\.planner-[a-z0-9_]+\.tmp|{_TEMPORARY.format('paper-journal|reminders')}"
     ),
 }
 _PROFILE = re.compile(rf"[0-9a-f]{{32}}\.(?:aether|lock)|{_TEMPORARY.format('[0-9a-f]{32}')}")

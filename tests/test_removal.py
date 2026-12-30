@@ -54,8 +54,10 @@ class RemovalTests(unittest.TestCase):
             "committees.json",
             "updates.json",
             "cloud-keys.json",
+            "menu.json",
             ".appearance-" + "0" * 24 + ".tmp",
             "paper-journal.json",
+            "reminders.json",
             "paper-journal.lock",
             "planner.sqlite3",
             "planner.sqlite3-wal",
@@ -90,6 +92,21 @@ class RemovalTests(unittest.TestCase):
         outcome = removal.remove(plan, {g.key for g in plan.groups})
         self.assertEqual(outcome.failed, [])
         self.assertFalse(self.root.exists())
+
+    def test_a_new_settings_file_must_be_added_to_the_uninstaller(self):
+        from aether import app  # noqa: F401  Loads every settings class.
+        from aether.settings_store import PrivateSettings
+
+        def kinds(cls):
+            for kind in cls.__subclasses__():
+                yield kind
+                yield from kinds(kind)
+
+        # Standard never writes these two. They exist only inside protected profiles.
+        names = {k.name for k in kinds(PrivateSettings) if k.__module__.startswith("aether.")}
+        for name in names - {"projects.json", "studio-presets.json"}:
+            with self.subTest(name=name):
+                self.assertTrue(any(known.fullmatch(name) for known in removal._ROOT.values()))
 
     def test_each_choice_leaves_the_others_untouched(self):
         self.fill()
