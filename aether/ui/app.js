@@ -68,6 +68,7 @@ import {
 } from "./kit.js";
 import { initUsage } from "./usage.js";
 import { initAppearance } from "./appearance.js";
+import { initMenu } from "./menu.js";
 
 import { icon } from "./icons.js";
 import { drawOrb } from "./orb.js";
@@ -449,6 +450,7 @@ const pages = {
   library: "Model library",
   privacy: "Privacy & keys",
 };
+const menu = initMenu({ api, pages });
 function sync() {
   document.body.dataset.page = screen;
   document.querySelector("main").setAttribute("aria-label", pages[screen]);
@@ -1832,7 +1834,7 @@ function drawPrivacy() {
         "card stack",
         heading("Saved on this device"),
         para(
-          "Appearance, saved Committee groups, custom instructions and the paper journal survive Clear session. Manage or delete each in its tab. External runtimes may retain their own history.",
+          "Appearance, saved Committee groups, custom instructions and the paper journal survive Clear session. Manage or delete each in its tab. Your customized menu also stays. External runtimes may retain their own history.",
         ),
       ),
       row(hint("Clear session also disconnects Inbox and Obsidian."), clear),
@@ -1841,7 +1843,7 @@ function drawPrivacy() {
   return clear;
 }
 async function start() {
-  await Promise.all([refresh(), appearance.load(), instructions.load(), projects.load()]);
+  await Promise.all([refresh(), appearance.load(), menu.load(), instructions.load(), projects.load()]);
   chats = await profiles.init(sync, () => go("projects"));
   renderChat();
   if (state.full) {
@@ -2672,6 +2674,7 @@ const quick = initQuickAccess({
   filename: () => attachment?.name,
   inbox: () => inbox,
   vault: () => vault,
+  customizeMenu: menu.open,
   hideTips: () => tips.show(false, false),
 });
 

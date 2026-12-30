@@ -22,6 +22,20 @@ The contrast readout compares main text with the most challenging modeled surfac
 
 Text controls focus on reading areas such as chat messages. Small labels, icons, headings and the editor retain their own sizing. Typeface appearance varies with installed system fonts.
 
+## Choose what the menu shows
+
+Select the three-line **Customize menu** button beside the Aether name, or search for **Customize menu**.
+
+- Switch a page off to hide it. Hidden pages keep their data and still open from **Search**. Assistant always stays in the menu.
+- Drag a page by its handle, or use its up and down arrows. Changes apply immediately and are saved for this profile.
+- **Restore standard menu** returns the menu you are viewing to its original order and pages.
+
+<!-- full:start -->
+In Full, the narrow menu on Today and your other daily pages has its own **Menu** button. Choose **Daily pages** for the planner, **AI shortcuts** to add pages such as Inbox or Projects below it, or **Assistant sidebar** for the wider menu beside Assistant. On a short window, a menu with many extra pages scrolls.
+<!-- full:end -->
+
+Aether saves only page names and their order, in `menu.json` beside your other preferences. Themes and exported theme files leave the menu out.
+
 ## Background motion
 
 Background animation starts off. Select a visible scene or picture, then open **Backdrop → Motion**. Choose **Gentle drift**, **Slow pan** or **Breathing zoom**. At 100% speed a movement takes 36 seconds before reversing. The speed control ranges from 25% to 200%.

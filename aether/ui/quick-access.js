@@ -83,6 +83,12 @@ export function initQuickAccess(ctx) {
         "settings global hotkey sidebar",
       ),
       command(
+        "Customize menu",
+        "Show, hide and reorder pages",
+        ctx.customizeMenu,
+        "settings sidebar navigation bar rearrange",
+      ),
+      command(
         "Profiles",
         "Privacy and saved chats",
         () => $("profiles").click(),

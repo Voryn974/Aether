@@ -104,6 +104,7 @@ class DistributionTests(unittest.TestCase):
             "aether/chat-history.json",
             "aether/projects.json",
             "aether/instructions.json",
+            "aether/menu.json",
             "docs/paper-journal.json",
             "docs/paper-journal.lock",
             "tests/.env",

@@ -49,6 +49,15 @@ This file tracks user-visible changes and known issues. Both editions include ea
 - Windows Setup is unsigned. macOS uses ad-hoc signing and lacks Apple notarization. See the verification guide for remaining device checks.
 - Closing Aether while it writes a backup can leave an incomplete `.aether` file. **Check backup** rejects it. Save the backup again under a new name.
 
+## Next milestone · In development
+
+### Added
+
+- Choose **Customize menu** beside the Aether name to pick which pages the menu shows and drag them into the order you want. Arrow buttons do the same from the keyboard. The choice is saved for each profile, and hidden pages still open from Search.
+<!-- full:start -->
+- In Full, customize the narrow daily menu and the Assistant sidebar separately. You can add Projects, Agents, Inbox, Obsidian, Market desk and Usage to the daily menu. Its standard buttons now all fit on shorter windows.
+<!-- full:end -->
+
 ## 1.0.0 · Release candidate 1
 
 ### Before installing
