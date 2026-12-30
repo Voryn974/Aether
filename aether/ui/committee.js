@@ -20,6 +20,7 @@ import {
   problem,
   modal,
   closeModal,
+  cutOffNotice,
 } from "./kit.js";
 import { icon } from "./icons.js";
 import { getMembers, planText, approveMembers, createRun, promptLimit } from "./members.js";
@@ -56,6 +57,8 @@ export function initCommittee(ctx) {
     question = "",
     asked = "",
     finalText = "",
+    finalCut = false,
+    summaryCut = false,
     chosen = "",
     mode = "auto",
     run = null,
@@ -506,6 +509,7 @@ export function initCommittee(ctx) {
           "check",
           () => {
             finalText = item.text;
+            finalCut = item.truncated;
             chosen = item.key;
             conceal = false;
             answers();
@@ -549,6 +553,7 @@ export function initCommittee(ctx) {
             item.text ? tool("Copy response", "copy", () => ctx.copy(item.text)) : null,
           ),
           text,
+          item.truncated ? cutOffNotice() : null,
           item.text
             ? box(
                 "row wrap cm-card-actions",
@@ -590,6 +595,7 @@ export function initCommittee(ctx) {
               "Compared by " + analysisSource + ". Shared claims still need independent verification.",
             ),
             comparison,
+            summaryCut ? cutOffNotice() : null,
           ),
         );
       }
@@ -602,7 +608,9 @@ export function initCommittee(ctx) {
         const copy = btn("Copy", "copy", () => ctx.copy(final.value));
         const linked = ctx.linked("Committee answer", () => final.value, { node: final });
         const draft = btn("Use in chat", "arrow", () => ctx.useDraft(final.value), "primary");
-        const email = btn("Email draft", "mail", () => ctx.toEmailDraft(final.value));
+        const email = btn("Email draft", "mail", () =>
+          ctx.toEmailDraft(final.value, "Committee", !!finalCut),
+        );
         const note = ctx.saveNote
           ? btn("Save to Obsidian", "book", () => ctx.saveNote(final.value, "Committee answer"))
           : null;
@@ -620,6 +628,11 @@ export function initCommittee(ctx) {
           box(
             "card stack cm-result",
             field(chosen === "combined" ? "Refined answer" : "Chosen answer", final),
+            finalCut
+              ? cutOffNotice(
+                  "The model’s reply was cut off at the length limit. Complete this answer before you use it.",
+                )
+              : null,
             box("row wrap", hint("Editable · Session only"), spacer(), linked, email, note, copy, draft),
           ),
         );
@@ -774,6 +787,7 @@ export function initCommittee(ctx) {
         cards = conceal ? blindOrder(next.slice()) : next;
         asked = prompt;
         chosen = finalText = summary = analysisSource = "";
+        finalCut = summaryCut = false;
       } else if (action === "second" || action === "debate") {
         cards.push(...next);
       }
@@ -788,19 +802,23 @@ export function initCommittee(ctx) {
             if (res.error || !res.text) return toast(res.error || "No text returned.");
             if (action === "analysis") {
               summary = res.text;
+              summaryCut = res.truncated === true;
               analysisSource = m.title;
             } else {
               chosen = "combined";
               finalText = res.text;
+              finalCut = res.truncated === true;
             }
           } else {
             const item = next.find((c) => c.m.key === m.key);
             item.text = res.text;
+            item.truncated = res.truncated === true;
             item.include = !!item.text;
             item.error = res.error || (!item.text ? "No text returned." : "");
             if (item.node && !conceal) {
               item.node.textContent = item.text || item.error;
               item.node.className = item.error ? "bad" : "cm-answer";
+              if (item.truncated) item.node.after(cutOffNotice());
             }
           }
         },

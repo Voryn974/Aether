@@ -24,6 +24,7 @@ import {
   confirmAction,
   commitButton,
   editArea,
+  cutOffNotice,
 } from "./kit.js";
 import { icon } from "./icons.js";
 import { agentTasks } from "./agent-tasks.js";
@@ -876,6 +877,7 @@ export function initAgents(ctx) {
         throw Error("The model returned no draft.");
       item.response = answer.text.slice(0, 64000);
       item.shortened = answer.text.length > 64000;
+      item.truncated = answer.truncated === true;
       // Preserve the reviewed edit as the sent copy, without replacing the
       // original task that determines when this response is out of date.
       item.submitted = text;
@@ -1079,7 +1081,12 @@ export function initAgents(ctx) {
       pass.id = "ag-handoff";
       const chat = btn("Use in chat", "bubble", () => ctx.useDraft(passage(answer)));
       const email = btn("Email draft", "mail", () =>
-        ctx.toEmailDraft(passage(answer), item.name + " · Agents"),
+        ctx.toEmailDraft(
+          passage(answer),
+          item.name + " · Agents",
+          // A passage picked before the end is complete in itself.
+          item.truncated && item.response.endsWith(passage(answer)),
+        ),
       );
       const note = btn("Save to Obsidian", "book", () =>
         ctx.saveNote(passage(answer), item.name + " draft"),
@@ -1092,6 +1099,7 @@ export function initAgents(ctx) {
         row(draftTitle, spacer(), projectButton(answer, "draft"), copy),
         source,
         answer,
+        item.truncated ? cutOffNotice() : null,
         hint(
           item.shortened
             ? "Showing the first 64,000 characters. Select a shorter passage to save or share."

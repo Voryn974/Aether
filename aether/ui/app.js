@@ -58,6 +58,7 @@ import {
   group,
   section,
   notice,
+  cutOffNotice,
   toast,
   problem,
   modal,
@@ -241,9 +242,9 @@ async function getInbox() {
   inbox ??= initInbox({ ...toolsFor("inbox"), root: $("inbox"), getVault });
   return inbox;
 }
-async function toEmailDraft(text, origin) {
+async function toEmailDraft(text, origin, cutOff) {
   const module = await getInbox();
-  return module.receiveDraft(text, origin);
+  return module.receiveDraft(text, origin, cutOff);
 }
 async function getVault() {
   const { initVault } = await import("./vault.js");
@@ -1186,10 +1187,8 @@ function completeAnswer(answer, count, { head, panel }, out, chat) {
   out.replaceWith(response);
   if (answer.truncated)
     response.after(
-      notice(
+      cutOffNotice(
         "This reply was cut off at the length limit and is incomplete. Ask for a shorter answer or split your question into parts.",
-        "help",
-        "warn truncated",
       ),
     );
   if (count > 1)
@@ -1391,7 +1390,7 @@ async function send(spoken = null) {
       .then((result) => {
         if (control.stop) throw Error("Reply stopped.");
         answer.text = result.text;
-        answer.truncated = result.truncated === true;
+        answer.truncated = control.truncated = result.truncated === true;
         completeAnswer(answer, targets.length, { head, panel }, out, chat);
         return control.stop ? null : answer.text;
       })

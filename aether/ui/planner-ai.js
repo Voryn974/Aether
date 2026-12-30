@@ -153,8 +153,8 @@ export function modelForm(
     d.addEventListener("close", cancel);
     const changes = new MutationObserver(cancel);
     changes.observe($("dialogbody"), { childList: true });
+    let answer;
     try {
-      let answer;
       if (temporary) {
         await temporary.execute(
           approvedLocal,
@@ -184,11 +184,17 @@ export function modelForm(
           p.name + " · " + (chosen?.name || ctx.labelModel(target)),
           present,
           isCurrent,
+          answer.truncated === true,
         );
     } catch (e) {
       if (isCurrent()) {
         present();
-        toast(e.message);
+        // A list that ends early cannot be read, so say why instead of blaming its format.
+        toast(
+          structured && answer?.truncated
+            ? "The draft was cut off at the length limit. Ask for less at once or use a different model."
+            : e.message,
+        );
       }
     } finally {
       d.removeEventListener("cancel", stop);

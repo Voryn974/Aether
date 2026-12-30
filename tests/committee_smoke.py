@@ -168,6 +168,8 @@ def main(capture_dir=None):
                         if uid == ids[0]
                         else "Ask local businesses about delivery access and set morning unloading hours."
                     ),
+                    # Only the first model stops at its length limit.
+                    **({"truncated": True} if uid == ids[0] else {}),
                 }
                 for uid in ids
             ]
@@ -176,7 +178,8 @@ def main(capture_dir=None):
     def cloud(request, **kwargs):
         sends.append(request)
         return {
-            "text": "Review accessibility and run a trial before committing to permanent street closures."
+            "text": "Review accessibility and run a trial before committing to permanent street closures.",
+            "truncated": len(sends) == 3,
         }
 
     with (
@@ -225,6 +228,8 @@ def main(capture_dir=None):
         ui.by_text("Send once")
         w("document.querySelectorAll('.cm-card .cm-include').length===4", 12)
         assert visits[0][:2] == (ids, "sequential") and len(sends) == 2
+        assert j("document.querySelectorAll('.cm-card').length") == 4
+        assert j("document.querySelectorAll('.cm-card .notice.truncated').length") == 1
         ui.capture("committee-answers")
         ui.check_size()
         with patch.dict(by_id[ids[0]], size=9 << 30):
@@ -233,6 +238,7 @@ def main(capture_dir=None):
         c(".cm-card .cm-include input")
         ui.by_text("Choose")
         w("document.querySelector('#cm-final').value.includes('town square')")
+        assert j("!!document.querySelector('.cm-result .notice.truncated')")
         c("#cm-combine")
         choose_model(
             ui, "#dialogbody select", "openai/" + ui.app.providers["openai"]["modes"]["chat"][0]
@@ -246,6 +252,7 @@ def main(capture_dir=None):
         assert len(sends) == 2
         ui.by_text("Send once")
         w("document.querySelector('#cm-final')?.value.includes('accessibility')")
+        assert j("!!document.querySelector('.cm-result .notice.truncated')")
         assert len(sends) == 3
         ui.by_text("Use in chat")
         w("document.querySelector('#prompt').value.includes('accessibility')")
