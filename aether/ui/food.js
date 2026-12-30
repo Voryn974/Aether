@@ -178,6 +178,11 @@ function foodFields(item) {
   };
   return {
     card,
+    totals() {
+      // Totals update as someone types. Leave unfinished fields alone.
+      if (Object.values(inputs).some((v) => !v.validity.valid)) return;
+      return Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, v.valueAsNumber]));
+    },
     values() {
       if (!requireValid(name, serving, Object.values(inputs))) return;
       const result = {
@@ -210,7 +215,7 @@ export function reviewFoods(ctx, portions, back, slot = nowSlot()) {
   const mismatch = hint("");
   mismatch.classList.add("warn");
   const update = () => {
-    const values = fields.map((f) => f.values()).filter(Boolean);
+    const values = fields.map((f) => f.totals()).filter(Boolean);
     mismatch.textContent = values.some((v) => {
       const energy = (v.protein + v.carbs) * 4 + v.fat * 9;
       return energy > 0 && Math.abs(energy - v.kcal) > Math.max(25, 0.2 * v.kcal);

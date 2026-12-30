@@ -39,6 +39,7 @@ FULL_ONLY = {
     "meal_data.test.mjs",
     "schedule_parser.test.mjs",
     "daily_review_smoke.py",
+    "focus_lock_smoke.py",
     "health_transfer_smoke.py",
     "insights_smoke.py",
     "journal_smoke.py",
