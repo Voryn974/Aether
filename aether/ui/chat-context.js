@@ -2,6 +2,8 @@
 // its own completed replies, paired with the text the user approved for it.
 const maxTurns = 6;
 export const contextLimit = 40000;
+// The backend accepts up to this many characters in each message of local history.
+const localMessage = 32768;
 
 export function earlierMessages(turns, target, { cloud = false, limit = contextLimit } = {}) {
   const items = [];
@@ -17,6 +19,7 @@ export function earlierMessages(turns, target, { cloud = false, limit = contextL
     if (!question) continue;
     remaining -= question.length + answer.text.length;
     if (remaining < 0) break;
+    if (!cloud && Math.max(question.length, answer.text.length) > localMessage) break;
     items.unshift({ role: "user", content: question }, { role: "assistant", content: answer.text });
   }
   return items;

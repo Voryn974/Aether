@@ -111,6 +111,7 @@ ASSETS = {
     "/committee-plan.js": ("committee-plan.js", "text/javascript"),
     "/committee-review.js": ("committee-review.js", "text/javascript"),
     "/members.js": ("members.js", "text/javascript"),
+    "/chat-limits.js": ("chat-limits.js", "text/javascript"),
     "/orb.js": ("orb.js", "text/javascript"),
     "/activity-log.js": ("activity-log.js", "text/javascript"),
     "/agent-tasks.js": ("agent-tasks.js", "text/javascript"),

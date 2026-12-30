@@ -12,7 +12,7 @@ import io
 import re
 import wave
 
-from . import speech
+from . import chat_limits, speech
 from .cloud_models import cloud_models as cloud_models
 from .cloud_models import effort_levels as effort_levels
 from .cloud_models import effort_options, validate_chat_model
@@ -192,7 +192,9 @@ def _text(value: str, response: dict | None = None, *, truncated=False) -> dict:
     return result
 
 
-def _local_chat(call: Call, model: str, prompt: str, history: list, *, structured=False) -> dict:
+def _local_chat(
+    call: Call, model: str, prompt: str, history: list, *, structured=False, limits=None
+) -> dict:
     if not _local_id(model):
         raise GenerationError("Select a locally installed model.")
     messages = []
@@ -238,8 +240,14 @@ def _local_chat(call: Call, model: str, prompt: str, history: list, *, structure
 
                 payload["response_format"]["schema"] = meal_schema()
             payload["temperature"] = 0.1
-    payload["max_tokens"] = (850 if structured else 512) if call.provider == "llama" else 2048
-    result = call.send("/v1/chat/completions", payload, timeout=600)
+    payload["max_tokens"] = 2048
+    timeout = 600
+    if call.provider == "llama":
+        limits = limits or chat_limits.DEFAULT
+        payload["max_tokens"] = max(limits["answer"], 850 if structured else 0)
+        # Longer contexts and answers take proportionally longer on a CPU.
+        timeout = min(3600, timeout * limits["context"] // chat_limits.CONTEXT)
+    result = call.send("/v1/chat/completions", payload, timeout=timeout)
     choice = result["choices"][0]
     return _text(
         choice["message"]["content"], result, truncated=choice.get("finish_reason") == "length"
@@ -493,6 +501,7 @@ def generate(
                 prompt,
                 request.get("history", []),
                 structured=request.get("structured", False),
+                limits=request.get("limits"),
             )
         call.check()
         progress(1, "Complete")

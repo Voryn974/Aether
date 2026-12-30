@@ -98,7 +98,10 @@ def main():
             ask("Plan a hike", provider in cloud)
             assert not ui.js(f"!!document.querySelector('{NOTICE}')"), name
             ask("Get cut off", provider in cloud)
-            assert "incomplete" in ui.js(f"document.querySelector('{NOTICE}').innerText"), name
+            text = ui.js(f"document.querySelector('{NOTICE}').innerText")
+            assert "incomplete" in text, name
+            # Only downloaded models have an adjustable answer length.
+            assert ("Context and answer length" in text) == (provider == "llama"), name
             status = ui.js("document.querySelector('#reply-status').textContent")
             assert status == "Reply cut off at the length limit.", (name, status)
             if capture:

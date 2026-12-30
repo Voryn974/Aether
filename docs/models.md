@@ -14,7 +14,29 @@ For images, sound or video, start with [File sets](#file-sets). To reuse existin
 4. Turn downloads off. Start the installed model. Aether checks its SHA-256 again, launches llama-server on `127.0.0.1:8086` and confirms that an authenticated one-token chat request succeeds. This is a real inference check with a fixed greeting. It says little about answer quality or long prompts.
 5. In **Assistant**, select **llama.cpp** and send a short prompt. If more memory is available, try the 4-bit SmolLM2 1.7B, Qwen 3 4B or Qwen 2.5 Coder 7B variants. Stop the active model before starting a different one or removing its files.
 
-Aether prefers its bundled runtime when present. Otherwise it checks absolute PATH directories, skipping the current working directory and publicly writable directories on POSIX systems. It never auto-installs an executable from a model repository. The managed server uses a 2,048-token context, a single slot, offline mode, disabled web UI and disabled prompt caching. Its random bearer key travels in a temporary key file during startup and is removed after the check. The server receives a limited environment without provider keys, proxy settings or inherited llama.cpp overrides.
+Aether prefers its bundled runtime when present. Otherwise it checks absolute PATH directories, skipping the current working directory and publicly writable directories on POSIX systems. It never auto-installs an executable from a model repository. The managed server uses the [context length you chose](#context-and-answer-length), a single slot, offline mode, disabled web UI and disabled prompt caching, including the server’s separate RAM cache. Its random bearer key travels in a temporary key file during startup and is removed after the check. The server receives a limited environment without provider keys, proxy settings or inherited llama.cpp overrides.
+
+## Context and answer length
+
+Each downloaded chat model starts with a 2,048-token context and answers of up to 512 tokens. The context holds the prompt, recent messages and the answer. A token is often about four characters of English text.
+
+1. In **Model library → Installed**, choose **Context and answer length** beside a chat GGUF. The same controls appear when you choose **Start & test**.
+2. Select a context of 2,048, 4,096, 8,192, 16,384 or 32,768 tokens. Aether reads the file’s header and lists only lengths the model supports. A file without readable metadata keeps the default.
+3. Select the longest answer to request, from 512 to 4,096 tokens. It can use up to a quarter of the context, so 1,024 tokens needs a 4,096-token context. The model can finish sooner.
+4. Check the estimated RAM against the current budget, then choose **Save**. Stop a running model before changing its limits. The choice applies the next time the model starts.
+
+| Context | Prompt limit with the default answer length | Prompt limit with the longest answer |
+| --- | --- | --- |
+| 2,048 (default) | 6,000 characters | 6,000 characters |
+| 4,096 | 14,000 characters | 12,000 characters |
+| 8,192 | 30,000 characters | 24,000 characters |
+| 16,384 or 32,768 | 32,768 characters | 32,768 characters |
+
+These character limits are approximate. Code and some languages use more tokens for the same text, and a request that exceeds the context fails. The Assistant includes up to six recent turns that fit the remaining space. Longer settings can take much longer on a CPU. Aether waits 10 minutes for an answer at the default context and up to an hour for the longest ones.
+
+A protected profile locks after 15 minutes without interaction by default, and locking stops a reply in progress. Background work does not keep it open. For a long answer, interact with Aether now and then, or choose a longer time in [Profiles](profiles.md).
+
+Committee, Agents and other features use the same saved choice for a downloaded model. Aether stores it by model identifier in `chat-limits.json` in the model library, which profiles on this computer share. Removing a model also removes its entry. Ollama and LM Studio manage their own context.
 
 ## Interpreting hardware fit
 
@@ -28,7 +50,7 @@ Aether prefers its bundled runtime when present. Otherwise it checks absolute PA
 The built-in catalog uses example sizes captured from public metadata. A new repository lookup checks the current revision and recalculates each file’s estimate. **Browse** shows a size per file. For audio, video and Z-Image, check the [total for the whole set](#required-files-and-disk-space).
 
 - Downloads require space for the file plus a 256 MiB reserve on the volume holding the library. Aether checks space again immediately before writing.
-- Chat estimates use the GGUF file size plus the larger of 1 GiB or 25% for context and runtime overhead. They assume CPU-capable inference. Actual GPU acceleration depends on the installed llama.cpp build and drivers.
+- Chat estimates use the GGUF file size plus the larger of 1 GiB or 25% for the default context and runtime overhead. A longer context adds the extra memory for its key and value cache, calculated from the model’s own dimensions, plus 25%. The estimates assume CPU-capable inference. Actual GPU acceleration depends on the installed llama.cpp build and drivers.
 - The bundled x64 renderer on Linux and Windows defaults to CPU. Select a supported GPU in **Create studio**. The library’s CPU estimate for 512 × 512 images uses the checkpoint size plus the larger of 3 GiB or 50%. For other workflows with a GPU detected, image and audio estimates use the checkpoint size plus the larger of 2 GiB or 50% as a rough guide for one image or audio clip. Estimates do not reflect all device overrides, LoRAs or extra VAEs. Apple silicon uses a single shared memory budget. Dedicated VRAM is assessed per device. Aether never pools separate GPUs or adds shared and dedicated memory.
 - Aether reads RAM and disk space locally. NVIDIA memory queries use `nvidia-smi` when available. Linux also checks DRM memory counters. Windows can report adapter names and 64-bit memory capacity when drivers supply it. macOS uses the display report from System Information. Missing free VRAM stays unknown. GPU readings may be cached for ten seconds.
 - Resolution, batch size, context, encoders, driver support, CPU instructions, architecture and other applications can change the result. Only a successful run tests that particular configuration. A GGUF passing the short startup test can still fail on a longer conversation. Test still images using the on-device renderer or a ComfyUI workflow. Test local sound and video in ComfyUI.

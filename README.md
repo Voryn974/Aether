@@ -167,11 +167,12 @@ Keep **Model downloads** off after installation if you want to stay local. The [
 <summary>Use installed models</summary>
 
 1. For a chat GGUF, choose Start & test. Stop a running model before switching to another GGUF.
-2. For an image checkpoint, choose Use in studio. For a split model, open its File set and finish missing downloads.
-3. File details shows the saved path and checksum. Keep the generated filenames intact.
-4. Review storage shows dependencies and possible duplicates. Verify copies checks matching files locally. Show file locates a copy without deleting it.
-5. Check other profiles and external workflows before choosing Remove file. Unload active models and edit saved references first.
-6. For a paused file, choose Review resume → Check revision. Review the remaining size and choose Resume. Discard removes saved bytes offline.
+2. Choose Context and answer length for longer chats and replies. Check the estimated RAM before saving. The change applies the next time the model starts.
+3. For an image checkpoint, choose Use in studio. For a split model, open its File set and finish missing downloads.
+4. File details shows the saved path and checksum. Keep the generated filenames intact.
+5. Review storage shows dependencies and possible duplicates. Verify copies checks matching files locally. Show file locates a copy without deleting it.
+6. Check other profiles and external workflows before choosing Remove file. Unload active models and edit saved references first.
+7. For a paused file, choose Review resume → Check revision. Review the remaining size and choose Resume. Discard removes saved bytes offline.
 
 </details>
 
