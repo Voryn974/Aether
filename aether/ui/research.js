@@ -18,6 +18,8 @@ import {
   notice,
   problem,
   closeModal,
+  cutOffNotice,
+  cutOffMark,
 } from "./kit.js";
 import { icon } from "./icons.js";
 import { roles, disclosure } from "./desk.js";
@@ -51,9 +53,10 @@ function replyText(post) {
   return observation + aiText(post);
 }
 function aiText(post) {
+  const text = post.text + (post.truncated ? "\n\n" + cutOffMark : "");
   return post.checks?.length
-    ? "Possible discrepancy with the snapshot. " + post.checks.join(" ") + "\n\n" + post.text
-    : post.text;
+    ? "Possible discrepancy with the snapshot. " + post.checks.join(" ") + "\n\n" + text
+    : text;
 }
 function report(round) {
   const { plan, posts, packet } = round;
@@ -426,6 +429,7 @@ export function initResearch(ctx, desk, { defaults, visible, inspect }) {
           )
         : null,
       response,
+      post.truncated ? cutOffNotice(post.provider) : null,
     );
   }
   function result(round, latest) {

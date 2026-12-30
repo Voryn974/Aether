@@ -114,7 +114,7 @@ def exercise(ui):
             if kwargs["cancelled"]():
                 model_stopped.set()
             return {"text": "Discarded answer."}
-        return {"text": "Local reply."}
+        return {"text": "Local reply.", "truncated": request["prompt"] == "next question?"}
 
     recognized = deque()
     messages = []
@@ -314,6 +314,8 @@ def exercise(ui):
         assert len(messages) == 1 and messages[0]["prompt"] == "First question?"
         say()
         ui.wait("document.querySelectorAll('#messages .prose').length===2")
+        ui.wait("document.querySelector('.voice-cut-off .notice.truncated')")
+        assert ui.js("document.querySelectorAll('#messages .notice.truncated').length") == 1
         assert messages[1]["history"] == [
             {"role": "user", "content": "First question?"},
             {"role": "assistant", "content": "Local reply."},
