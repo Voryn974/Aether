@@ -156,10 +156,11 @@ procedure InitializeWizard;
 var
   Page: TNewNotebookPage;
   Left, Width, Bottom: Integer;
+  Key, Tasks: String;
 begin
-  RegQueryStringValue(HKCU,
-    'Software\Microsoft\Windows\CurrentVersion\Uninstall\local.aether.desktop.{#Edition}_is1',
-    'DisplayVersion', PreviousVersion);
+  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\local.aether.desktop.{#Edition}_is1';
+  RegQueryStringValue(HKCU, Key, 'DisplayVersion', PreviousVersion);
+  RegQueryStringValue(HKCU, Key, 'Inno Setup: Selected Tasks', Tasks);
 
   Page := WizardForm.WelcomePage;
   Left := WizardForm.WelcomeLabel1.Left;
@@ -185,6 +186,7 @@ begin
 
   ShortcutBox := TNewCheckBox.Create(Page);
   ShortcutBox.Parent := Page;
+  ShortcutBox.Checked := Pos('desktopicon', Tasks) > 0;
   ShortcutBox.Caption := 'Create a &desktop shortcut';
   ShortcutBox.SetBounds(Left, Bottom - ScaleY(20), Width, ScaleY(20));
   ShortcutBox.Anchors := [akLeft, akRight, akBottom];
@@ -233,8 +235,19 @@ end;
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   // A silent update keeps every standard page, so nothing about it changes.
-  Result := not WizardSilent and
-    (((PageID = wpSelectDir) and not ChoosingFolder) or (PageID = wpSelectTasks));
+  Result := False;
+  if WizardSilent then Exit;
+  if PageID = wpSelectDir then
+    Result := not ChoosingFolder
+  else if PageID = wpSelectTasks then
+  begin
+    // Setup fills its task list just before this call. An earlier choice is lost.
+    if ShortcutBox.Checked then
+      WizardSelectTasks('desktopicon')
+    else
+      WizardSelectTasks('!desktopicon');
+    Result := True;
+  end;
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
@@ -285,10 +298,6 @@ function NextButtonClick(CurPageID: Integer): Boolean;
 begin
   Result := True;
   if WizardSilent or (CurPageID <> wpWelcome) then Exit;
-  if ShortcutBox.Checked then
-    WizardSelectTasks('desktopicon')
-  else
-    WizardSelectTasks('!desktopicon');
   // The folder page has its own check. An update mostly reuses its space.
   if not ChoosingFolder and (PreviousVersion = '') then Result := EnoughSpace;
 end;
