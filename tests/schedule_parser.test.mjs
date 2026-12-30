@@ -139,3 +139,87 @@ test("civil dates have the same result across daylight saving changes", () => {
   ]);
   assert.deepEqual(quick("Meet tomorrow at 10am", "2026-11-01"), [["Meet", "2026-11-02", "10:00", ""]]);
 });
+test("daily and weekly repeats start on the first matching day", () => {
+  const repeats = (text, day = base) =>
+    parseEvents(text, day).map((item) => [item.name, item.day, item.time, item.repeat]);
+  for (const [text, expected] of [
+    ["gym every monday at 6pm", ["gym", "2027-01-04", "18:00", 7]],
+    ["gym at 6pm every Tuesday", ["gym", base, "18:00", 7]],
+    ["Every Friday, lunch with Sam", ["lunch with Sam", "2027-01-01", "", 7]],
+    ["remind me to take vitamins every day at 8am", ["take vitamins", base, "08:00", 1]],
+    ["Every day, take vitamins", ["take vitamins", base, "", 1]],
+    ["Water plants every week", ["Water plants", base, "", 7]],
+    ["stretch every day starting tomorrow at 7am", ["stretch", "2026-12-30", "07:00", 1]],
+    ["gym every thurs at 6pm", ["gym", "2026-12-31", "18:00", 7]],
+    ["yoga every weds", ["yoga", "2026-12-30", "", 7]],
+    ["run every day with Sam", ["run with Sam", base, "", 1]],
+    ["book club every thursday to discuss novel", ["book club to discuss novel", "2026-12-31", "", 7]],
+    ["gym every friday evening at 7pm", ["gym evening", "2027-01-01", "19:00", 7]],
+    ["stretch every day before work", ["stretch before work", base, "", 1]],
+    ["work from 8 until 9 every day", ["work", base, "08:00", 1]],
+  ])
+    assert.deepEqual(repeats(text), [expected], text);
+  // Dates carry forward as before. A repeat covers only the clause it opens.
+  assert.deepEqual(repeats("gym every monday at 6pm; call Bob"), [
+    ["gym", "2027-01-04", "18:00", 7],
+    ["call Bob", "2027-01-04", "", undefined],
+  ]);
+  for (const text of [
+    "every monday gym at 6pm and dinner at 8pm",
+    "every monday, gym at 6pm, dinner at 8pm",
+  ])
+    assert.deepEqual(repeats(text), [
+      ["gym", "2027-01-04", "18:00", 7],
+      ["dinner", "2027-01-04", "20:00", 7],
+    ]);
+  assert.deepEqual(repeats("gym every monday at 6pm; pack for a week trip"), [
+    ["gym", "2027-01-04", "18:00", 7],
+    ["pack for a week trip", "2027-01-04", "", undefined],
+  ]);
+  assert.deepEqual(repeats("vitamins every day and gym at 6pm"), [
+    ["vitamins", base, "", 1],
+    ["gym", base, "18:00", undefined],
+  ]);
+});
+test("repeats that cannot be saved ask for a correction", () => {
+  for (const text of [
+    "standup every weekday at 9am",
+    "pay rent on the 1st of every month",
+    "gym every monday and wednesday at 6pm",
+    "gym every Mon, Wed and Fri",
+    "clean every other Friday",
+    "call home every 2 weeks",
+    "meditate every morning at 7",
+    "swim every monday until March 3",
+    "swim every day for 2 weeks",
+    "swim every day for twelve weeks",
+    "swim every day for the next month",
+    "swim every day until march",
+    "gym every day except sunday",
+    "gym every tues and thurs at 6pm",
+    "gym every monday at 6pm and friday at 6pm",
+    "gym at 6pm, every monday",
+    "gym every alternate monday",
+    "gym every last monday",
+    "gym every five days",
+    "gym every fortnight",
+    "party every january 5",
+    "every morning walk the dog",
+    "gym every monday next week",
+    "gym every monday in the next month",
+    "report every week by friday",
+    "report every week due friday",
+    "plan every monday meeting",
+  ])
+    assert.throws(() => quick(text), /repeat/i, text);
+  for (const title of [
+    "Read every chapter",
+    "Check each door",
+    "Review every monthly report",
+    "Plan each week goals",
+    "Watch Every Day a Little Death",
+    "Clean every weekend mess",
+    "Call every second year student",
+  ])
+    assert.deepEqual(quick(title), [[title, base, "", ""]], title);
+});

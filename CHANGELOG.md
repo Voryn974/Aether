@@ -24,7 +24,16 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 - The managed chat server no longer keeps copies of earlier prompts in RAM. They could use up to 8 GiB beyond the memory estimate.
 - A saved chat that this version cannot read, such as one from an unknown provider, no longer stops its protected profile from opening. The chat’s data stays in the profile, and **Profiles** shows how many chats are affected.
+- An interrupted restore or a failed write could leave a profile in the picker that would not open, and its name could not be reused. A failed backup could leave an incomplete file behind. A profile now appears only once it is complete, and a failed backup removes its partial file.
+- If the disk is full, unlocking a profile now says to check free space. It used to say the profile was open in another window.
+- In Full, a quick entry such as “Gym every Monday at 6pm” now opens a repeating event with the right title. It used to propose a single event named “Gym every”. Phrases the calendar cannot save, such as “every weekday”, now ask for a change.
+- In Full, a focus timer now survives a profile lock. The automatic lock used to erase it after 15 minutes without input, before any preset timer could finish. A timer that ends behind the lock is recorded when you unlock.
+- In Full, filling in a manual food entry no longer moves the cursor back to an empty food name.
 - In Workouts, the confirmation for a saved progression appears right away. It could previously arrive late and replace a warning in the next plan you opened.
+<!-- full:start -->
+- In Full, correcting the date or servings of a logged meal keeps the calories and nutrients you logged, even if you later changed its meal plan. Previously, saving the correction replaced them with the plan’s new values. Choose **Use the meal plan’s current values** when you want the update.
+- In Full, transferring a workout again after renaming it or changing its activity type now shows a possible match to review. It was previously offered as a new workout, for both encrypted phone transfers and CSV files.
+<!-- full:end -->
 - In Assistant, choosing a replacement attachment immediately retires the previous file. Sending waits for the new file to finish loading. A failed or canceled read leaves the message editable.
 - In Market desk, text you redacted in a review stays redacted when you change the research team, close and reopen the review, retry or stop. The original question or excerpts could previously return and be sent to the new provider after a fresh approval. The chart discussion now lets you redact the question and notes once for all roles, and a redaction made in one role’s exact preview carries over to the next.
 

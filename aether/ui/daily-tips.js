@@ -1,7 +1,7 @@
 export const dailyTopics = {
   today: [
     "Plan today",
-    "Type a task, food or water entry into Quick entry and choose Add. Review the proposed changes.",
+    "Type a task, food or water entry into Quick entry and choose Add. Review the proposed changes. Use “every day” or “every Monday” to repeat an event.",
     "Choose Customize to show, hide or reorder widgets. Save layout applies the change to every date.",
     "Daily briefing opens a local overview. Brief with AI uses open event times and optional titles. Review the prompt before approving.",
     "Use the sparkle control to plan with a local or cloud model. Check the entries before saving.",
@@ -84,6 +84,6 @@ export const dailyTopics = {
   focus: [
     "Start a focus timer",
     "Select 25, 50 or 90 minutes to start, or choose Custom minutes and Start.",
-    "Pause, resume or cancel as needed. Keep Aether open for the completed session to be recorded.",
+    "Pause, resume or cancel as needed. Keep Aether open for the completed session to be recorded. A profile lock does not stop the timer.",
   ],
 };

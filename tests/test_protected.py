@@ -1,7 +1,11 @@
 """Profile storage and history behavior with only temporary, synthetic local records."""
 
 import json
+import os
 import secrets
+import signal
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -173,6 +177,76 @@ class StorageTests(unittest.TestCase):
         reopened.backup(destination)
         self.folder.check_backup(destination, self.password)
         self.assertEqual(earlier.read_bytes(), original)
+
+    @unittest.skipUnless(os.name == "posix", "Uses a POSIX file size limit.")
+    def test_interrupted_restore_and_backup_leave_no_broken_profile(self):
+        profile = self.folder.create("Original", self.password, {"notes.json": {"text": "x" * 900}})
+        good = self.path / "good.aether"
+        profile.backup(good)
+        profile.close()
+        later = self.path / "later.aether"
+        # The kernel stops each write halfway: SIG_IGN reports an error, SIG_DFL ends the process.
+        script = """
+import resource, signal, sys
+from pathlib import Path
+from aether.protected import ProfileFolder
+root, action, ending, uid = sys.argv[1:]
+root, password = Path(root), sys.stdin.read()
+folder = ProfileFolder(root)
+profile = folder.unlock(uid, password) if action == "backup" else None
+size = (root / "good.aether").stat().st_size // 2
+signal.signal(signal.SIGXFSZ, getattr(signal, ending))
+resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+resource.setrlimit(resource.RLIMIT_FSIZE, (size, size))
+try:
+    if profile:
+        profile.backup(root / "later.aether")
+    else:
+        folder.restore(root / "good.aether", "Recovered", password)
+except (OSError, ValueError):
+    sys.exit(7)
+"""
+        for ending in ("SIG_IGN", "SIG_DFL"):
+            for action in ("restore", "backup"):
+                with self.subTest(ending=ending, action=action):
+                    result = subprocess.run(
+                        [
+                            sys.executable,
+                            "-B",
+                            "-c",
+                            script,
+                            self.path,
+                            action,
+                            ending,
+                            profile.uid,
+                        ],
+                        input=self.password,
+                        text=True,
+                        capture_output=True,
+                        timeout=60,
+                    )
+                    code = 7 if ending == "SIG_IGN" else -signal.SIGXFSZ
+                    self.assertEqual(result.returncode, code, result.stderr)
+                    self.assertEqual([p["label"] for p in self.folder.choices()], ["Original"])
+                    if ending == "SIG_IGN":
+                        self.assertFalse(later.exists())
+        # A killed backup can leave a partial file. Check backup must reject it.
+        with self.assertRaises(ValueError):
+            self.folder.check_backup(later, self.password)
+        recovered = self.folder.restore(good, "Recovered", self.password)
+        self.addCleanup(recovered.close)
+        self.assertEqual(recovered.read("notes.json"), {"text": "x" * 900})
+
+    def test_full_disk_is_not_reported_as_another_window(self):
+        from PySide6.QtCore import QLockFile
+
+        profile = self.folder.create("Original", self.password)
+        profile.close()
+        with (
+            patch.object(QLockFile, "tryLock", return_value=False),
+            self.assertRaisesRegex(ValueError, "Check free space"),
+        ):
+            self.folder.unlock(profile.uid, self.password)
 
     def test_single_writer_and_conflict(self):
         profile = self.folder.create("Device", self.password)
