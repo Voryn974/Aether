@@ -81,6 +81,9 @@
   color: var(--selected-text);
   font-weight: 650;
 }
+.voice-cut-off:empty {
+  display: none;
+}
 .voice-reply:not(:empty) {
   margin-top: 10px;
 }

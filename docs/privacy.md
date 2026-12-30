@@ -63,7 +63,7 @@ What Aether includes:
 
 - Each cloud model gets only its own completed replies and the questions it answered, from the last six turns of the open chat and up to 40,000 characters. Replies from local models or other cloud models stay out.
 - If you edited or redacted a prompt in its review, the whole approved copy is repeated instead of your original message, including any project references or custom instructions it contained. Otherwise only your message is repeated, without its one-time project references or custom instructions. A reply can still quote them.
-- Turns reopened from saved chats stay out because Aether does not store which text you approved.
+- Chats reopened from [saved history](profiles.md) work the same way, including the opt-in and the full review. Aether saves only whether you approved each question exactly as written. Turns whose request you edited or redacted during a cloud review stay out after reopening, because the edited copy is never saved. Turns saved by versions without this record and chats added from a project transfer also stay out.
 
 Aether checks that the request matches the reviewed messages exactly and refuses it if anything changed. Cloud context turns off when you open another chat, move the chat to a project, clear the session, select only local models or turn off Cloud APIs. Repeated messages count as input again, so longer chats can cost more. Committee, Agents and other features never use this setting.
 
