@@ -659,12 +659,15 @@ def run(data_root, *, check=False):
     qt.setApplicationName("Uninstall " + NAME)
     dress(qt)
     window = Window(data_root)
+    if check:
+        window.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
     window.show()
     if not _announce():
         return 0
-    window.raise_()
-    window.activateWindow()
-    if check:
+    if not check:
+        window.raise_()
+        window.activateWindow()
+    else:
         window.scanned.connect(lambda *_: QTimer.singleShot(200, window.close))
     result = qt.exec()
     if window.command and not check:

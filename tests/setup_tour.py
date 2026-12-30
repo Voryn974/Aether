@@ -198,7 +198,7 @@ def _setup_pages(tour, setup, target, env):
     link = found[0]
 
     process = subprocess.Popen([setup, "/SP-"], env=env)
-    tour.see("Update " + tour.product, "setup-update")
+    tour.see("Reinstall " + tour.product, "setup-again")
     # Leaving Setup changes nothing. The question has the standard title.
     tour.click("Cancel")
     tour.click("Yes", window="Exit Setup")

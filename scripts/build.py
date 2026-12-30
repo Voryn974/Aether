@@ -173,7 +173,7 @@ _GUIDES = """
 agents appearance attestations build cloud-models committee-budget committee generation
 image-edits inbox-connections inbox-whatsapp inbox insights install instructions isolation
 journal label-parsing linked-actions market-data market meals models nutrition planner
-privacy profiles project-transfer projects quick render-devices roadmap studio training updates usage vault verification
+privacy profiles project-transfer projects quick render-devices roadmap studio training uninstall updates usage vault verification
 voice workouts
 """.split()
 _FIGURES = """

@@ -174,10 +174,20 @@ begin
   WizardForm.WelcomeLabel2.Caption := Trim(WizardForm.WelcomeLabel2.Caption);
   if PreviousVersion <> '' then
   begin
-    WizardForm.WelcomeLabel1.Caption := 'Update {#Product}';
-    WizardForm.WelcomeLabel2.Caption := 'Version ' + PreviousVersion +
-      ' is installed. Setup replaces it with {#DisplayVersion}.' + #13#10#13#10 +
-      'Your chats, profiles, settings and models stay where they are.';
+    if PreviousVersion = '{#DisplayVersion}' then
+    begin
+      WizardForm.WelcomeLabel1.Caption := 'Reinstall {#Product}';
+      WizardForm.WelcomeLabel2.Caption := 'Version {#DisplayVersion} is already installed. ' +
+        'Setup puts its files back.';
+    end
+    else
+    begin
+      WizardForm.WelcomeLabel1.Caption := 'Update {#Product}';
+      WizardForm.WelcomeLabel2.Caption := 'Version ' + PreviousVersion +
+        ' is installed. Setup replaces it with {#DisplayVersion}.';
+    end;
+    WizardForm.WelcomeLabel2.Caption := WizardForm.WelcomeLabel2.Caption + #13#10#13#10 +
+      'Your saved chats, profiles, settings and models stay where they are.';
   end;
   WizardForm.WelcomeLabel1.AdjustHeight;
   WizardForm.WelcomeLabel2.Top := WizardForm.WelcomeLabel1.Top +

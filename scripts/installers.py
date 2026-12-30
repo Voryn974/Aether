@@ -162,11 +162,15 @@ Icon={name}
 Terminal=false
 Categories=Utility;
 StartupNotify=true
-Actions=Offline;
+Actions=Offline;Uninstall;
 
 [Desktop Action Offline]
 Name=Start with external permissions locked
 Exec=/opt/{name}/Aether/Aether --offline
+
+[Desktop Action Uninstall]
+Name=Uninstall…
+Exec=/opt/{name}/Aether/Aether --uninstall
 """
 
 

@@ -93,6 +93,21 @@ def run():
             command = start.call_args[0][0]
             assert f"Aether-{EDITION}-1.0.1-Windows-x64-Setup.exe" in command[0], command
 
+        # The uninstaller opens only after a confirmation and once Aether has closed.
+        ui.click("#close")
+        with (
+            patch.object(updater.subprocess, "Popen") as start,
+            patch("aether.desktop.QApplication.quit") as leave,
+        ):
+            ui.click("#privacy")
+            ui.by_text("Uninstall…")
+            ui.wait(TEXT + '.includes("Nothing is removed yet")')
+            ui.by_text("Close and continue")
+            ui.wait_event(_called(leave), description="the desktop to close")
+            start.assert_not_called()
+            updater.finish()
+            assert start.call_args[0][0] == (sys.executable, "--uninstall")
+
 
 class _Check:
     """Adapt a condition to the desktop helper's event wait."""

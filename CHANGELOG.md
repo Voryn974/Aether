@@ -10,6 +10,8 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Added
 
+- A new uninstaller shows what Aether stored on your computer, how much space it uses and what you can remove. Your saved data stays unless you select it and confirm a second time. Open it from **Installed apps** in Windows or **Privacy & keys → Uninstall** on any system. See [uninstall](docs/uninstall.md).
+- Windows Setup has a cleaner look that matches the app. The folder, desktop shortcut and Install button are on one page. If the Microsoft runtime for local models is missing, the last page says so.
 - **Getting started → Updates** finds, downloads and verifies a newer version of your edition. Windows Setup and the Linux portable folder then open the new version for you. On a Mac you drag the app to Applications, and the Debian package needs one terminal command. Aether contacts GitHub only when you ask, or once a day if you turn that on. See [updates](docs/updates.md).
 - In Model library, choose **Context and answer length** for a downloaded chat model. Pick a context of up to 32,768 tokens where the model supports it, and answers of up to 4,096. The defaults stay at 2,048 and 512. Memory estimates, prompt limits, chat history, Committee and the chat speed check follow your choice.
 - Getting started and the command-line version now identify the exact candidate. Windows Setup shows the prerelease version in Installed apps.
