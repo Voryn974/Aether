@@ -61,8 +61,8 @@ def main():
         patch.object(removal, "other_edition", return_value=True),
     ):
         root = Path(tmp).resolve() / ".aether"
-        app = Path(tmp).resolve() / "Aether"
-        app.mkdir()
+        app = Path(tmp).resolve() / "Portable"
+        (app / "Aether").mkdir(parents=True)
 
         def show(kind="windows", store=None):
             window = uninstall.Window(root, target=Target(kind, app), credentials=store or Store())
@@ -149,6 +149,25 @@ def main():
             press(window, "Uninstall")
         trash.assert_called_once_with(str(app))
         assert "Move this to the trash yourself" in texts(window) and app.is_dir()
+        window.close()
+
+        # A folder with someone's own files stays where it is.
+        (app / "thesis.docx").touch()
+        window = show("portable")
+        with patch.object(uninstall.QFile, "moveToTrash") as trash:
+            press(window, "Uninstall")
+        trash.assert_not_called()
+        assert "holds files that are not part of Aether" in texts(window)
+        window.close()
+
+        # Clearing every box is a choice, and going back keeps it.
+        fill(root)
+        window = show()
+        window.boxes["updates"].setChecked(False)
+        running.return_value = ["Aether Base"]
+        press(window, "Uninstall")
+        press(window, "Back")
+        assert not any(box.isChecked() for box in window.boxes.values())
         window.close()
     print("Uninstaller window passed.")
 

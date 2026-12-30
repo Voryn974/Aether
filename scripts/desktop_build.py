@@ -163,6 +163,10 @@ def check_uninstaller(root: Path) -> None:
     }.get(sys.platform, "Aether/Aether")
     env = dict(os.environ)
     if sys.platform == "linux":
+        from aether.removal import only_package
+
+        if not only_package(root):
+            raise ValueError("Add new top-level files to the uninstaller's portable list.")
         env["QT_QPA_PLATFORM"] = "offscreen"
     subprocess.run(
         [str(root / program), "--uninstall", "--check"], check=True, env=env, timeout=120

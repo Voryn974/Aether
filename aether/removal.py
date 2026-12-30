@@ -8,15 +8,17 @@ folder on another drive or a file someone put here by hand survives.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import stat
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from .credential_store import _ABSENT
 from .edition import FULL
-from .model_files import COMFY_FOLDERS
+from .model_files import COMFY_FOLDERS, LOCAL_SOURCE
 
 EDITION = "Full" if FULL else "Base"
 OTHER = "Base" if FULL else "Full"
@@ -25,27 +27,28 @@ _TEMPORARY = r"\.(?:{})-[0-9a-f]{{24}}\.tmp"
 _SETTINGS = ("appearance", "instructions", "committees", "updates", "cloud-keys", "menu")
 _ROOT = {
     "settings": re.compile(
-        rf"(?:{'|'.join(_SETTINGS)})\.json|{_TEMPORARY.format('|'.join(_SETTINGS))}"
+        rf"(?:{'|'.join(_SETTINGS)})\.json|menu\.lock|{_TEMPORARY.format('|'.join(_SETTINGS))}"
     ),
     # Base leaves these alone while it runs, so Base must also name them here.
     "records": re.compile(
         r"paper-journal\.(?:json|lock)|reminders\.json|planner\.sqlite3(?:-journal|-wal|-shm)?"
-        rf"|\.planner-[a-z0-9_]+\.tmp|{_TEMPORARY.format('paper-journal|reminders')}"
+        rf"|\.planner-[a-z0-9_]{8}\.tmp|{_TEMPORARY.format('paper-journal|reminders')}"
     ),
 }
 _PROFILE = re.compile(rf"[0-9a-f]{{32}}\.(?:aether|lock)|{_TEMPORARY.format('[0-9a-f]{32}')}")
 _UPDATE = re.compile(rf"Aether-{EDITION}-[0-9][\w.-]*|[0-9a-f]{{64}}\.(?:part|json)|setup\.log")
-_WEIGHTS = re.compile(r".+-[0-9a-f]{16}\.(?:safetensors|gguf)", re.I)
-_LIBRARY = re.compile(r"aether_paths\.yaml|chat-limits\.json|tmp[a-z0-9_]+\.(?:part|key)")
-_STAGING = re.compile(r"\.(?:checkpoint|aether-import)-[a-z0-9_]+")
-_INDEX = re.compile(r"[0-9a-f]{64}\.(?:json|part)|publish\.lock|tmp[a-z0-9_]+\.part")
+_WEIGHTS = re.compile(r".+-([0-9a-f]{16})\.(?:safetensors|gguf)", re.I)
+_LIBRARY = re.compile(r"aether_paths\.yaml|chat-limits\.json|tmp[a-z0-9_]{8}\.(?:part|key)")
+_STAGING = re.compile(r"\.(?:checkpoint|aether-import)-[a-z0-9_]{8}")
+_STAGED = re.compile(r"(?:weights|index)\.part")
+_INDEX = re.compile(r"[0-9a-f]{64}\.(?:json|part)|publish\.lock|tmp[a-z0-9_]{8}\.part")
 
 
 @dataclass(frozen=True)
 class Item:
     path: Path
     size: int
-    identity: tuple[int, int]
+    identity: tuple[int, ...]
 
 
 @dataclass
@@ -79,6 +82,12 @@ class Plan:
 
     def group(self, key):
         return next(group for group in self.groups if group.key == key)
+
+
+def _identity(info):
+    # Inode numbers are reused and databases are written in place, so the size
+    # and time matter too. Newer work was never reviewed.
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
 
 
 def _plain(info, *, directory=False):
@@ -120,7 +129,7 @@ class _Scan:
             self.kept.append(path)
             return
         if _plain(info):
-            group.items.append(Item(path, info.st_size, (info.st_dev, info.st_ino)))
+            group.items.append(Item(path, info.st_size, _identity(info)))
         else:
             self.kept.append(path)
 
@@ -131,25 +140,44 @@ class _Scan:
             else:
                 self.kept.append(path)
 
-    def tree(self, folder, group):
-        """Everything below a folder that Aether creates only for its own staging."""
-        for path in self.folder(folder, group):
-            if _is_folder(path):
-                self.tree(path, group)
-            else:
-                self.file(path, group)
+    def index(self, folder, managed, added):
+        """Sort the library's records and return the IDs of models it downloaded."""
+        downloaded = set()
+        for path in self.folder(folder, managed):
+            if not _INDEX.fullmatch(path.name):
+                self.kept.append(path)
+                continue
+            source = _source(path) if path.suffix == ".json" else None
+            if source and source != LOCAL_SOURCE:
+                downloaded.add(path.stem[:16])
+            self.file(path, added if source == LOCAL_SOURCE else managed)
+        return downloaded
 
-    def library(self, folder, managed, added):
+    def library(self, folder, managed, added, downloaded):
         for path in self.folder(folder, managed):
             if _is_folder(path):
                 if _STAGING.fullmatch(path.name):
-                    self.tree(path, managed)
+                    self.matching(path, managed, _STAGED)
                 else:
-                    self.library(path, managed, added)
-            elif _WEIGHTS.fullmatch(path.name):
-                self.file(path, managed)
-            else:
-                self.file(path, added)
+                    self.library(path, managed, added, downloaded)
+                continue
+            # An imported checkpoint has the same kind of name as a download.
+            # Without a record that says it was downloaded, it counts as added.
+            name = _WEIGHTS.fullmatch(path.name)
+            ours = name and name[1].lower() in downloaded
+            self.file(path, managed if ours else added)
+
+
+def _source(record):
+    """The repository in one library record, or None when it cannot be read."""
+    try:
+        info = record.lstat()
+        if not _plain(info) or info.st_size > 8192:
+            return None
+        source = json.loads(record.read_text("utf-8"))["repo"]
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
+        return None
+    return source if isinstance(source, str) else None
 
 
 def _is_folder(path):
@@ -244,13 +272,18 @@ def _scan_files(plan, groups):
 
 
 def _scan_models(look, folder, managed, added):
-    for path in look.folder(folder, managed):
-        if path.name in (".index", ".downloads"):
+    entries = look.folder(folder, managed)
+    index = folder / ".index"
+    downloaded = look.index(index, managed, added) if index in entries else set()
+    for path in entries:
+        if path == index:
+            continue
+        if path.name == ".downloads":
             look.matching(path, managed, _INDEX)
         elif path.name in (*COMFY_FOLDERS, "gguf"):
-            look.library(path, managed, added)
+            look.library(path, managed, added, downloaded)
         elif _STAGING.fullmatch(path.name) and _is_folder(path):
-            look.tree(path, managed)
+            look.matching(path, managed, _STAGED)
         elif _LIBRARY.fullmatch(path.name):
             look.file(path, managed)
         else:
@@ -274,6 +307,8 @@ class Outcome:
     removed: int = 0
     freed: int = 0
     failed: list[tuple[str, str]] = field(default_factory=list)
+    # The approved choices that are still there. Another attempt covers only these.
+    remaining: list[Group] = field(default_factory=list)
 
 
 def remove(plan: Plan, keys, credentials=None, report=lambda done, total, label: None) -> Outcome:
@@ -286,12 +321,16 @@ def remove(plan: Plan, keys, credentials=None, report=lambda done, total, label:
     done = 0
     for group in chosen:
         report(done, total, group.title)
+        left = replace(group, items=[], accounts=[])
+        outcome.remaining.append(left)
         for profile, provider in group.accounts:
             try:
                 credentials.perform("delete", profile, provider)
                 outcome.removed += 1
             except Exception as error:
-                outcome.failed.append((f"Saved {provider} key", str(error)))
+                if str(error) != _ABSENT:
+                    outcome.failed.append((f"Saved {provider} key", str(error)))
+                    left.accounts.append((profile, provider))
             done += 1
             report(done, total, group.title)
         for item in group.items:
@@ -303,6 +342,7 @@ def remove(plan: Plan, keys, credentials=None, report=lambda done, total, label:
                 pass  # Already gone, which is what was asked for.
             except (OSError, ValueError) as error:
                 outcome.failed.append((str(item.path), _reason(error)))
+                left.items.append(item)
             done += 1
             report(done, total, group.title)
     # Remove only folders that are now empty. The deepest go first.
@@ -334,7 +374,7 @@ def _delete(root, item):
             raise ValueError("It is outside Aether’s data folder, so it was kept.")
         folder = folder.parent
     info = item.path.lstat()
-    if not _plain(info) or (info.st_dev, info.st_ino) != item.identity:
+    if not _plain(info) or _identity(info) != item.identity:
         raise ValueError("It changed after you reviewed it, so it was kept.")
     item.path.unlink()
 
@@ -360,6 +400,33 @@ def check_profiles(plan: Plan):
             lock.unlock()
         elif lock.error() == QLockFile.LockError.LockFailedError:
             raise ValueError("A protected profile is still open in another Aether window.")
+
+
+# Everything at the top of the Linux portable folder.
+_PORTABLE = {
+    "Aether",
+    "Aether-Isolated",
+    "aether.png",
+    "README.md",
+    "CHANGELOG.md",
+    "SECURITY.md",
+    "THIRD_PARTY.md",
+    "companions",
+    "docs",
+    "notices",
+}
+
+
+def only_package(folder: Path) -> bool:
+    """Whether a portable folder holds nothing but the package, so it can go as a whole.
+
+    Someone may have unpacked it straight into a folder with their own files.
+    """
+    try:
+        names = {path.name for path in _entries(folder)}
+    except (OSError, ValueError):
+        return False
+    return "Aether" in names and names <= _PORTABLE and folder != Path.home()
 
 
 def running() -> list[str]:

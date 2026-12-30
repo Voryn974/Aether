@@ -8,7 +8,7 @@ The uninstaller lists what Aether stored on your computer and how much space it 
 | --- | --- | --- |
 | Windows Setup | **Installed apps → Aether Base** or **Aether Full → Uninstall** | Windows removes the program and its shortcuts |
 | Mac app | **Privacy & keys → Uninstall** in Aether | The app moves to the Trash |
-| Linux portable folder | **Privacy & keys → Uninstall** in Aether | The whole folder moves to the trash |
+| Linux portable folder | **Privacy & keys → Uninstall** in Aether | The folder moves to the trash. If it also holds other files, it stays and you delete the app yourself |
 | Linux Debian package | **Privacy & keys → Uninstall**, or the app icon’s menu | You run the `apt` command it shows, with your administrator password |
 
 You can also start the program with `--uninstall`. Close Aether first, including the other edition if you want to delete saved data. **Save a backup in Profiles before you delete a protected profile.**
@@ -23,7 +23,7 @@ You can also start the program with `--uninstall`. Close Aether first, including
 | Protected profiles | Encrypted profiles and the chats saved in them | Kept |
 | Saved API keys | Cloud keys in Windows Credential Manager, macOS Keychain or Linux Secret Service | Kept |
 | Downloaded models | Models, checkpoints and paused downloads | Kept |
-| Models you added yourself | Imported files and anything you placed in the model library | Kept |
+| Models you added yourself | Imported checkpoints, LoRAs and VAEs, and anything you placed in the model library | Kept |
 
 Only choices with something to delete appear. **See every file** shows the full list. Aether Base and Aether Full share this data, so anything you delete is gone from both. The uninstaller says so when it finds the other edition.
 

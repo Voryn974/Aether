@@ -177,10 +177,14 @@ class Window(QWidget):
         self.data_root = Path(data_root)
         self.target = updater.detect() if target is None else target
         self.app_path = application(self.target)
+        # Move a folder only when nothing of the person's own is in it.
+        self.whole = bool(self.app_path) and (
+            self.target.kind != "portable" or removal.only_package(self.app_path)
+        )
         self.credentials = CredentialStore() if credentials is None else credentials
         self.plan = None
         self.boxes = {}
-        self.chosen = set()
+        self.chosen = None  # Until the first list is shown.
         self.command = None  # Started after this window has closed.
         self.busy = False
         self.setWindowTitle("Uninstall " + NAME)
@@ -277,7 +281,7 @@ class Window(QWidget):
                     column.addWidget(_line())
                     column.addSpacing(8)
                 box = QCheckBox(group.title)
-                box.setChecked(group.key in self.chosen if self.chosen else not group.saved)
+                box.setChecked(not group.saved if self.chosen is None else group.key in self.chosen)
                 box.setAccessibleName(f"{group.title}, {amount(group)}")
                 box.setAccessibleDescription(group.detail)
                 font = QFont(box.font())
@@ -339,7 +343,9 @@ class Window(QWidget):
         where = {
             "windows": "Removed with its Start menu and desktop shortcuts",
             "macos": "Moved to the Trash",
-            "portable": "Its folder is moved to the trash",
+            "portable": "Its folder is moved to the trash"
+            if self.whole
+            else "Its folder also holds other files, so you delete the app yourself",
             "deb": "Removed with one command, shown at the end",
         }.get(self.target.kind, "This copy runs from source. Delete its folder yourself")
         column.addWidget(_label(where + (f"\n{self.app_path}" if self.app_path else "."), "muted"))
@@ -509,7 +515,8 @@ class Window(QWidget):
         try:
             outcome = removal.remove(plan, chosen, self.credentials, self.progressed.emit)
         except Exception as error:
-            outcome = removal.Outcome(failed=[("Your selection", str(error))])
+            groups = [group for group in plan.groups if group.key in chosen]
+            outcome = removal.Outcome(failed=[("Your selection", str(error))], remaining=groups)
         self.removed.emit(outcome)
 
     def _progress(self, done, total, title):
@@ -521,6 +528,7 @@ class Window(QWidget):
         self.busy = False
         if not outcome.failed:
             return self._remove_application()
+        self.remaining = outcome.remaining
         text = QPlainTextEdit("\n".join(f"{name}\n  {why}" for name, why in outcome.failed))
         text.setReadOnly(True)
         text.setMinimumHeight(180)
@@ -542,12 +550,8 @@ class Window(QWidget):
         )
 
     def _retry(self):
-        """Offer only what the person already approved. A new file needs a new review."""
-        approved = {(item.path, item.identity) for group in self._groups() for item in group.items}
-        fresh = removal.scan(self.data_root, self.credentials)
-        for group in fresh.groups:
-            group.items = [i for i in group.items if (i.path, i.identity) in approved]
-        self.plan = fresh
+        """Offer only what the person already approved and is still there."""
+        self.plan.groups = self.remaining
         self._start()
 
     def _remove_application(self):
@@ -564,13 +568,17 @@ class Window(QWidget):
             return self.close()
         if kind == "deb":
             return self._command_page()
-        if kind and self.app_path and QFile.moveToTrash(str(self.app_path)):
+        if kind and self.whole and QFile.moveToTrash(str(self.app_path)):
             return self._finished("It is in the trash until you empty it.")
-        where = (
-            f"Move this to the trash yourself:\n{self.app_path}"
-            if self.app_path
-            else ("This copy runs from source. Delete its folder yourself.")
-        )
+        if not self.app_path:
+            where = "This copy runs from source. Delete its folder yourself."
+        elif self.whole:
+            where = f"Move this to the trash yourself:\n{self.app_path}"
+        else:
+            where = (
+                f"{self.app_path} also holds files that are not part of Aether, so nothing in it "
+                "was moved. Delete Aether, Aether-Isolated and the other files that came with it."
+            )
         self._finished(where, removed=False)
 
     def _command_page(self):

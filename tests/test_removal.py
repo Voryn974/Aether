@@ -1,5 +1,6 @@
 """The uninstaller deletes only reviewed files that Aether wrote. All data here is fictional."""
 
+import json
 import os
 import sys
 import tempfile
@@ -47,6 +48,9 @@ class RemovalTests(unittest.TestCase):
     def group(self, plan, key):
         return {i.path.relative_to(self.root).as_posix() for i in plan.group(key).items}
 
+    def record(self, uid, repo):
+        self.write(f"models/.index/{uid}.json").write_text(json.dumps({"repo": repo}))
+
     def fill(self):
         for name in (
             "appearance.json",
@@ -69,14 +73,14 @@ class RemovalTests(unittest.TestCase):
             f"updates/{removal.EDITION}/setup.log",
             "models/aether_paths.yaml",
             "models/chat-limits.json",
-            f"models/.index/{HASH}.json",
             f"models/.downloads/{HASH}.part",
             "models/.downloads/publish.lock",
-            "models/gguf/Chat-0123456789abcdef.gguf",
-            "models/.checkpoint-abc123/weights.part",
+            f"models/gguf/Chat-{HASH[:16]}.gguf",
+            "models/.checkpoint-abc123_x/weights.part",
             "models/loras/style.safetensors",
         ):
             self.write(name)
+        self.record(HASH, "owner/chat")
         for name in ("clip_vision", "controlnet"):
             (self.root / "models" / name).mkdir()
 
@@ -189,6 +193,77 @@ class RemovalTests(unittest.TestCase):
         outcome = removal.remove(plan, {"records"})
         self.assertEqual([name for name, _ in outcome.failed], [str(path)])
         self.assertEqual(path.read_text(), "newer")
+
+    def test_work_saved_in_place_after_the_review_is_kept(self):
+        path = self.write("planner.sqlite3")
+        plan = removal.scan(self.root)
+        with path.open("ab") as stream:
+            stream.write(b"a new entry")
+        self.assertEqual(len(removal.remove(plan, {"records"}).failed), 1)
+        self.assertTrue(path.exists())
+        # The same size counts too. A new file can also reuse the old inode number.
+        plan = removal.scan(self.root)
+        info = path.stat()
+        path.write_bytes(b"y" * info.st_size)
+        os.utime(path, ns=(info.st_atime_ns, info.st_mtime_ns + 1_000_000_000))
+        self.assertEqual(len(removal.remove(plan, {"records"}).failed), 1)
+        self.assertTrue(path.exists())
+
+    def test_imported_checkpoints_count_as_added(self):
+        imported = "c" * 64
+        self.record(HASH, "owner/model")
+        self.record(imported, "local")
+        self.write(f"models/checkpoints/hub-{HASH[:16]}.safetensors")
+        self.write(f"models/checkpoints/mine-{imported[:16]}.safetensors")
+        self.write("models/checkpoints/lost-0123456789abcdef.safetensors")
+        plan = removal.scan(self.root)
+        self.assertEqual(
+            self.group(plan, "added"),
+            {
+                f"models/.index/{imported}.json",
+                f"models/checkpoints/mine-{imported[:16]}.safetensors",
+                "models/checkpoints/lost-0123456789abcdef.safetensors",
+            },
+        )
+        removal.remove(plan, {"models"})
+        self.assertEqual(self.names(), self.group(plan, "added"))
+
+    def test_a_folder_named_like_staging_is_kept(self):
+        mine = {
+            "models/.checkpoint-backup/family.jpg",
+            "models/.checkpoint-mybackup/family.jpg",
+            "models/loras/.aether-import-pictures/family.jpg",
+        }
+        for name in mine:
+            self.write(name)
+        plan = removal.scan(self.root)
+        self.assertEqual(self.group(plan, "models"), set())
+        removal.remove(plan, {"models"})
+        self.assertEqual(self.names(), mine)
+
+    def test_another_attempt_covers_only_what_failed(self):
+        store = Store({("default", "openai"), (UID, "gemini")})
+        self.write(f"profiles/{UID}.aether")
+        plan = removal.scan(self.root, store)
+        with patch.object(store, "perform", side_effect=RuntimeError("locked")):
+            outcome = removal.remove(plan, {"keys", "profiles"}, store)
+        self.assertEqual(len(outcome.failed), 2)
+        plan.groups = outcome.remaining
+        store.keys.add(("default", "anthropic"))  # Saved after the review.
+        outcome = removal.remove(plan, {"keys", "profiles"}, store)
+        self.assertEqual(outcome.failed, [])
+        self.assertEqual(store.keys, {("default", "anthropic")})
+
+    def test_only_a_folder_with_nothing_else_in_it_moves_to_the_trash(self):
+        folder = self.home / "Aether-Full-1.0.0-Linux-x86_64"
+        for name in ("Aether", "docs", "notices"):
+            (folder / name).mkdir(parents=True)
+        (folder / "Aether-Isolated").touch()
+        self.assertTrue(removal.only_package(folder))
+        with patch.object(Path, "home", return_value=folder):
+            self.assertFalse(removal.only_package(folder))
+        (folder / "thesis.docx").touch()
+        self.assertFalse(removal.only_package(folder))
 
     def test_a_failure_is_reported_and_the_rest_continues(self):
         busy = self.write("appearance.json")
