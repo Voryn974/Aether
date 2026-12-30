@@ -35,6 +35,7 @@ FULL_ONLY = {
     "test_meal_week.py",
     "test_nutrition.py",
     "test_planner.py",
+    "test_reminders.py",
     "daily_plan.test.mjs",
     "meal_data.test.mjs",
     "schedule_parser.test.mjs",
@@ -48,6 +49,7 @@ FULL_ONLY = {
     "meals_smoke.py",
     "planner_review_smoke.py",
     "planner_smoke.py",
+    "reminders_smoke.py",
     "workouts_smoke.py",
 }
 

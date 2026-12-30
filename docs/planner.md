@@ -20,6 +20,7 @@ Choose the date above the greeting or use the date strip below the dashboard. **
 
 - `Call the dentist tomorrow at 10am and walk at 6pm` opens proposed calendar entries. Review each date, name and time.
 - `Gym every Monday at 6pm` or `Take vitamins every day at 8am` opens a repeating event. Check the first date and set the number of occurrences before saving. Quick entry asks you to change other patterns, such as `every weekday` or `every month`.
+- `Remind me to call the dentist tomorrow at 10am` or `Remind me in 20 minutes to check the oven` opens an event with a [reminder](#reminders) already set. Add a start time if you left one out.
 - `6 oz of chicken breast` opens a [local nutrient estimate](nutrition.md). Check the preparation and serving size before logging.
 - `12 fl oz water` opens a water entry. The water card also has buttons for common amounts. Use Nutrition to review the daily log and adjust the displayed unit and goal.
 
@@ -30,7 +31,25 @@ Choose the date above the greeting or use the date strip below the dashboard. **
 - **Calendar** shows the selected month, planned meals, tasks, workouts and daily log indicators. Select a day to see its agenda or open the matching day in another tool. Use **New event** and choose a one-time, daily or weekly schedule. Repeating entries are individual saved occurrences. Review the dates before adding them.
 - **Habits** tracks a daily habit from its chosen start date. Check individual days and inspect streaks. A future date cannot be marked complete.
 - **Focus** offers 25, 50 and 90 minute timers and a custom duration. Pause, resume or cancel an active timer. A completed timer creates a focus record. Keep the desktop running until it finishes. A profile lock does not stop the timer. If it finishes while the profile is locked, the session is recorded on the day it ended when you unlock.
-- From an opened Inbox message or an Obsidian note, choose the calendar action for an editable event draft. Check the subject, date, time and any copied text before saving. The calendar uses local dates and times. It has no remote calendar connection or background notification service.
+- From an opened Inbox message or an Obsidian note, choose the calendar action for an editable event draft. Check the subject, date, time and any copied text before saving. The calendar uses local dates and times. It has no remote calendar connection. [Reminders](#reminders) work only while Aether is running.
+
+### Reminders
+
+Add or edit an event and choose a **Reminder**, from the start time up to one day before. The event needs a start time. Each occurrence of a repeating event gets its own reminder. Existing events have none until you add one.
+
+When a reminder is due, a panel in the Aether window names the event. It stays until you choose **Dismiss** or **Snooze 10 min**. **Open day** shows that date in Calendar. If a form is open, finish or close it to use the panel. Aether also asks your desktop to show a notification. The notification does not name the event unless you turn on **Calendar → Reminders → Show event titles in desktop notifications**. Your system may show notifications on its lock screen and keep a history of them, so leave titles off if others can see your screen.
+
+| Situation | What happens |
+| --- | --- |
+| Aether is minimized or behind other windows | The notification appears, and the window is marked in the taskbar where the system supports it. |
+| The protected profile is locked | A notification says only that a reminder is due. Unlock to see which one. Only the due times stay in memory. Opening another workspace forgets them. |
+| The computer was asleep | The reminder appears within seconds of waking, marked with the time it was due. |
+| Aether was closed, or restarted and still at the profile picker | Nothing alerts. Reminders missed in the last 7 days are listed when you open that workspace. Older ones are dropped. |
+| You move, complete or delete the event | The reminder follows the new time, stays quiet while the event is complete, or is removed. |
+
+Reminders cannot wake a computer, start Aether, reach your phone or alert for a workspace that is not open. Alerts can arrive a few seconds after the minute. They follow the computer’s local clock, so a 9 AM event alerts at 9 AM local time. If you change the time zone while Aether is open, restart it so the calendar and quick entry follow too. Do not rely on them for medication, emergencies or anything where a missed alert would cause harm.
+
+Use **Calendar → Reminders** to see what is coming up and send a test notification. If the test does not appear, check notification permission and focus or do-not-disturb settings in your system. Some Linux desktops, including GNOME without a tray extension, do not offer notifications to Aether. The panel in the window still works there.
 
 ### Review overlapping events
 
@@ -49,4 +68,4 @@ These tools organize self-reported information. Nutrition calculations are estim
 
 ## Storage
 
-Standard uses the local database `~/.aether/planner.sqlite3`. A [protected profile](profiles.md) keeps its own encrypted planner. Protect your device account and backups with disk encryption. Closing the app and clearing the AI session leave saved planner records intact. **Erase planner** in **Privacy & keys** removes the current planner records, including meal preferences and pantry stock, and resets goals and the Today layout. The confirmation names the workspace that will change. Erasing the planner in a protected copy leaves Standard untouched. Erasing Standard leaves protected copies untouched. Neither action changes older backups, exported files or copies in other apps. See [Security and privacy](../SECURITY.md).
+Standard uses the local database `~/.aether/planner.sqlite3`. A [protected profile](profiles.md) keeps its own encrypted planner. Protect your device account and backups with disk encryption. Reminder times are kept separately in `~/.aether/reminders.json`, or inside the protected profile. That file has event IDs and times, never event names. Earlier versions and Aether Base leave reminders in place but do not alert. Closing the app and clearing the AI session leave saved planner records intact. **Erase planner** in **Privacy & keys** removes the current planner records, including meal preferences and pantry stock, and resets goals, reminders and the Today layout. The confirmation names the workspace that will change. Erasing the planner in a protected copy leaves Standard untouched. Erasing Standard leaves protected copies untouched. Neither action changes older backups, exported files or copies in other apps. See [Security and privacy](../SECURITY.md).
