@@ -153,10 +153,13 @@ def _stage(
             raise GenerationError("Choose available image components and refresh the list.")
         return component
 
-    tags = []
-    if controls.loras:
-        from .image_family import assess, inspect_file
+    from .image_family import assess, assess_decoder, inspect_file
 
+    tags = []
+    decoder = selected(controls.vae, "vae") if controls.vae else None
+    if decoder:
+        assess_decoder(inspect_file(checkpoint), decoder.family)
+    if controls.loras:
         # Inspect the selected files again. Component.copy also rechecks the
         # file identity and, for Hub downloads, the entire published checksum.
         selected_loras = [(selected(uid, "loras"), weight) for uid, weight in controls.loras]
@@ -171,8 +174,8 @@ def _stage(
             alias = f"adapter{index}"
             component.copy(adapters / (alias + ".safetensors"), cancelled)
             tags.append(f" <lora:{alias}:{weight:.6f}>")
-    if controls.vae:
-        selected(controls.vae, "vae").copy(work / "decoder.safetensors", cancelled)
+    if decoder:
+        decoder.copy(work / "decoder.safetensors", cancelled)
     return "".join(tags)
 
 

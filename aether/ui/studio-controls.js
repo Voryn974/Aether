@@ -31,6 +31,7 @@ import {
   starterLists,
 } from "./studio-plan.js";
 import {
+  checkDecoder,
   checkLoras,
   checkpointFamily,
   familyLabel,
@@ -552,7 +553,10 @@ export function componentsPanel(draft, available, actions) {
     if (next) addLora(draft, next.id);
     update();
   });
-  const decoders = available.vae.map((item) => [item.id, item.label]);
+  const decoders = available.vae.map((item) => [
+    item.id,
+    item.label + (item.family && item.family !== "unknown" ? " · " + familyLabel(item.family) : ""),
+  ]);
   decoders.unshift(["", "From checkpoint"]);
   if (prefs.vae && !available.vae.some((item) => item.id === prefs.vae))
     decoders.push([prefs.vae, unavailable]);
@@ -561,6 +565,9 @@ export function componentsPanel(draft, available, actions) {
     update();
   });
   vae.name = "vae";
+  const decoderVerdict = hint();
+  decoderVerdict.classList.add("studio-family");
+  decoderVerdict.setAttribute("role", "status");
   const tiling = input("", "", "checkbox");
   tiling.checked = prefs.vaeTiling;
   tiling.name = "vaeTiling";
@@ -571,13 +578,22 @@ export function componentsPanel(draft, available, actions) {
   function update() {
     actions.changed?.();
     const matches = checkLoras(available, draft.model, loras);
-    const conflict = matches.find((match) => match.status === "Incompatible");
+    const loraConflict = matches.find((match) => match.status === "Incompatible");
+    const decoder =
+      draft.fluxVariant || draft.zImage ? null : checkDecoder(available, draft.model, prefs.vae);
+    const conflict = loraConflict || (decoder?.status === "Incompatible" ? decoder : undefined);
+    decoderVerdict.hidden = !decoder;
+    decoderVerdict.textContent = decoder?.summary || "";
+    decoderVerdict.classList.toggle("good", decoder?.status === "Compatible");
+    decoderVerdict.classList.toggle("warn", !!decoder && decoder.status !== "Compatible");
     const unknown = matches.some((match) => match.status === "Unknown");
-    const status = conflict ? "Incompatible" : unknown ? "Unknown" : "Compatible";
+    const status = loraConflict ? "Incompatible" : unknown ? "Unknown" : "Compatible";
     actions.compatibility(conflict);
     matching.classList.toggle("warn", !!conflict || unknown);
     matching.textContent = conflict
-      ? "Choose a compatible checkpoint or remove the incompatible LoRA."
+      ? loraConflict
+        ? "Choose a compatible checkpoint or remove the incompatible LoRA."
+        : "Choose a matching VAE or use the checkpoint decoder."
       : unknown
         ? "Some families are unknown. Verify the model cards before approving."
         : loras.length
@@ -586,7 +602,9 @@ export function componentsPanel(draft, available, actions) {
     summary.classList.toggle("warn", !!conflict || unknown);
     summary.textContent =
       (loras.length ? String(loras.length) + " · " + status : "No LoRA") +
-      (prefs.vae && !draft.fluxVariant && !draft.zImage ? " · VAE" : "");
+      (prefs.vae && !draft.fluxVariant && !draft.zImage
+        ? " · VAE" + (decoder?.status === "Incompatible" ? " incompatible" : "")
+        : "");
     add.disabled = loras.length >= 3 || available.loras.every((v) => loras.some((l) => l.id === v.id));
     slots.replaceChildren();
     for (const [index, item] of loras.entries()) {
@@ -670,7 +688,7 @@ export function componentsPanel(draft, available, actions) {
       ? hint("Z-Image Turbo uses its matched decoder and model-only LoRAs.")
       : draft.fluxVariant
         ? hint("FLUX.1 uses the VAE included with this checkpoint.")
-        : field("VAE decoder", vae),
+        : stack(field("VAE decoder", vae), decoderVerdict),
     make("label", "studio-tiling", tiling, "Tile VAE decoding to reduce memory use"),
   );
   if (direct) {

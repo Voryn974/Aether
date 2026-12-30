@@ -67,7 +67,7 @@ export async function approveMembers(
   strategy,
   valid = () => true,
   prompts = null,
-  { allowRemoval = false, feature = ctx.root?.id, estimate } = {},
+  { allowRemoval = false, feature = ctx.root?.id, estimate, edited } = {},
 ) {
   if (!members.length || !prompt.trim()) throw Error("Choose a model and enter a prompt.");
   if (prompt.length > 32768 || members.some((m) => prompts?.get(m.key)?.length > 32768))
@@ -113,6 +113,7 @@ export async function approveMembers(
             allowRemoval,
             feature,
             estimate,
+            edited,
           })
         : null;
     }
@@ -204,7 +205,7 @@ export async function approveMembers(
       "chat",
       feature,
       undefined,
-      estimate ? { estimate, valid } : undefined,
+      estimate || edited ? { estimate, edited, valid } : undefined,
     );
     if (!approved) return null;
     if (!valid()) {
@@ -220,29 +221,58 @@ export async function approveMembers(
   return { members, ticket, prompt, prompts: prepared, reviews };
 }
 
-export function createRun(ctx) {
+// The desktop refuses a parallel run when memory drops after its approval.
+const outgrown = /no longer fit together/;
+
+export function createRun(ctx, { queueInstead } = {}) {
   const controls = new Set();
   let stopped = false,
-    cleared = false;
+    cleared = false,
+    settle = null;
   function stop(forget = false) {
     stopped = true;
     cleared = forget === true;
+    settle?.(false);
     for (const control of controls) ctx.stop(control);
   }
   async function execute({ members, ticket, prompt, prompts, reviews }, finished, progress) {
     const queue = members.filter((m) => !m.id),
       downloaded = members.filter((m) => m.id);
     async function local() {
-      const started = Date.now(),
+      let started = Date.now(),
         ctrl = {};
-      controls.add(ctrl);
       let result, error;
+      async function attempt(request) {
+        error = "";
+        controls.add(ctrl);
+        try {
+          result = await ctx.job("committee-run", request, ctrl, (r) =>
+            progress?.(downloaded, r.message),
+          );
+        } catch (e) {
+          error = e.message;
+        } finally {
+          controls.delete(ctrl);
+        }
+      }
       try {
-        result = await ctx.job("committee-run", ticket, ctrl, (r) => progress?.(downloaded, r.message));
-      } catch (e) {
-        error = e.message;
+        await attempt(ticket);
+        if (!stopped && queueInstead && ticket.strategy === "parallel" && outgrown.test(error)) {
+          // No model has started. Ask before changing the approved schedule.
+          progress?.(downloaded, "Waiting for your choice…");
+          const accepted = await new Promise((resolve) => {
+            settle = resolve;
+            queueInstead(resolve);
+          });
+          settle = null;
+          if (accepted && !stopped) {
+            started = Date.now();
+            ctrl = {};
+            progress?.(downloaded, "Starting one at a time…");
+            await attempt({ ...ticket, strategy: "sequential" });
+          } else error = "Not run. There was not enough free memory to run these models together.";
+        }
       } finally {
-        controls.delete(ctrl);
         for (const m of downloaded) {
           const answer = result?.answers.find((a) => a.id === m.id) || {
             error: error || "Model did not answer.",

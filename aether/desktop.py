@@ -100,6 +100,7 @@ ASSETS = {
     "/research-plan.js": ("research-plan.js", "text/javascript"),
     "/research-run.js": ("research-run.js", "text/javascript"),
     "/research-review.js": ("research-review.js", "text/javascript"),
+    "/review-edits.js": ("review-edits.js", "text/javascript"),
     "/research-data.js": ("research-data.js", "text/javascript"),
     "/inbox-sources.js": ("inbox-sources.js", "text/javascript"),
     "/rounds.js": ("rounds.js", "text/javascript"),

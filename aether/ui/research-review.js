@@ -31,7 +31,7 @@ function tick(label, checked, id) {
 
 export function reviewResearch(
   ctx,
-  { question, defaults, rounds, assignments, memory, run, revise, editing },
+  { question, defaults, rounds, assignments, memory, run, revise, editing, edits },
 ) {
   const prior = rounds.filter((r) => r.posts.length);
   const previous = prior.at(-1)?.plan;
@@ -123,12 +123,27 @@ export function reviewResearch(
     editing?.include ?? true,
     "mr-context",
   );
-  const questionReview = cloud.length
-    ? reviewText(question, { label: "Research question", limit: 1400, changed: update })
-    : null;
+  // Reopening with another team starts from the last reviewed wording. A local
+  // team keeps it too, so moving back to a cloud model cannot restore the text.
+  const savedQuestion = edits.read("question", question);
+  const savedContext = discussion && edits.read("discussion", discussion);
+  const questionReview =
+    cloud.length || savedQuestion !== question
+      ? reviewText(question, {
+          label: "Research question",
+          limit: 1400,
+          text: savedQuestion,
+          changed: update,
+        })
+      : null;
   const priorReview =
-    cloud.length && discussion
-      ? reviewText(discussion, { label: "Discussion excerpts", limit: 2400, changed: update })
+    discussion && (cloud.length || savedContext !== discussion)
+      ? reviewText(discussion, {
+          label: "Discussion excerpts",
+          limit: 2400,
+          text: savedContext,
+          changed: update,
+        })
       : null;
   const context = discussion
     ? stack(include.root, priorReview?.root ?? make("pre", "mr-quoted", discussion))
@@ -196,6 +211,7 @@ export function reviewResearch(
         question: reviewedQuestion(),
         options: settings,
         context: reviewedContext(),
+        discussion,
         symbols,
         interval: interval.value,
         threshold: threshold.valueAsNumber,
@@ -214,13 +230,26 @@ export function reviewResearch(
     "primary",
   );
   action.id = "mr-approve";
+  const change = btn(
+    "Edit team",
+    "sliders",
+    () => {
+      closeModal();
+      revise(options());
+    },
+    "subtle",
+  );
   function update() {
     const demo = source.value === "demo";
+    if (questionReview) edits.save("question", question, questionReview.read());
+    if (priorReview) edits.save("discussion", discussion, priorReview.read());
     if (priorReview) priorReview.root.hidden = !include.control.checked;
     action.disabled = !!(
       (questionReview && !questionReview.ready()) ||
       (priorReview && include.control.checked && !priorReview.ready())
     );
+    // Finish or discard an open edit first, so changing the team cannot drop it.
+    change.disabled = action.disabled;
     network.hidden = demo;
     notes.replaceChildren(
       demo
@@ -262,22 +291,13 @@ export function reviewResearch(
   }
   source.onchange = manual.control.onchange = include.control.onchange = update;
   update();
-  const change = btn(
-    "Edit team",
-    "sliders",
-    () => {
-      closeModal();
-      revise(options());
-    },
-    "subtle",
-  );
   const body = stack(
     questionReview
       ? stack(
           heading("Question for this round"),
           questionReview.root,
           hint(
-            "Edits change this round’s text for every role. Check the markets and data sources below separately.",
+            "Edits change this round’s text for every role and stay if you change the team. Check the markets and data sources below separately.",
           ),
         )
       : make("p", "mr-question-copy", question),

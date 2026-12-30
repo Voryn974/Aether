@@ -48,6 +48,7 @@ import {
 import { advancedDevice, describeCompute } from "./studio-device.js";
 import { initRenderCheck } from "./render-check.js";
 import {
+  checkDecoder,
   checkLoras,
   checkpointProblem,
   isFlux,
@@ -1067,6 +1068,7 @@ export function initStudio(ctx) {
         labels: [
           ...labelsFor(options, namedLoras(installed, library().inventory)),
           ...matches.map((pair) => pair.summary),
+          ...(options.vae ? [checkDecoder(installed, target.model, options.vae).summary] : []),
           ...describeCompute(options.compute, installed),
         ],
         unknown: matches.some((pair) => pair.status === "Unknown"),
