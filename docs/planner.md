@@ -19,7 +19,7 @@ If there are open events, **Brief with AI** can help plan the day. Its request s
 Choose the date above the greeting or use the date strip below the dashboard. **Back to today** returns to the current date. The selected date anchors the quick entry box. Try these individually.
 
 - `Call the dentist tomorrow at 10am and walk at 6pm` opens proposed calendar entries. Review each date, name and time.
-- `Gym every Monday at 6pm` or `Take vitamins every day at 8am` opens a repeating event. Check the first date and set the number of occurrences before saving. Other patterns, such as weekdays or monthly, ask you to change the entry.
+- `Gym every Monday at 6pm` or `Take vitamins every day at 8am` opens a repeating event. Check the first date and set the number of occurrences before saving. Quick entry asks you to change other patterns, such as `every weekday` or `every month`.
 - `6 oz of chicken breast` opens a [local nutrient estimate](nutrition.md). Check the preparation and serving size before logging.
 - `12 fl oz water` opens a water entry. The water card also has buttons for common amounts. Use Nutrition to review the daily log and adjust the displayed unit and goal.
 

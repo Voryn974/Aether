@@ -5,7 +5,7 @@ import { dateOf, shift, validDay } from "./dates.js";
 const weekdays = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 const months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const weekday =
-  "(?:(?:this|next|last)\\s+)?(?:sun(?:day)?|mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?)";
+  "(?:(?:this|next|last)\\s+)?(?:sun(?:day)?|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:s|nesday)?|thu(?:rs?(?:day)?)?|fri(?:day)?|sat(?:urday)?)";
 const month =
   "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?";
 const relative = "(?:the )?day after tomorrow|tomorrow|today|yesterday|in \\d{1,3} days?";
@@ -23,52 +23,87 @@ const isoDate = /\b\d{4}-\d{2}-\d{2}\b/;
 const pad = (n) => String(n).padStart(2, "0");
 
 // Saved repeats are daily or weekly. Refuse other patterns instead of quietly
-// proposing a single event on the wrong day.
-const repeating = new RegExp("\\b(?:every|each)\\s+(?:(day|week)|(" + weekday + ")s?)\\b", "i");
-const otherPattern = new RegExp(
-  "\\b(?:every|each)\\s+(?:(?:other|second|third|few|couple|\\d{1,3}(?:st|nd|rd|th)?|two|three|four)\\s+" +
-    "(?:of\\s+)?(?:" +
-    weekday +
-    "|day|week|month|year)s?|" +
-    "(?:weekday|weekend|month|year|morning|afternoon|evening|night)s?|" +
-    weekday +
-    "s?\\s*(?:,|/|&|\\band\\b|\\bor\\b)\\s*(?:and\\s+|or\\s+)?" +
-    weekday +
-    "s?)\\b",
+// proposing a single event on the wrong day. A phrase in the middle of a title,
+// such as "plan each week goals", is not a repeat.
+const oneOf = (...words) => "(?:" + words.join("|") + ")";
+const dayName = weekday.replace("(?:(?:this|next|last)\\s+)?", "");
+const phraseEnd =
+  "(?=\\s*(?:$|[,;.&/+]|\\d|" +
+  oneOf("and", "or", "at", "from", "on", "in", "for", "with", "until", "till", "through") +
+  "\\b|" +
+  oneOf(
+    "starting",
+    "beginning",
+    "except",
+    "excluding",
+    "but",
+    "noon",
+    "midnight",
+    "to(?:day|night|morrow)",
+  ) +
+  "\\b))";
+const ordinal =
+  oneOf("other", "alternate", "first", "second", "third", "fourth", "fifth", "last", "next", "few") +
+  "|couple(?:\\s+of)?|\\d{1,3}(?:st|nd|rd|th)?|two|three|four|five|six|seven|eight|nine|ten|twelve";
+const leading = "^(?:please\\s+)?(?:(?:schedule|add|remind me to|event:|task:)\\s+)?";
+const atStart = (body) => new RegExp(leading + "(?:every|each)\\s+(?:" + body + ")\\b", "i");
+const supported = "(day|week)|(" + dayName + ")s?";
+const unsupported = oneOf(
+  "(?:" + ordinal + ")\\s+(?:" + dayName + "|day|week|month|year|hour|minute)s?",
+  "(?:weekday|weekend|fortnight|month|quarter|year|hour|minute|morning|afternoon|evening|night)s?",
+  month,
+);
+const repeatAtStart = atStart(supported);
+const repeating = new RegExp("\\b(?:every|each)\\s+(?:" + supported + ")\\b" + phraseEnd, "i");
+const otherAtStart = atStart(unsupported);
+const otherPattern = new RegExp("\\b(?:every|each)\\s+" + unsupported + "(?!\\w)" + phraseEnd, "i");
+const severalDays = new RegExp(
+  "\\b(?:every|each)\\s+" +
+    dayName +
+    "s?\\s*(?:,|/|&|\\band\\b|\\bor\\b)\\s*(?:(?:and|or)\\s+)?" +
+    dayName +
+    "s?\\b",
   "i",
 );
-const dayWords =
-  "(?:" +
-  relative +
-  "|" +
-  weekday +
-  "|" +
-  month +
-  "\\s+\\d|\\d{1,2}(?:st|nd|rd|th)?\\s+" +
-  month +
-  "|\\d{4}-)";
-const repeatEnd = new RegExp(
-  "\\b(?:(?:until|till|through)\\s+(?:the\\s+)?" +
-    dayWords +
-    "|for\\s+(?:the\\s+next\\s+)?(?:an?|\\d{1,3}|two|three|four|five|six|seven|eight|nine|ten)\\s+(?:days?|weeks?|months?|years?|times))",
+const exception = /^\s*(?:except|excluding|but)\b/i;
+const endDate = new RegExp(
+  "\\b(?:until|till|through)\\s+(?:the\\s+)?" +
+    oneOf(relative, weekday, month + "\\s+\\d", "\\d{1,2}(?:st|nd|rd|th)?\\s+" + month, "\\d{4}-"),
   "i",
 );
+const endAfter = /\b(?:until|till|through)\s+(?!\d|noon\b|midnight\b)/i;
+const endCount =
+  /\bfor\s+(?:the\s+rest\b|(?:the\s+)?(?:next\s+)?(?:[\w-]+\s+)?(?:days?|weeks?|months?|years?|times)\b)/i;
 
+function findRepeat(text) {
+  const start = repeatAtStart.exec(text);
+  if (start) return { match: start, start: start[0].search(/\b(?:every|each)\s/i) };
+  const match = repeating.exec(text);
+  return match && { match, start: match.index };
+}
 function takeRepeat(text) {
-  if (otherPattern.test(text))
+  const found = findRepeat(text);
+  const after = found ? text.slice(found.match.index + found.match[0].length) : "";
+  if (
+    otherAtStart.test(text) ||
+    otherPattern.test(text) ||
+    severalDays.test(text) ||
+    exception.test(after)
+  )
     throw Error(
       "Quick entry repeats an event every day or on one weekday. Try “every Monday”, or use New event in Calendar.",
     );
-  const match = repeating.exec(text);
-  if (!match) return { text, repeat: 0 };
-  if (repeatEnd.test(text))
+  if (!found) return { text, repeat: 0 };
+  if (endDate.test(text) || endAfter.test(after) || endCount.test(text))
     throw Error("Leave out when the repeat ends. You can set the number of occurrences next.");
+  const [, period, name] = found.match;
   // “This Monday” includes today when the selected day is a Monday.
-  const first = match[2] ? "this " + match[2] : "";
-  const rest = text.slice(0, match.index) + first + text.slice(match.index + match[0].length);
+  const first = name ? "this " + name : "";
   return {
-    text: rest.replace(/\b(?:starting|beginning)(?:\s+(?:on|from))?\s+/i, "").trim(),
-    repeat: match[1]?.toLowerCase() === "day" ? 1 : 7,
+    text: (text.slice(0, found.start) + first + after)
+      .replace(/\b(?:starting|beginning)(?:\s+(?:on|from))?\s+/i, "")
+      .trim(),
+    repeat: period?.toLowerCase() === "day" ? 1 : 7,
   };
 }
 
@@ -105,7 +140,7 @@ function namedDay(match, base) {
 
 function weekdayDay(match, base) {
   const words = match[0].toLowerCase().split(" ");
-  const target = weekdays.findIndex((name) => name.startsWith(words.at(-1)));
+  const target = weekdays.findIndex((name) => name.startsWith(words.at(-1).slice(0, 3)));
   const delta = (target - dateOf(base).getDay() + 7) % 7;
   if (words[0] === "last") return shift(base, delta - 7);
   return shift(base, words[0] === "this" ? delta : delta || 7);
@@ -136,7 +171,7 @@ function takeDate(text, base, fallback) {
     week.index < match.index &&
     /^[,\s]*$/.test(before.slice(week.index + week[0].length))
   ) {
-    if (!weekdays[dateOf(day).getDay()].startsWith(week[0].toLowerCase().split(" ").at(-1)))
+    if (!weekdays[dateOf(day).getDay()].startsWith(week[0].toLowerCase().split(" ").at(-1).slice(0, 3)))
       throw Error("The weekday and calendar date do not match. Check the date and try again.");
     before = before.slice(0, week.index).trimEnd();
   }
@@ -239,7 +274,7 @@ export function parseEvent(text, base) {
 const hasClock = (text) =>
   /\b(?:at|from)\s+\d|\b(?:noon|midnight|\d{1,2}:\d{2}|\d{1,2}\s*(?:am|pm))\b/i.test(text);
 const hasDay = (text) =>
-  repeating.test(text) ||
+  !!findRepeat(text) ||
   isoDate.test(text) ||
   monthDate.test(text) ||
   wordDate.test(text) ||
@@ -259,11 +294,15 @@ function splitAnd(text) {
 
 export function parseEvents(text, base) {
   const normalized = normalize(text);
-  // Check before splitting, so “every Monday and Friday” stays in one piece.
-  takeRepeat(normalized);
   const clauses = normalized.split(/\s*;\s*|,?\s+(?:and )?then\s+|,\s+and\s+/i);
   const tasks = [];
+  const sharedRepeats = new Map();
   for (const clause of clauses) {
+    // Check before splitting, so “every Monday and Friday” stays in one piece.
+    // A repeat that opens a clause also covers its other tasks.
+    const { repeat } = takeRepeat(clause);
+    const shared = repeat && repeatAtStart.test(clause) ? repeat : 0;
+    const first = tasks.length;
     // Preserve a leading date (Monday, call…) or a weekday with a month date.
     const pieces = clause.split(/,\s+(?=[a-z]|\d{1,2}(?::|\s*(?:am|pm)))/i);
     let current = pieces.shift();
@@ -283,15 +322,22 @@ export function parseEvents(text, base) {
       }
     }
     tasks.push(...splitAnd(current));
+    for (let i = first + 1; i < tasks.length; i++)
+      if (shared && !hasDay(tasks[i])) sharedRepeats.set(i, shared);
   }
   const result = [];
   let day = base;
-  for (const task of tasks.filter(Boolean)) {
+  for (const [index, task] of tasks.entries()) {
+    if (!task) continue;
     const item = parseTask(task, base, day);
+    if (sharedRepeats.has(index)) item.repeat = sharedRepeats.get(index);
     result.push(item);
-    // The first date of a repeat says nothing about the tasks that follow it.
-    if (!item.repeat) day = item.day;
+    day = item.day;
   }
+  if (result.some((item) => item.repeat) && result.some((item) => !item.name))
+    throw Error(
+      "Keep each title and its repeat together, such as “Gym every Monday at 6pm”. Separate events with a semicolon.",
+    );
   if (!result.length) throw Error("Enter at least one calendar task.");
   return result;
 }

@@ -65,6 +65,7 @@ class ProfileSession:
         self._closing = None
         self.generation = 0
         self._focus = {}
+        self._focus_lock = threading.Lock()
         self.locked = bool(self._choices())
 
     def _choices(self):
@@ -141,15 +142,25 @@ class ProfileSession:
         if app.closed or app is not self.app or self.locked:
             raise ValueError("The workspace is locked.")
         owner = app.profile_store.uid if app.profile_store else ""
-        if payload == {}:
-            return {"timer": self._focus.get(owner)}
-        if not isinstance(payload, dict) or set(payload) != {"timer"}:
-            raise ValueError("Invalid focus timer.")
-        if payload["timer"] is None:
-            self._focus.pop(owner, None)
-        else:
-            self._focus[owner] = _focus_timer(payload["timer"])
-        return {}
+        with self._focus_lock:
+            if payload == {}:
+                return {"timer": self._focus.get(owner)}
+            if isinstance(payload, dict) and set(payload) == {"log"}:
+                log = payload["log"]
+                if not isinstance(log, dict) or set(log) != {"day", "minutes"}:
+                    raise ValueError("Invalid focus timer.")
+                # Save and forget together. A lock in between must not leave a
+                # finished timer behind to be recorded again after unlocking.
+                app.dispatch("planner-save", {"entries": [{**log, "kind": "focus"}]})
+                self._focus.pop(owner, None)
+                return {}
+            if not isinstance(payload, dict) or set(payload) != {"timer"}:
+                raise ValueError("Invalid focus timer.")
+            if payload["timer"] is None:
+                self._focus.pop(owner, None)
+            else:
+                self._focus[owner] = _focus_timer(payload["timer"])
+            return {}
 
     def _workspace(self, store):
         from .app import Workspace

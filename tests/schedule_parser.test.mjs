@@ -150,12 +150,28 @@ test("daily and weekly repeats start on the first matching day", () => {
     ["Every day, take vitamins", ["take vitamins", base, "", 1]],
     ["Water plants every week", ["Water plants", base, "", 7]],
     ["stretch every day starting tomorrow at 7am", ["stretch", "2026-12-30", "07:00", 1]],
+    ["gym every thurs at 6pm", ["gym", "2026-12-31", "18:00", 7]],
+    ["yoga every weds", ["yoga", "2026-12-30", "", 7]],
+    ["run every day with Sam", ["run with Sam", base, "", 1]],
     ["work from 8 until 9 every day", ["work", base, "08:00", 1]],
   ])
     assert.deepEqual(repeats(text), [expected], text);
+  // Dates carry forward as before. A repeat covers only the clause it opens.
   assert.deepEqual(repeats("gym every monday at 6pm; call Bob"), [
     ["gym", "2027-01-04", "18:00", 7],
-    ["call Bob", base, "", undefined],
+    ["call Bob", "2027-01-04", "", undefined],
+  ]);
+  for (const text of [
+    "every monday gym at 6pm and dinner at 8pm",
+    "every monday, gym at 6pm, dinner at 8pm",
+  ])
+    assert.deepEqual(repeats(text), [
+      ["gym", "2027-01-04", "18:00", 7],
+      ["dinner", "2027-01-04", "20:00", 7],
+    ]);
+  assert.deepEqual(repeats("gym every monday at 6pm; pack for a week trip"), [
+    ["gym", "2027-01-04", "18:00", 7],
+    ["pack for a week trip", "2027-01-04", "", undefined],
   ]);
   assert.deepEqual(repeats("vitamins every day and gym at 6pm"), [
     ["vitamins", base, "", 1],
@@ -173,8 +189,29 @@ test("repeats that cannot be saved ask for a correction", () => {
     "meditate every morning at 7",
     "swim every monday until March 3",
     "swim every day for 2 weeks",
+    "swim every day for twelve weeks",
+    "swim every day for the next month",
+    "swim every day until march",
+    "gym every day except sunday",
+    "gym every tues and thurs at 6pm",
+    "gym every monday at 6pm and friday at 6pm",
+    "gym at 6pm, every monday",
+    "gym every alternate monday",
+    "gym every last monday",
+    "gym every five days",
+    "gym every fortnight",
+    "party every january 5",
+    "every morning walk the dog",
   ])
     assert.throws(() => quick(text), /repeat/i, text);
-  for (const title of ["Read every chapter", "Check each door", "Review every monthly report"])
+  for (const title of [
+    "Read every chapter",
+    "Check each door",
+    "Review every monthly report",
+    "Plan each week goals",
+    "Watch Every Day a Little Death",
+    "Clean every weekend mess",
+    "Call every second year student",
+  ])
     assert.deepEqual(quick(title), [[title, base, "", ""]], title);
 });

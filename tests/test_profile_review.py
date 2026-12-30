@@ -4,6 +4,7 @@ import secrets
 import tempfile
 import time
 import unittest
+from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -84,6 +85,31 @@ class ProfileReview(unittest.TestCase):
         self.assertEqual(self.session.focus(app, {}), {"timer": timer})
         self.session.focus(app, {"timer": None})
         self.assertEqual(self.session.focus(app, {}), {"timer": None})
+
+    @unittest.skipUnless(FULL, "The planner is in Full")
+    def test_a_finished_focus_timer_is_logged_once_despite_a_lock(self):
+        uid = self.create()
+        app = self.session.app
+        today = date.today().isoformat()
+        log = {"log": {"day": today, "minutes": 25}}
+        self.session.focus(app, {"timer": {"minutes": 25, "left": 1}})
+        with self.assertRaises(ValueError):
+            self.session.focus(app, {"log": {"day": "never", "minutes": 25}})
+        self.assertIsNotNone(self.session.focus(app, {})["timer"])
+        dispatch = app.dispatch
+
+        def locked_after_saving(action, payload):
+            result = dispatch(action, payload)
+            self.session.lock()
+            return result
+
+        with patch.object(app, "dispatch", side_effect=locked_after_saving):
+            self.session.focus(app, log)
+        self.open(uid)
+        app = self.session.app
+        self.assertEqual(self.session.focus(app, {}), {"timer": None})
+        entries = app.planner.read(today, today)["entries"]
+        self.assertEqual([e["minutes"] for e in entries if e["kind"] == "focus"], [25])
 
     def test_focus_timers_hold_only_checked_numbers(self):
         self.create()

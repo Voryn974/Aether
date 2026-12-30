@@ -374,11 +374,12 @@ function focusController(onComplete, api) {
     if (current.until && !left()) {
       const { minutes, until } = current;
       current = null;
-      // Forget the timer once it is logged. A failed save can be retried by
-      // unlocking the profile again.
-      onComplete(minutes, new Date(until)).then((logged) => {
-        if (logged && !current) keep();
-      });
+      // The desktop logs and forgets the timer in one step, so a lock at this
+      // moment cannot record it twice.
+      const log = { minutes, day: iso(new Date(until)) };
+      const logged = saving.then(() => api("focus-timer", { log }));
+      saving = logged.catch(() => {});
+      onComplete(minutes, logged);
       return;
     }
     for (const display of document.querySelectorAll(".live-timer")) display.textContent = value();
@@ -673,14 +674,14 @@ export function initPlanner(services) {
     data = null,
     session = { draft: "", undo: null },
     lastDay = day;
-  const timer = focusController(async (minutes, ended) => {
+  const timer = focusController(async (minutes, logged) => {
     try {
-      await save([{ day: iso(ended), kind: "focus", minutes }]);
+      await logged;
+      session.undo = null;
+      await load();
       toast("Focus complete · " + minutes + " minutes logged");
-      return true;
     } catch (e) {
       problem(e);
-      return false;
     }
   }, api);
   timer
