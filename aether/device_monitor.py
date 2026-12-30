@@ -318,7 +318,7 @@ class _Value(ctypes.Structure):
     _fields_ = [("name", ctypes.c_wchar_p), ("status", ctypes.c_uint32), ("number", Number)]
 
 
-_SEGMENTS, _REGISTRY, _TYPE, _PERFORMANCE, _LIMITS = 3, 8, 15, 62, 63
+_SEGMENTS, _REGISTRY, _TYPE, _PERFORMANCE, _LIMITS, _DESCRIPTION = 3, 8, 15, 62, 63, 65
 _RENDER, _SOFTWARE, _INDIRECT, _COMPUTE_ONLY = 1 << 0, 1 << 2, 1 << 6, 1 << 11
 _INSTANCE = re.compile(r"luid_0x([0-9a-f]+)_0x([0-9a-f]+)_phys_(\d+)(?:_eng_(\d+))?", re.I)
 
@@ -373,6 +373,11 @@ def _totals(rows) -> dict:
             key = (int(high, 16), int(low, 16)), int(physical), engine and int(engine)
             result[key] = result.get(key, 0) + value
     return result
+
+
+def _text(characters) -> str:
+    raw = bytes(characters) if characters else b""
+    return raw.decode("utf-16-le", "replace").split("\0")[0].strip()
 
 
 class _Windows:
@@ -431,9 +436,9 @@ class _Windows:
         ):
             return None
         registry = self._query(handle, _REGISTRY, _Registry())
-        name = ""
-        if registry:
-            name = bytes(registry.adapter).decode("utf-16-le", "replace").split("\0")[0].strip()
+        name = registry and _text(registry.adapter)
+        if not name:
+            name = _text(self._query(handle, _DESCRIPTION, (ctypes.c_uint16 * 4096)()))
         segments = self._query(handle, _SEGMENTS, _Segments())
         sensors = {}
         if detail:
