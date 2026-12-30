@@ -40,6 +40,40 @@ def reply(https, data, status=200):
     return result
 
 
+class EarlierMessages(unittest.TestCase):
+    def test_each_provider_receives_approved_turns_in_order(self):
+        earlier = [
+            {"role": "user", "content": "First question"},
+            {"role": "assistant", "content": "First answer"},
+        ]
+        messages = [*earlier, {"role": "user", "content": "Hello"}]
+        cases = {
+            "openai": ("gpt-5-mini", "input", messages, "Hello"),
+            "anthropic": ("claude-sonnet-5-6", "messages", messages, messages[2:]),
+            "gemini": (
+                "gemini-3.8-flash",
+                "contents",
+                [
+                    {"role": "user", "parts": [{"text": "First question"}]},
+                    {"role": "model", "parts": [{"text": "First answer"}]},
+                    {"role": "user", "parts": [{"text": "Hello"}]},
+                ],
+                [{"role": "user", "parts": [{"text": "Hello"}]}],
+            ),
+        }
+        for provider, (model, name, with_turns, alone) in cases.items():
+            for extra, expected in (({"earlier": earlier}, with_turns), ({}, alone)):
+                with (
+                    self.subTest(provider=provider, extra=bool(extra)),
+                    patch("http.client.HTTPSConnection") as https,
+                ):
+                    reply(https, REPLIES[provider])
+                    generation.generate({**chat(provider, model), **extra}, "simulated")
+                    https.return_value.request.assert_called_once()
+                    body = json.loads(https.return_value.request.call_args.args[2])
+                    self.assertEqual(body[name], expected)
+
+
 class Catalog(unittest.TestCase):
     def test_one_get_per_lookup_key_only_in_its_own_provider_header(self):
         cases = [

@@ -2,6 +2,7 @@
 
 The caller owns consent, key storage and job management. There is no automatic
 fallback between providers. A cloud call never receives local history or graphs.
+Its separate "earlier" field holds only messages the user approved for that call.
 """
 
 from __future__ import annotations
@@ -232,13 +233,15 @@ def _local_chat(call: Call, model: str, prompt: str, history: list, *, structure
     return _text(result["choices"][0]["message"]["content"], result)
 
 
-def _openai(call: Call, mode: str, model: str, prompt: str, voice: str, effort: dict) -> dict:
+def _openai(
+    call: Call, mode: str, model: str, prompt: str, voice: str, effort: dict, earlier: list
+) -> dict:
     if mode == "chat":
         response = call.send(
             "/v1/responses",
             {
                 "model": model,
-                "input": prompt,
+                "input": [*earlier, {"role": "user", "content": prompt}] if earlier else prompt,
                 "store": False,
                 "max_output_tokens": 4096,
                 **effort,
@@ -288,13 +291,13 @@ def _openai(call: Call, mode: str, model: str, prompt: str, voice: str, effort: 
     return media(decode_base64(response["choices"][0]["message"]["audio"]["data"]), mode)
 
 
-def _anthropic(call: Call, model: str, prompt: str, effort: dict) -> dict:
+def _anthropic(call: Call, model: str, prompt: str, effort: dict, earlier: list) -> dict:
     response = call.send(
         "/v1/messages",
         {
             "model": model,
             "max_tokens": 4096,
-            "messages": [{"role": "user", "content": prompt}],
+            "messages": [*earlier, {"role": "user", "content": prompt}],
             **effort,
         },
     )
@@ -346,7 +349,9 @@ def _gemini_video(call: Call, model: str, prompt: str) -> dict:
     raise GenerationError("Gemini did not provide an inline MP4. Check billing before retrying.")
 
 
-def _gemini(call: Call, mode: str, model: str, prompt: str, voice: str, effort: dict) -> dict:
+def _gemini(
+    call: Call, mode: str, model: str, prompt: str, voice: str, effort: dict, earlier: list
+) -> dict:
     if mode == "video":
         return _gemini_video(call, model, prompt)
     config = {
@@ -360,7 +365,13 @@ def _gemini(call: Call, mode: str, model: str, prompt: str, voice: str, effort: 
     response = call.send(
         f"/v1beta/models/{model}:generateContent",
         {
-            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+            "contents": [
+                {
+                    "role": "model" if item["role"] == "assistant" else "user",
+                    "parts": [{"text": item["content"]}],
+                }
+                for item in (*earlier, {"role": "user", "content": prompt})
+            ],
             "generationConfig": config,
         },
         limit=(4 if mode == "chat" else 90) * MIB,
@@ -419,6 +430,7 @@ def generate(
     if not cloud_chat and level != "default":
         raise GenerationError("Reasoning effort is available for cloud chat only.")
     effort = effort_options(provider, model, level) if cloud_chat else {}
+    earlier = request.get("earlier", []) if cloud_chat else []
     voice = options.get("voice") or (voices[0] if voices else "")
     if mode == "speech" and voice not in voices:
         raise GenerationError("Choose a voice supported by this provider.")
@@ -429,11 +441,11 @@ def generate(
     progress(0.08, f"Preparing {name}…")
     try:
         if provider == "openai":
-            result = _openai(call, mode, model, prompt, voice, effort)
+            result = _openai(call, mode, model, prompt, voice, effort, earlier)
         elif provider == "anthropic":
-            result = _anthropic(call, model, prompt, effort)
+            result = _anthropic(call, model, prompt, effort, earlier)
         elif provider == "gemini":
-            result = _gemini(call, mode, model, prompt, voice, effort)
+            result = _gemini(call, mode, model, prompt, voice, effort, earlier)
         elif provider == "system":
             result = speech.synthesize(call, prompt, voice)
         elif provider == "comfy":

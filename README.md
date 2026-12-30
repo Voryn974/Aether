@@ -78,7 +78,7 @@ Keep **Model downloads** off after installation if you want to stay local. The [
 1. Use the model menu to switch models. Compare sends one prompt to several selected models.
 2. Select the icons beside a chat for the full model names, where they ran and how many replies each contributed.
 3. Choose Use in… on a reply or select a passage first. Review the text and destination before creating a draft.
-4. Choose Session context to include recent messages with a local model. Cloud requests use the reviewed prompt.
+4. Choose Session context to include recent messages with a local model. Cloud models get only the reviewed prompt unless you turn on Cloud context and approve the earlier messages shown.
 5. Choose Search to jump to an earlier reply or draft. Start a query with > to show actions only.
 6. Press Shift+F6 from the message box to review the conversation. Press F6 to return to your draft.
 7. Press Enter to send or Shift+Enter for a new line. Save anything you need before you clear the session.

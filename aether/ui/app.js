@@ -16,6 +16,7 @@ import {
   replySummary,
   sourceLabel,
 } from "./chat-models.js";
+import { approvedQuestion, earlierMessages } from "./chat-context.js";
 import { initQuickAccess } from "./quick-access.js";
 import { draftTitle } from "./quick-search.js";
 import { initActivity } from "./activity.js";
@@ -134,7 +135,7 @@ function track(body, result, control, started) {
   const measured = result?.usage;
   const estimate = (text) => Math.ceil((text || "").length / 4);
   const incoming =
-    estimate(body.prompt) + (body.history || []).reduce((sum, v) => sum + estimate(v.content), 0);
+    estimate(body.prompt) + (body.history || body.earlier || []).reduce((sum, v) => sum + estimate(v.content), 0);
   const model = String(body.label || labelModel(body) || "")
     .split("/")
     .pop()
@@ -178,6 +179,8 @@ let screen = document.getElementById("rail") ? "today" : "chat",
   library = null,
   selection = [],
   context = true,
+  // Off for every chat until the user turns it on beside the message box.
+  cloudContext = false,
   attachment = null,
   readingAttachment = null,
   reviewingChat = false;
@@ -402,6 +405,7 @@ const projects = initProjects({
   studio: (text) => linked.studio(text),
   disableHistory() {
     context = false;
+    cloudContext = false;
     sync();
   },
   applyModel(target) {
@@ -468,17 +472,19 @@ function sync() {
   );
   $("compare").classList.toggle("on", selection.length > 1);
   $("note").textContent = selectedCloud().length
-    ? "Review the full prompt and any custom instructions before sending to the cloud."
+    ? cloudContext
+      ? "Review the full prompt and each earlier message before sending to the cloud."
+      : "Review the full prompt and any custom instructions before sending to the cloud."
     : transcripts.enabled
       ? "Completed chats are saved in this encrypted profile."
       : "Aether keeps chats in memory for this session.";
-  $("context").disabled = selection.length > 0 && selectedCloud().length === selection.length;
-  $("context").setAttribute("aria-pressed", String(context && !$("context").disabled));
-  $("context").lastChild.textContent = $("context").disabled
-    ? "Prompt only"
-    : context
-      ? "Session context"
-      : "No context";
+  $("context").hidden = selection.length > 0 && selectedCloud().length === selection.length;
+  $("context").setAttribute("aria-pressed", String(context));
+  $("context").lastChild.textContent = context ? "Session context" : "No local context";
+  if (!selectedCloud().length) cloudContext = false;
+  $("cloud-context").hidden = !selectedCloud().length;
+  $("cloud-context").setAttribute("aria-pressed", String(cloudContext));
+  $("cloud-context").lastChild.textContent = cloudContext ? "Cloud context on" : "Cloud context off";
   $("attach").disabled = selectedCloud().length > 0;
   for (const n of document.querySelectorAll("[data-screen]")) {
     const active = n.dataset.screen === screen;
@@ -960,6 +966,7 @@ function sessions() {
       if (wasCurrent) {
         resetPrompt();
         current = null;
+        cloudContext = false;
       }
       projects.chatDeleted(wasCurrent);
       renderChat();
@@ -1076,6 +1083,7 @@ function switchChat(next, project = next?.project || "") {
   }
   resetPrompt();
   current = next;
+  cloudContext = false;
   projects.selectProject(project);
   if (current?.draft) {
     $("prompt").value = current.draft.text;
@@ -1124,7 +1132,16 @@ $("context").onclick = () => {
   toast(
     context
       ? "Local models receive recent turns from this chat."
-      : "Earlier chat turns will be omitted.",
+      : "Local models receive only the new prompt.",
+  );
+};
+$("cloud-context").onclick = () => {
+  cloudContext = !cloudContext;
+  sync();
+  toast(
+    cloudContext
+      ? "Each cloud model can receive its own earlier turns from this chat. You review them before every send."
+      : "Cloud models receive only the new prompt.",
   );
 };
 $("prompt").oninput = () => {
@@ -1147,19 +1164,12 @@ function authorize(targets, prompt, mode, feature, voice, review) {
   return reviewCloud(workspaceTools, targets, prompt, mode, feature, voice, review);
 }
 function history(chat, t, length) {
-  if (!context || !local(t.provider)) return [];
-  const items = [];
-  let remaining = t.provider === "llama" ? Math.min(3800, 6000 - length) : 40000;
-  for (const turn of chat.turns.slice(-6).reverse()) {
-    const a = turn.answers.find(
-      (x) => x.target.provider === t.provider && x.target.identity === t.identity && x.text,
-    );
-    if (!a) continue;
-    remaining -= turn.prompt.length + a.text.length;
-    if (remaining < 0) break;
-    items.unshift({ role: "user", content: turn.prompt }, { role: "assistant", content: a.text });
-  }
-  return items;
+  if (!context) return [];
+  return earlierMessages(
+    chat.turns,
+    t,
+    t.provider === "llama" ? { limit: Math.min(3800, 6000 - length) } : {},
+  );
 }
 function answerFrame(answer, count, out) {
   const model = box(
@@ -1282,7 +1292,15 @@ async function send(spoken = null) {
     reviewingChat = true;
     updateSend();
     try {
-      approvals = await authorize(targets, prompts[firstCloud], "chat", "chat");
+      // The review shows and approves this copy. The request below sends the same one.
+      const reviewed = cloudContext
+        ? targets.map((t) =>
+            local(t.provider)
+              ? t
+              : { ...t, earlier: earlierMessages(conversation?.turns || [], t, { cloud: true }) },
+          )
+        : targets;
+      approvals = await authorize(reviewed, prompts[firstCloud], "chat", "chat");
       if (!approvals) return;
       if (
         session !== epoch ||
@@ -1336,6 +1354,8 @@ async function send(spoken = null) {
       out = box("waiting", "Thinking…");
     const { head, panel } = answerFrame(answer, targets.length, out);
     answers.append(panel);
+    const approval = local(target.provider) ? null : approvals.shift();
+    if (approval) answer.approved = approvedQuestion(prompt, prompts[index], approval.prompt);
     chat.pending.push(control);
     turn.answers.push(answer);
     reply = job(
@@ -1344,8 +1364,7 @@ async function send(spoken = null) {
         ...target,
         mode: "chat",
         prompt: prompts[index],
-        ...(!local(target.provider) ? approvals.shift() : {}),
-        history: history(chat, target, prompts[index].length),
+        ...(approval || { history: history(chat, target, prompts[index].length) }),
         confirm: target.provider,
       },
       control,
@@ -1432,6 +1451,7 @@ function clearMemory() {
   usage.clearSession();
   chats = [];
   current = null;
+  cloudContext = false;
   selection = [];
   studio.clearSession();
   libraryHealth.clearSession();

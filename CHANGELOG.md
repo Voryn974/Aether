@@ -11,6 +11,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 ### Added
 
 - Getting started and the command-line version now identify the exact candidate. Windows Setup shows the prerelease version in Installed apps.
+- In Assistant, **Cloud context** lets a cloud model follow up on its own earlier replies in the open chat. It is off by default. When you turn it on, the review shows every earlier message in full before you approve each send. See [Privacy & keys](docs/privacy.md#earlier-messages-in-assistant).
 - Both candidate and stable release checklists include the downloadable changelog in the SHA-256 list and the GitHub build attestation.
 
 ### Fixed
