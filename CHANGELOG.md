@@ -12,6 +12,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 - Getting started and the command-line version now identify the exact candidate. Windows Setup shows the prerelease version in Installed apps.
 - Both candidate and stable release checklists include the downloadable changelog in the SHA-256 list and the GitHub build attestation.
+- In Assistant, a notice marks a reply that a model cut off at its length limit. It covers OpenAI, Claude, Gemini, llama.cpp, Ollama and LM Studio, and stays with chats saved in a protected profile. If a model reaches the limit before writing any answer, the error says so.
 
 ### Fixed
 

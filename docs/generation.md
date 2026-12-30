@@ -17,7 +17,7 @@ All local HTTP connections use `127.0.0.1`. Aether consults [LM Studio’s model
 
 Local chat replies stream into the current session. Running image inference and chat at once can result in slow responses or timeouts on a CPU. Wait for a render to finish or stop it before starting a chat.
 
-The managed GGUF runtime uses a 2,048-token context and requests up to 512 answer tokens. Ollama and LM Studio responses are capped at 2,048 tokens. If an engine rejects a long input, start a new chat or shorten the prompt.
+The managed GGUF runtime uses a 2,048-token context and requests up to 512 answer tokens. Ollama and LM Studio responses are capped at 2,048 tokens. Assistant shows a notice below a reply that was cut off at a length limit. If an engine rejects a long input, start a new chat or shorten the prompt.
 
 **Loopback alone cannot prevent a separate server from using the internet.** Only use trusted processes on these ports. For Ollama, set `OLLAMA_NO_CLOUD=1` on the server or use the [local-only configuration](https://docs.ollama.com/faq) and restart. For outbound network isolation on supported Linux systems, see [isolation](isolation.md). An isolated process cannot reach a server running outside its namespace.
 

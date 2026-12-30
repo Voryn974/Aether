@@ -162,11 +162,19 @@ def discover(provider: str, *, comfy_desktop=False) -> list[str]:
         raise GenerationError("Could not read the local model list.") from None
 
 
-def _text(value: str, response: dict | None = None) -> dict:
+def _text(value: str, response: dict | None = None, *, truncated=False) -> dict:
+    if truncated and isinstance(value, str) and not value.strip():
+        # Reasoning can use the whole allowance before any visible answer.
+        raise GenerationError(
+            "The model reached its length limit before writing an answer. "
+            "Try a simpler prompt. For a cloud model, you can also lower the reasoning effort."
+        )
     if not isinstance(value, str) or not value.strip() or len(value) > 524288:
         raise GenerationError("No usable text was returned. Try a shorter or different prompt.")
     # Never return the provider envelope or header information to the view.
     result = {"text": value}
+    if truncated:
+        result["truncated"] = True
     data = response or {}
     usage = data.get("usage") or data.get("usageMetadata")
     if isinstance(usage, dict):
@@ -216,7 +224,9 @@ def _local_chat(call: Call, model: str, prompt: str, history: list, *, structure
         ):
             raise GenerationError("Cannot confirm local Ollama weights. Cloud aliases are blocked.")
         result = call.send("/api/chat", payload, timeout=600)
-        return _text(result["message"]["content"], result)
+        return _text(
+            result["message"]["content"], result, truncated=result.get("done_reason") == "length"
+        )
     if call.provider == "llama":
         payload["stream_options"] = {"include_usage": True}
         if structured:
@@ -229,7 +239,10 @@ def _local_chat(call: Call, model: str, prompt: str, history: list, *, structure
             payload["temperature"] = 0.1
     payload["max_tokens"] = (850 if structured else 512) if call.provider == "llama" else 2048
     result = call.send("/v1/chat/completions", payload, timeout=600)
-    return _text(result["choices"][0]["message"]["content"], result)
+    choice = result["choices"][0]
+    return _text(
+        choice["message"]["content"], result, truncated=choice.get("finish_reason") == "length"
+    )
 
 
 def _openai(call: Call, mode: str, model: str, prompt: str, voice: str, effort: dict) -> dict:
@@ -244,6 +257,8 @@ def _openai(call: Call, mode: str, model: str, prompt: str, voice: str, effort: 
                 **effort,
             },
         )
+        # A content filter also leaves a response incomplete. That is not a length limit.
+        details = response.get("incomplete_details") or {}
         return _text(
             "\n".join(
                 part["text"]
@@ -253,6 +268,7 @@ def _openai(call: Call, mode: str, model: str, prompt: str, voice: str, effort: 
                 if part.get("type") == "output_text"
             ),
             response,
+            truncated=details.get("reason") == "max_output_tokens",
         )
     if mode == "image":
         response = call.send(
@@ -301,6 +317,7 @@ def _anthropic(call: Call, model: str, prompt: str, effort: dict) -> dict:
     return _text(
         "\n".join(block["text"] for block in response["content"] if block.get("type") == "text"),
         response,
+        truncated=response.get("stop_reason") in ("max_tokens", "model_context_window_exceeded"),
     )
 
 
@@ -365,9 +382,18 @@ def _gemini(call: Call, mode: str, model: str, prompt: str, voice: str, effort: 
         },
         limit=(4 if mode == "chat" else 90) * MIB,
     )
-    parts = [p for p in response["candidates"][0]["content"]["parts"] if not p.get("thought")]
+    candidate = response["candidates"][0]
+    truncated = candidate.get("finishReason") == "MAX_TOKENS"
+    # Gemini can omit the parts when reasoning uses the whole output allowance.
+    if truncated:
+        parts = (candidate.get("content") or {}).get("parts") or []
+    else:
+        parts = candidate["content"]["parts"]
+    parts = [p for p in parts if not p.get("thought")]
     if mode == "chat":
-        return _text("\n".join(p["text"] for p in parts if "text" in p), response)
+        return _text(
+            "\n".join(p["text"] for p in parts if "text" in p), response, truncated=truncated
+        )
     for part in parts:
         inline = part.get("inlineData")
         if inline:

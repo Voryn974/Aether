@@ -53,6 +53,7 @@ def read_chat(response, limit, call):
     remaining = limit
     completed = False
     usage = None
+    reason = None
     for _ in range(16384):
         call.check()
         line = response.readline(min(65537, remaining + 1))
@@ -77,6 +78,7 @@ def read_chat(response, limit, call):
         if ollama:
             received = obj.get("message", {})
             completed = obj.get("done") is True
+            reason = obj.get("done_reason")
             if completed and "eval_count" in obj:
                 usage = {
                     "prompt_tokens": obj.get("prompt_eval_count"),
@@ -89,6 +91,7 @@ def read_chat(response, limit, call):
             if not choices:
                 continue
             received = choices[0].get("delta") or {}
+            reason = choices[0].get("finish_reason") or reason
         content = received.get("content")
         if isinstance(content, str) and content:
             parts.append(content)
@@ -98,7 +101,10 @@ def read_chat(response, limit, call):
     if not completed:
         raise GenerationError("Local reply was interrupted. Check your model service.")
     reply = {"content": "".join(parts)}
-    result = {"message": reply} if ollama else {"choices": [{"message": reply}]}
+    if ollama:
+        result = {"message": reply, "done_reason": reason}
+    else:
+        result = {"choices": [{"message": reply, "finish_reason": reason}]}
     if usage:
         result["usage"] = usage
     return result
