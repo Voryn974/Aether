@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import re
 import secrets
 import threading
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from decimal import Decimal
 
 from .market import SYMBOLS
-from .settings_store import PrivateSettings
+from .settings_store import PrivateSettings, _location
 
 _FIELDS = {
     "symbol",
@@ -70,6 +73,11 @@ def _profit(trade):
     return float(((exit_price - price) * direction - (exit_price + price) * fee / 100) * quantity)
 
 
+def _revision(rows):
+    """Identify the exact entries a person reviewed before clearing them."""
+    return hashlib.sha256(json.dumps(rows, sort_keys=True).encode("ascii")).hexdigest()
+
+
 def _now():
     return datetime.now(UTC).isoformat()
 
@@ -82,6 +90,31 @@ class PaperJournal(PrivateSettings):
     def __init__(self, root=None):
         super().__init__(root)
         self._operations = threading.Lock()
+
+    @contextmanager
+    def _exclusive(self):
+        """Keep another running copy of Aether out between this change's read and save.
+
+        Standard data can be open in two copies at once. Protected profiles already
+        allow only one. Qt releases the lock of a copy that crashed.
+        """
+        if self._root is None:
+            yield
+            return
+        from PySide6.QtCore import QLockFile
+
+        try:
+            with _location(self._root, self.name, create=True):
+                lock = QLockFile(str(self._root / "paper-journal.lock"))
+                locked = lock.tryLock(3000)
+        except (OSError, ValueError):
+            raise ValueError("Could not update local settings.") from None
+        if not locked:
+            raise ValueError("The paper journal is busy in another Aether window. Try again.")
+        try:
+            yield
+        finally:
+            lock.unlock()
 
     def validate(self, data):
         error = ValueError("Check the local paper journal.")
@@ -117,31 +150,44 @@ class PaperJournal(PrivateSettings):
 
     def handle(self, action, p):
         with self._operations:
-            data = self.read()
-            rows = data["entries"]
-            if action == "paper-open":
-                _position(p)
-                rows.insert(
-                    0, dict(p, id=secrets.token_hex(16), opened=_now(), closed="", exit=None)
-                )
-            elif action == "paper-clear":
+            if action == "paper":
+                return self._reply(self.read()["entries"])
+            with self._exclusive():
+                return self._change_entries(action, p)
+
+    @staticmethod
+    def _reply(rows, **extra):
+        entries = [{**trade, "pnl": _profit(trade)} for trade in rows]
+        return {"entries": entries, "revision": _revision(rows), **extra}
+
+    def _change_entries(self, action, p):
+        data = self.read()
+        rows = data["entries"]
+        if action == "paper-open":
+            _position(p)
+            rows.insert(0, dict(p, id=secrets.token_hex(16), opened=_now(), closed="", exit=None))
+        elif action == "paper-clear":
+            if p.get("confirm") is not True:
+                raise ValueError("Confirm clearing this journal.")
+            if not isinstance(p.get("revision"), str):
+                raise ValueError("Review the current paper journal before clearing it.")
+            if p["revision"] != _revision(rows):
+                # Another window saved a change after this review. Keep everything.
+                return self._reply(rows, changed=True)
+            return self._reply(self.reset()["entries"])
+        elif action in ("paper-close", "paper-delete"):
+            item = next((t for t in rows if t["id"] == p.get("id")), None)
+            if not item:
+                raise ValueError("This paper entry is unavailable.")
+            if action == "paper-delete":
                 if p.get("confirm") is not True:
-                    raise ValueError("Confirm clearing this journal.")
-                return self.reset()
-            elif action in ("paper-close", "paper-delete"):
-                item = next((t for t in rows if t["id"] == p.get("id")), None)
-                if not item:
-                    raise ValueError("This paper entry is unavailable.")
-                if action == "paper-delete":
-                    if p.get("confirm") is not True:
-                        raise ValueError("Confirm removing the paper entry.")
-                    rows.remove(item)
-                else:
-                    if item["closed"]:
-                        raise ValueError("This simulated trade is already closed.")
-                    item.update(exit=_number(p.get("exit")), closed=_now())
-            elif action != "paper":
-                raise ValueError("Unknown journal action.")
-            if action != "paper":
-                self.save(data)
-            return {"entries": [{**trade, "pnl": _profit(trade)} for trade in rows]}
+                    raise ValueError("Confirm removing the paper entry.")
+                rows.remove(item)
+            else:
+                if item["closed"]:
+                    raise ValueError("This simulated trade is already closed.")
+                item.update(exit=_number(p.get("exit")), closed=_now())
+        else:
+            raise ValueError("Unknown journal action.")
+        self.save(data)
+        return self._reply(rows)

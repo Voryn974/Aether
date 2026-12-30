@@ -22,6 +22,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Fixed
 
+- **Clear paper journal** removes only the entries you reviewed. If another Aether window adds, closes or deletes a paper trade while the dialog is open, nothing is cleared, the list refreshes and Aether asks again. Two windows saving at the same moment also no longer overwrite each other’s entries.
 - The managed chat server no longer keeps copies of earlier prompts in RAM. They could use up to 8 GiB beyond the memory estimate.
 - A saved chat that this version cannot read, such as one from an unknown provider, no longer stops its protected profile from opening. The chat’s data stays in the profile, and **Profiles** shows how many chats are affected.
 - In Workouts, the confirmation for a saved progression appears right away. It could previously arrive late and replace a warning in the next plan you opened.

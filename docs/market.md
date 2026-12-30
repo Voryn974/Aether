@@ -56,6 +56,6 @@ Hover over the chart or use the arrow keys to inspect a bar. **Home** and **End*
 
 For a long the gross result is `(exit − entry) × quantity`. For a short it is `(entry − exit) × quantity`. Both subtract `(entry + exit) × quantity × fee percent / 100`. Borrowing costs, funding, taxes, liquidity constraints, slippage and delays are omitted. The win rate counts positive results divided by closed entries, including flat ones.
 
-**Save page to Obsidian** prepares a note with up to ten visible entries. The unencrypted journal can hold 1,000 entries and survives **Clear session**. Use the trash button on one entry or **Clear paper journal** to remove both groups after confirmation. Saved notes remain separate files.
+**Save page to Obsidian** prepares a note with up to ten visible entries. The unencrypted journal can hold 1,000 entries and survives **Clear session**. Use the trash button on one entry or **Clear paper journal** to remove both groups after confirmation. If another Aether window changed the journal while you were confirming, nothing is cleared. The list refreshes, the dialog names what changed and you confirm again. Saved notes remain separate files.
 
-Run `python -m tests.research_smoke` and `python -m tests.market_smoke` with the desktop dependencies installed. They use temporary profiles and simulated services. The research planner, evidence handoffs and paper calculation also have Node tests in `tests/`.
+Run `python -m tests.research_smoke`, `python -m tests.market_smoke` and `python -m tests.paper_windows_smoke` with the desktop dependencies installed. They use temporary profiles and simulated services. The research planner, evidence handoffs and paper calculation also have Node tests in `tests/`.
