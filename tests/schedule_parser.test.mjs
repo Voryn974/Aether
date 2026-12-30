@@ -139,3 +139,42 @@ test("civil dates have the same result across daylight saving changes", () => {
   ]);
   assert.deepEqual(quick("Meet tomorrow at 10am", "2026-11-01"), [["Meet", "2026-11-02", "10:00", ""]]);
 });
+test("daily and weekly repeats start on the first matching day", () => {
+  const repeats = (text, day = base) =>
+    parseEvents(text, day).map((item) => [item.name, item.day, item.time, item.repeat]);
+  for (const [text, expected] of [
+    ["gym every monday at 6pm", ["gym", "2027-01-04", "18:00", 7]],
+    ["gym at 6pm every Tuesday", ["gym", base, "18:00", 7]],
+    ["Every Friday, lunch with Sam", ["lunch with Sam", "2027-01-01", "", 7]],
+    ["remind me to take vitamins every day at 8am", ["take vitamins", base, "08:00", 1]],
+    ["Every day, take vitamins", ["take vitamins", base, "", 1]],
+    ["Water plants every week", ["Water plants", base, "", 7]],
+    ["stretch every day starting tomorrow at 7am", ["stretch", "2026-12-30", "07:00", 1]],
+    ["work from 8 until 9 every day", ["work", base, "08:00", 1]],
+  ])
+    assert.deepEqual(repeats(text), [expected], text);
+  assert.deepEqual(repeats("gym every monday at 6pm; call Bob"), [
+    ["gym", "2027-01-04", "18:00", 7],
+    ["call Bob", base, "", undefined],
+  ]);
+  assert.deepEqual(repeats("vitamins every day and gym at 6pm"), [
+    ["vitamins", base, "", 1],
+    ["gym", base, "18:00", undefined],
+  ]);
+});
+test("repeats that cannot be saved ask for a correction", () => {
+  for (const text of [
+    "standup every weekday at 9am",
+    "pay rent on the 1st of every month",
+    "gym every monday and wednesday at 6pm",
+    "gym every Mon, Wed and Fri",
+    "clean every other Friday",
+    "call home every 2 weeks",
+    "meditate every morning at 7",
+    "swim every monday until March 3",
+    "swim every day for 2 weeks",
+  ])
+    assert.throws(() => quick(text), /repeat/i, text);
+  for (const title of ["Read every chapter", "Check each door", "Review every monthly report"])
+    assert.deepEqual(quick(title), [[title, base, "", ""]], title);
+});

@@ -22,6 +22,56 @@ const wordDate = new RegExp("\\b(" + relative + ")\\b", "i");
 const isoDate = /\b\d{4}-\d{2}-\d{2}\b/;
 const pad = (n) => String(n).padStart(2, "0");
 
+// Saved repeats are daily or weekly. Refuse other patterns instead of quietly
+// proposing a single event on the wrong day.
+const repeating = new RegExp("\\b(?:every|each)\\s+(?:(day|week)|(" + weekday + ")s?)\\b", "i");
+const otherPattern = new RegExp(
+  "\\b(?:every|each)\\s+(?:(?:other|second|third|few|couple|\\d{1,3}(?:st|nd|rd|th)?|two|three|four)\\s+" +
+    "(?:of\\s+)?(?:" +
+    weekday +
+    "|day|week|month|year)s?|" +
+    "(?:weekday|weekend|month|year|morning|afternoon|evening|night)s?|" +
+    weekday +
+    "s?\\s*(?:,|/|&|\\band\\b|\\bor\\b)\\s*(?:and\\s+|or\\s+)?" +
+    weekday +
+    "s?)\\b",
+  "i",
+);
+const dayWords =
+  "(?:" +
+  relative +
+  "|" +
+  weekday +
+  "|" +
+  month +
+  "\\s+\\d|\\d{1,2}(?:st|nd|rd|th)?\\s+" +
+  month +
+  "|\\d{4}-)";
+const repeatEnd = new RegExp(
+  "\\b(?:(?:until|till|through)\\s+(?:the\\s+)?" +
+    dayWords +
+    "|for\\s+(?:the\\s+next\\s+)?(?:an?|\\d{1,3}|two|three|four|five|six|seven|eight|nine|ten)\\s+(?:days?|weeks?|months?|years?|times))",
+  "i",
+);
+
+function takeRepeat(text) {
+  if (otherPattern.test(text))
+    throw Error(
+      "Quick entry repeats an event every day or on one weekday. Try “every Monday”, or use New event in Calendar.",
+    );
+  const match = repeating.exec(text);
+  if (!match) return { text, repeat: 0 };
+  if (repeatEnd.test(text))
+    throw Error("Leave out when the repeat ends. You can set the number of occurrences next.");
+  // “This Monday” includes today when the selected day is a Monday.
+  const first = match[2] ? "this " + match[2] : "";
+  const rest = text.slice(0, match.index) + first + text.slice(match.index + match[0].length);
+  return {
+    text: rest.replace(/\b(?:starting|beginning)(?:\s+(?:on|from))?\s+/i, "").trim(),
+    repeat: match[1]?.toLowerCase() === "day" ? 1 : 7,
+  };
+}
+
 function relativeDay(match, base) {
   const value = match[0].toLowerCase();
   if (value.includes("after")) return shift(base, 2);
@@ -159,7 +209,8 @@ function takeTime(text) {
 
 function parseTask(text, base, previous) {
   const task = text.replace(/^(?:please )?(?:schedule|add|remind me to|event:|task:)\s+/i, "");
-  const dated = takeDate(task, base, previous);
+  const { text: once, repeat } = takeRepeat(task);
+  const dated = takeDate(once, base, repeat ? base : previous);
   const timed = takeTime(dated.text);
   const name = timed.text.replace(/\s+/g, " ").replace(/^[\s,.:]+|[\s,.]+$/g, "");
   return {
@@ -170,6 +221,7 @@ function parseTask(text, base, previous) {
     note: "",
     done: false,
     kind: "event",
+    ...(repeat ? { repeat } : {}),
   };
 }
 
@@ -187,7 +239,11 @@ export function parseEvent(text, base) {
 const hasClock = (text) =>
   /\b(?:at|from)\s+\d|\b(?:noon|midnight|\d{1,2}:\d{2}|\d{1,2}\s*(?:am|pm))\b/i.test(text);
 const hasDay = (text) =>
-  isoDate.test(text) || monthDate.test(text) || wordDate.test(text) || weekdayDate.test(text);
+  repeating.test(text) ||
+  isoDate.test(text) ||
+  monthDate.test(text) ||
+  wordDate.test(text) ||
+  weekdayDate.test(text);
 function splitAnd(text) {
   const pieces = text.split(/\s+and\s+/i);
   const result = [];
@@ -203,6 +259,8 @@ function splitAnd(text) {
 
 export function parseEvents(text, base) {
   const normalized = normalize(text);
+  // Check before splitting, so “every Monday and Friday” stays in one piece.
+  takeRepeat(normalized);
   const clauses = normalized.split(/\s*;\s*|,?\s+(?:and )?then\s+|,\s+and\s+/i);
   const tasks = [];
   for (const clause of clauses) {
@@ -210,7 +268,8 @@ export function parseEvents(text, base) {
     const pieces = clause.split(/,\s+(?=[a-z]|\d{1,2}(?::|\s*(?:am|pm)))/i);
     let current = pieces.shift();
     for (const next of pieces) {
-      const previousDayOnly = hasDay(current) && !takeDate(current, base, base).text.trim();
+      const previousDayOnly =
+        hasDay(current) && !takeDate(takeRepeat(current).text, base, base).text.trim();
       const nextIsDate = monthDate.exec(next)?.index === 0 || wordDate.exec(next)?.index === 0;
       if (
         previousDayOnly ||
@@ -230,7 +289,8 @@ export function parseEvents(text, base) {
   for (const task of tasks.filter(Boolean)) {
     const item = parseTask(task, base, day);
     result.push(item);
-    day = item.day;
+    // The first date of a repeat says nothing about the tasks that follow it.
+    if (!item.repeat) day = item.day;
   }
   if (!result.length) throw Error("Enter at least one calendar task.");
   return result;

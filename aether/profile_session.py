@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+import time
 
 from .edition import FULL
 from .protected import DEFAULT_OPTIONS, ProfileFolder, profile_options
@@ -15,6 +16,29 @@ PROFILE_ACTIONS = PICKER_ACTIONS | {
     "profile-password",
     "profile-backup",
 }
+
+
+# Longest timer the planner offers, in milliseconds.
+_LONGEST_FOCUS = 1440 * 60000
+
+
+def _focus_timer(timer):
+    """Accept a duration with either an end time or the time left on a paused timer."""
+    if not isinstance(timer, dict) or set(timer) not in ({"minutes", "until"}, {"minutes", "left"}):
+        raise ValueError("Invalid focus timer.")
+    if any(type(value) is not int for value in timer.values()):
+        raise ValueError("Invalid focus timer.")
+    length = timer["minutes"] * 60000
+    if not 0 < length <= _LONGEST_FOCUS:
+        raise ValueError("Choose a focus timer from 1 to 1,440 minutes.")
+    # A clock correction between the page and this check must not reject a timer.
+    if "left" in timer:
+        valid = 0 <= timer["left"] <= length
+    else:
+        valid = 0 < timer["until"] <= time.time() * 1000 + length + 60000
+    if not valid:
+        raise ValueError("Invalid focus timer.")
+    return timer.copy()
 
 
 def _standard_copy(app):
@@ -40,6 +64,7 @@ class ProfileSession:
         self._closed = False
         self._closing = None
         self.generation = 0
+        self._focus = {}
         self.locked = bool(self._choices())
 
     def _choices(self):
@@ -105,6 +130,26 @@ class ProfileSession:
             ) from None
         finally:
             self._change.release()
+
+    def focus(self, app, payload):
+        """Remember a running focus timer while its workspace is locked.
+
+        Locking still closes the workspace and reloads the page. Only the timer's
+        numbers stay here, in memory, for the same profile to collect once it is
+        unlocked. They never reach the lock screen, another profile or the disk.
+        """
+        if app.closed or app is not self.app or self.locked:
+            raise ValueError("The workspace is locked.")
+        owner = app.profile_store.uid if app.profile_store else ""
+        if payload == {}:
+            return {"timer": self._focus.get(owner)}
+        if not isinstance(payload, dict) or set(payload) != {"timer"}:
+            raise ValueError("Invalid focus timer.")
+        if payload["timer"] is None:
+            self._focus.pop(owner, None)
+        else:
+            self._focus[owner] = _focus_timer(payload["timer"])
+        return {}
 
     def _workspace(self, store):
         from .app import Workspace
@@ -174,6 +219,7 @@ class ProfileSession:
 
     def close(self):
         self._closed = True
+        self._focus.clear()
         self.locked = True
         self.generation += 1
         with self._change:

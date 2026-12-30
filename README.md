@@ -633,7 +633,7 @@ See the [Studio walkthrough](docs/studio.md), [queue and gallery](docs/studio.md
 <details>
 <summary>Plan today</summary>
 
-1. Type a task, food or water entry into Quick entry and choose Add. Review the proposed changes.
+1. Type a task, food or water entry into Quick entry and choose Add. Review the proposed changes. Use “every day” or “every Monday” to repeat an event.
 2. Choose Customize to show, hide or reorder widgets. Save layout applies the change to every date.
 3. Daily briefing opens a local overview. Brief with AI uses open event times and optional titles. Review the prompt before approving.
 4. Use the sparkle control to plan with a local or cloud model. Check the entries before saving.
@@ -755,7 +755,7 @@ See the [Studio walkthrough](docs/studio.md), [queue and gallery](docs/studio.md
 <summary>Start a focus timer</summary>
 
 1. Select 25, 50 or 90 minutes to start, or choose Custom minutes and Start.
-2. Pause, resume or cancel as needed. Keep Aether open for the completed session to be recorded.
+2. Pause, resume or cancel as needed. Keep Aether open for the completed session to be recorded. A profile lock does not stop the timer.
 
 </details>
 

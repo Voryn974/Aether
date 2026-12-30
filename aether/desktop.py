@@ -226,6 +226,8 @@ def call(app, action, body, chosen: Path | None = None, *, session=None):
         payload = json.loads(body.decode("utf-8"))
         if session is not None and action in PROFILE_ACTIONS:
             result = session.submit(action, payload, chosen)
+        elif FULL and session is not None and action == "focus-timer":
+            result = session.focus(app, payload)
         elif chosen is not None:
             # Paths enter only from our native picker, never from the renderer.
             if app.closed or not isinstance(payload, dict) or payload.get("confirm") is not True:

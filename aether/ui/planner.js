@@ -24,7 +24,7 @@ import {
   requireValid,
   para,
 } from "./kit.js";
-import { today, pretty, clock, validDay, shift, monday, waterSummary, toMl } from "./dates.js";
+import { iso, today, pretty, clock, validDay, shift, monday, waterSummary, toMl } from "./dates.js";
 import { icon } from "./icons.js";
 import { briefing, customize, dashboard } from "./daily-board.js";
 import { toggleScheduled } from "./calendar-conflicts.js";
@@ -347,8 +347,21 @@ function habitsView(ctx) {
   ctx.root.replaceChildren(main);
 }
 
-function focusController(onComplete) {
-  let current = null;
+// The desktop keeps a copy of the timer's numbers so it can outlast a profile
+// lock, which reloads this page. Nothing else about the session is kept.
+function focusController(onComplete, api) {
+  let current = null,
+    changed = false,
+    saving = Promise.resolve();
+  function keep() {
+    changed = true;
+    const timer = current && {
+      minutes: current.minutes,
+      ...(current.until ? { until: current.until } : { left: current.left }),
+    };
+    // Send changes in order. Losing one only affects a timer that meets a lock.
+    saving = saving.then(() => api("focus-timer", { timer })).catch(() => {});
+  }
   function left() {
     return current?.until ? Math.max(0, current.until - Date.now()) : current?.left || 0;
   }
@@ -359,9 +372,13 @@ function focusController(onComplete) {
   function tick() {
     if (!current) return;
     if (current.until && !left()) {
-      const minutes = current.minutes;
+      const { minutes, until } = current;
       current = null;
-      onComplete(minutes);
+      // Forget the timer once it is logged. A failed save can be retried by
+      // unlocking the profile again.
+      onComplete(minutes, new Date(until)).then((logged) => {
+        if (logged && !current) keep();
+      });
       return;
     }
     for (const display of document.querySelectorAll(".live-timer")) display.textContent = value();
@@ -371,13 +388,22 @@ function focusController(onComplete) {
     get active() {
       return !!current;
     },
+    async restore() {
+      const { timer } = await api("focus-timer", {});
+      // A timer started or cleared in the meantime takes priority.
+      if (!timer || changed) return false;
+      current = timer;
+      return true;
+    },
     start(minutes, ctx) {
       if (current) return;
       current = { minutes, until: Date.now() + minutes * 60000 };
+      keep();
       ctx.redraw();
     },
     cancel() {
       current = null;
+      keep();
     },
     controls(ctx, compact = false) {
       if (current) {
@@ -386,6 +412,7 @@ function focusController(onComplete) {
             current.left = left();
             current.until = null;
           } else current.until = Date.now() + current.left;
+          keep();
           ctx.redraw();
         });
         return box(
@@ -394,7 +421,7 @@ function focusController(onComplete) {
           row(
             pause,
             tool("Cancel timer", "stop", () => {
-              current = null;
+              this.cancel();
               ctx.redraw();
             }),
           ),
@@ -646,14 +673,20 @@ export function initPlanner(services) {
     data = null,
     session = { draft: "", undo: null },
     lastDay = day;
-  const timer = focusController(async (minutes) => {
+  const timer = focusController(async (minutes, ended) => {
     try {
-      await save([{ day: today(), kind: "focus", minutes }]);
+      await save([{ day: iso(ended), kind: "focus", minutes }]);
       toast("Focus complete · " + minutes + " minutes logged");
+      return true;
     } catch (e) {
       problem(e);
+      return false;
     }
-  });
+  }, api);
+  timer
+    .restore()
+    .then((restored) => restored && draw())
+    .catch(() => {});
   async function save(entries, previous) {
     const result = await api("planner-save", { entries, previous });
     session.undo = null;
