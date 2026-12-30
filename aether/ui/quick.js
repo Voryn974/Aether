@@ -10,23 +10,33 @@ import {
   closeModal,
   commitButton,
   editArea,
+  toast,
 } from "./kit.js";
 import { validDay, shift, pretty } from "./dates.js";
-import { eventInputs, timeValid } from "./calendar.js";
+import { eventInputs, repeatInputs, timeValid } from "./calendar.js";
 import { checkSchedule } from "./calendar-conflicts.js";
 import { foodEditor, reviewFoods, waterEditor, foodAI } from "./food.js";
 import { listFromModel, modelForm, plain } from "./planner-ai.js";
 import { parseEvents, relativeDate } from "./schedule-parser.js";
 
 export function reviewEvents(ctx, items, back) {
-  const forms = items.map(eventInputs);
+  const forms = items.map((item) => {
+    const form = eventInputs(item);
+    if (!item.repeat) return { ...form, records: () => [form.record()] };
+    const repeat = repeatInputs(item.repeat);
+    form.panel.append(...repeat.nodes);
+    return { ...form, records: () => repeat.expand(form.record()) };
+  });
   const panel = stack(
     hint("Check dates and times. Save only what you want in your local calendar."),
     ...forms.map(({ panel: eventPanel }) => (items.length > 1 ? box("card", eventPanel) : eventPanel)),
   );
   const approved = checkSchedule(ctx, panel);
   const add = commitButton("Add to calendar", "calendar", async () => {
-    const values = forms.map((f) => f.record());
+    const groups = forms.map((f) => f.records());
+    if (groups.includes(null)) return;
+    const values = groups.flat();
+    if (values.length > 64) return toast("Add up to 64 entries at a time. Lower the occurrences.");
     if (!(await approved(values))) return;
     const records = await ctx.save(values);
     if (!(await closeAfterSave(ctx, add, ctx.active() === "calendar" ? values[0].day : ctx.day))) return;
