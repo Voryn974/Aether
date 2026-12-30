@@ -70,7 +70,7 @@ def plan_check(ui):
     assert "$799.80" in text(ui, ".px-panel")
     press(ui, "#px-next")
     assert focused(ui) == "px-next" and candles(ui) == 15
-    assert text(ui, ".px-status").startswith("Candle 15 of 30.")
+    assert text(ui, ".px-status").startswith("Exercise 1, candle 15 of 30.")
     ui.capture("practice-holding")
     until(ui, "Sold at the target")
     assert text(ui, "#px-ending strong") == "$1,019.58"
@@ -85,6 +85,7 @@ def plan_check(ui):
 
 def wait_and_skip(ui):
     choose(ui, 2)
+    assert text(ui, ".px-status").startswith("Exercise 2, candle 14 of 28.")
     ui.write("#px-units", "4")
     press(ui, "#px-next")
     assert candles(ui) == 15 and text(ui, "#px-decision") == "Your decision"

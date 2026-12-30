@@ -200,7 +200,8 @@ export function initPractice(ctx) {
     (same || view.querySelector("#px-decision")).focus();
   }
   function describe(run) {
-    const at = "Candle " + run.shown + " of " + find(run.id).candles.length + ". ";
+    const { title, candles } = find(run.id);
+    const at = title + ", candle " + run.shown + " of " + candles.length + ". ";
     if (run.phase === "unclear")
       return at + "This candle reached both your stop and your target. Paused.";
     if (run.phase === "done" && run.outcome.at === run.shown)
