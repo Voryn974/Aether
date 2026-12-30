@@ -29,6 +29,8 @@ Aether starts in **Standard** on a new installation. It keeps chats in memory an
 
 A profile can hold up to 256 saved chats with 512 turns per conversation and 16 MiB of history in total. Older turns will remain until their configured expiration. When the history is full, delete a chat or shorten retention before saving more.
 
+If this version cannot read a saved chat, for example because it came from a provider the app no longer includes, the profile still opens. **Profiles** shows how many chats are affected. Their data stays in the profile and its backups, and a version that can read them shows them again. They count toward the limits above. Retention still removes their expired turns when the dates are readable, and **Erase saved chats** removes them too.
+
 ## Back up and restore
 
 For just one project, choose **Profiles → Go to Projects**. [Project transfers](project-transfer.md) use a separate password and `.aetherproject` file. You can review the selected items before adding them to a workspace. Use **Restore** below for complete profile backups.
