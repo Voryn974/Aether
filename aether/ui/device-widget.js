@@ -8,12 +8,29 @@ const slow = 10000;
 const fast = 2000;
 function table(rows) {
   const list = make("dl");
-  for (const [label, value] of rows)
-    list.append(
-      make("dt", "", label),
-      make("dd", value === null ? "device-missing" : "", value ?? "Not reported"),
-    );
+  for (const [label] of rows) list.append(make("dt", "", label), make("dd"));
   return list;
+}
+
+// Rebuild only when a card or row comes or goes. Otherwise change the values
+// in place, so selected text and a screen reader keep their position.
+function fill(root, sections) {
+  const shape = JSON.stringify(sections.map(([name, rows]) => [name, rows.map(([label]) => label)]));
+  if (root.dataset.shape !== shape) {
+    root.replaceChildren(...sections.flatMap(([name, rows]) => [make("h4", "", name), table(rows)]));
+    root.dataset.shape = shape;
+  }
+  const values = sections.flatMap(([, rows]) => rows.map(([, value]) => value));
+  root.querySelectorAll("dd").forEach((cell, i) => {
+    const text = values[i] ?? "Not reported";
+    if (cell.textContent !== text) cell.textContent = text;
+    cell.className = values[i] === null ? "device-missing" : "";
+  });
+}
+
+function say(root, text) {
+  delete root.dataset.shape;
+  root.replaceChildren(box("device-missing", text));
 }
 
 function meter(text, bar, line) {
@@ -41,11 +58,10 @@ export function initDevice({ api }) {
     meter($("vram-text"), $("vram"), vramLine(gpus));
     $("vram-text").title = mainCard(gpus)?.name || "";
     if (!open) return;
-    const parts = [make("h4", "", "Processor"), table([["CPU usage", known(cpu) ? whole("%")(cpu) : null]])];
-    for (const gpu of gpus) parts.push(make("h4", "", gpu.name), table(cardRows(gpu)));
-    if (!gpus.length)
-      parts.push(make("h4", "", "Graphics"), box("device-missing", "No graphics readings on this system."));
-    details.replaceChildren(...parts);
+    const sections = [["Processor", [["CPU usage", known(cpu) ? whole("%")(cpu) : null]]]];
+    for (const gpu of gpus) sections.push([gpu.name, cardRows(gpu)]);
+    if (!gpus.length) sections.push(["Graphics", [["Graphics card", null]]]);
+    fill(details, sections);
     // The sidebar scrolls. Bring the new details into view once.
     if (reveal) root.scrollIntoView({ block: "nearest" });
     reveal = false;
@@ -59,7 +75,7 @@ export function initDevice({ api }) {
       ["vram-text", "vram"],
     ])
       meter($(text), $(bar), { text: "Unavailable", share: null });
-    details.replaceChildren(box("device-missing", "Readings are unavailable. Aether keeps trying."));
+    say(details, "Readings are unavailable. Aether keeps trying.");
   }
 
   async function read() {
@@ -92,7 +108,7 @@ export function initDevice({ api }) {
     open = reveal = !open;
     toggle.setAttribute("aria-expanded", open);
     details.hidden = $("device-hardware").hidden = !open;
-    if (open) details.replaceChildren(box("device-missing", "Reading…"));
+    if (open) say(details, "Reading…");
     read();
   };
   // Catch up right away when the sidebar or the window comes back.

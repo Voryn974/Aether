@@ -6,9 +6,10 @@ import plistlib
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from aether import device_monitor as d
 
@@ -138,6 +139,27 @@ class LinuxTests(unittest.TestCase):
         (card,) = self.read()
         self.assertEqual((card["name"], card["total"]), ("NVIDIA graphics", None))
 
+    def test_one_failing_nvidia_card(self):
+        class Driver:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                pass
+
+            def at(self, address):
+                return address
+
+            def read(self, handle, detail):
+                if handle == "0000:02:00.0":
+                    raise OSError("Lost")
+                return d._gpu("RTX " + handle[5:7])
+
+        for bus in ("01", "02", "03"):
+            self.card(f"0000:{bus}:00.0", "0x10de")
+        names = [card["name"] for card in self.read(nvml=Driver)]
+        self.assertEqual(names, ["RTX 01", "NVIDIA graphics", "RTX 03"])
+
 
 class MacTests(unittest.TestCase):
     def read(self, *rows, machine="arm64"):
@@ -236,8 +258,8 @@ class MonitorTests(unittest.TestCase):
         monitor = d.DeviceMonitor()
         self.addCleanup(monitor.close)
         for detail in (False, True, True, False):
-            with patch.object(d.contextlib, "suppress", lambda *_: d.contextlib.nullcontext()):
-                reading = monitor.read(detail)
+            monitor._graphics(detail)  # Raises what read() would tolerate
+            reading = monitor.read(detail)
             self.assertGreater(reading["ram"]["total"], 0)
             self.assertLessEqual(reading["ram"]["used"], reading["ram"]["total"])
             for card in reading["gpus"]:
@@ -254,6 +276,27 @@ class MonitorTests(unittest.TestCase):
             reading = monitor.read(True)
         self.assertEqual(reading["gpus"], [])
         self.assertIsNotNone(reading["cpu"])
+
+    def test_stalled_driver_does_not_block_closing(self):
+        monitor, entered, release = d.DeviceMonitor(), threading.Event(), threading.Event()
+        monitor._windows = handles = Mock()
+
+        def stalled(_):
+            entered.set()
+            release.wait(10)
+            return []
+
+        with patch.object(monitor, "_graphics", stalled):
+            worker = threading.Thread(target=monitor.read, args=(False,))
+            worker.start()
+            self.assertTrue(entered.wait(5))
+            start = time.monotonic()
+            monitor.close()
+            self.assertLess(time.monotonic() - start, 1)
+            handles.close.assert_not_called()  # Still in use
+            release.set()
+            worker.join()
+        handles.close.assert_called_once()
 
     def test_slow_driver_does_not_queue(self):
         monitor, entered, release = d.DeviceMonitor(), threading.Event(), threading.Event()

@@ -79,9 +79,11 @@ def main():
 
         # Expanded readings follow the hardware and keep the reader's place.
         ui.js('document.querySelector("#sidebar").scrollTop=40')
+        ui.js(f"getSelection().selectAllChildren({DETAILS}.querySelector('dt'))")
         state["gpus"][0]["temperature"] = 70
         ui.wait(DETAILS + '.innerText.includes("70 °C")')
         assert ui.js('document.querySelector("#sidebar").scrollTop') == 40
+        assert ui.js("getSelection().toString()") == "CPU usage", "A poll cleared the selection"
 
         # Everything stays reachable by scrolling, in a small window.
         for width, height in ((1030, 750), (750, 585)):
@@ -121,7 +123,7 @@ def main():
         ui.wait(VRAM + '==="Shared with RAM"')
         state["gpus"] = []
         ui.wait(VRAM + '==="Not reported"')
-        assert "No graphics readings" in ui.js(DETAILS + ".innerText")
+        assert "Graphics card" in ui.js(DETAILS + ".innerText")
 
         ui.click("#device-hardware")
         ui.wait('document.body.dataset.page==="library"')

@@ -183,20 +183,28 @@ def _linux(detail: bool, root=Path("/sys/bus/pci/devices"), nvml=_Nvml) -> list:
         else:
             found.append(_kernel_gpu(device, vendor, detail))
     if nvidia or not present:
-        try:
-            with nvml() as driver:
-                for device in nvidia:
-                    handle = driver.at(device.name)
-                    found.append(
-                        driver.read(handle, detail)
-                        if handle
-                        else _kernel_gpu(device, "0x10de", detail)
-                    )
-                if not present:  # Such as WSL, which has no PCI devices
-                    found.extend(driver.read(handle, detail) for handle in driver.devices())
-        except (OSError, AttributeError):
-            found.extend(_kernel_gpu(device, "0x10de", detail) for device in nvidia)
+        found.extend(_nvidia(nvidia, detail, nvml))
     return found
+
+
+def _nvidia(devices: list, detail: bool, nvml) -> list:
+    """Read each listed card, or every card where no PCI devices are visible."""
+    found = {}
+    # A failure can come from opening the driver, one card or closing it. Keep
+    # every reading that arrived, and name the other cards without one.
+    with contextlib.suppress(OSError, AttributeError), nvml() as driver:
+        for device in devices:
+            with contextlib.suppress(OSError, AttributeError):
+                handle = driver.at(device.name)
+                if handle:
+                    found[device.name] = driver.read(handle, detail)
+        if not devices:  # Such as WSL
+            for index, handle in enumerate(driver.devices()):
+                with contextlib.suppress(OSError, AttributeError):
+                    found[index] = driver.read(handle, detail)
+    if not devices:
+        return list(found.values())
+    return [found.get(device.name) or _kernel_gpu(device, "0x10de", detail) for device in devices]
 
 
 # macOS. The graphics driver publishes statistics in the I/O registry.
@@ -568,10 +576,21 @@ class DeviceMonitor:
             return self._last
         finally:
             self._lock.release()
+            if self._closed:
+                self._free()
 
     def close(self):
-        with self._lock:
-            self._closed = True
+        # Never wait for a stalled driver here. A reading in progress sees the
+        # flag once it lets go of the lock, and frees the handles itself.
+        self._closed = True
+        self._free()
+
+    def _free(self):
+        if not self._lock.acquire(blocking=False):
+            return
+        try:
             if self._windows:
                 self._windows.close()
                 self._windows = None
+        finally:
+            self._lock.release()
