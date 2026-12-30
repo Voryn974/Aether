@@ -32,7 +32,7 @@ from .privacy import CloudReviews, earlier_messages, key_value
 from .project_transfer import ProjectTransfers
 from .projects import Projects
 from .studio_presets import StudioPresets
-from .updater import Updater
+from .updater import Updater, open_uninstaller
 from .validation import field, flag
 from .vault import Vault
 
@@ -756,6 +756,16 @@ class Workspace:
                 raise ValueError("Session ended.")
             self._update_ready()
             self.updater.commit()
+
+    def commit_uninstall(self):
+        """Open the uninstaller after closing. It removes nothing before asking."""
+        with self.lock:
+            if self.closed:
+                raise ValueError("Session ended.")
+            if not self.updater.target.kind:
+                raise ValueError("This copy runs from source. Delete its folder yourself.")
+            self._update_ready()
+            open_uninstaller()
 
     def import_checkpoint(self, chosen: Path):
         """Only the desktop file picker supplies this path. Never accept a JS path."""

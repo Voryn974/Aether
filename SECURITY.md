@@ -62,7 +62,7 @@ Stopping a ComfyUI render in Aether stops monitoring. Training cancellation requ
 
 ## What survives a session
 
-Both editions share `~/.aether` under the current user’s home folder (`%USERPROFILE%\.aether` on Windows). **The Standard workspace stores these files unencrypted.** They survive **Clear session** and uninstall.
+Both editions share `~/.aether` under the current user’s home folder (`%USERPROFILE%\.aether` on Windows). **The Standard workspace stores these files unencrypted.** They survive **Clear session**, and uninstalling keeps them unless you [choose to delete them](docs/uninstall.md).
 
 | File or folder | Contents |
 | --- | --- |

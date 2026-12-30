@@ -319,9 +319,14 @@ def finish():
     handoff = _approved.pop()
     if handoff.package and _digest(handoff.package) != handoff.sha256:
         raise RuntimeError("The downloaded update changed. It was not installed.")
+    launch(handoff.command)
+
+
+def launch(command):
+    """Start another program that outlives this one, without the packaged library paths."""
     options = {"start_new_session": True} if os.name == "posix" else {}
     subprocess.Popen(
-        handoff.command,
+        command,
         env=_child_environment(),
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
@@ -329,6 +334,11 @@ def finish():
         cwd=str(Path.home()),
         **options,
     )
+
+
+def open_uninstaller():
+    """Show the uninstaller once the workspace has closed. It asks before removing anything."""
+    _approved[:] = [Handoff((sys.executable, "--uninstall"))]
 
 
 @dataclass

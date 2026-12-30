@@ -157,6 +157,24 @@ def check_launch(root: Path, *, mac_name="Aether.app") -> None:
         _launch_desktop(app, env, tmp)
 
 
+def check_uninstaller(root: Path) -> None:
+    """Open the packaged uninstaller on an empty temporary folder. It removes nothing."""
+    program = {
+        "win32": "Aether/Aether.exe",
+        "darwin": "Aether.app/Contents/MacOS/Aether",
+    }.get(sys.platform, "Aether/Aether")
+    env = dict(os.environ)
+    if sys.platform == "linux":
+        from aether.removal import only_package
+
+        if not only_package(root):
+            raise ValueError("Add new top-level files to the uninstaller's portable list.")
+        env["QT_QPA_PLATFORM"] = "offscreen"
+    subprocess.run(
+        [str(root / program), "--uninstall", "--check"], check=True, env=env, timeout=120
+    )
+
+
 def _macos_activation_stalled(pid: int, tmp: str) -> bool:
     """Collect a small native sample. Symbol processing can outlast the recording."""
     trace = Path(tmp) / f"sample-{pid}.txt"
@@ -283,6 +301,7 @@ def main() -> None:
         subprocess.run(cmd, cwd=tree, check=True)
         validate(dest, args.edition)
         check_launch(dest)
+        check_uninstaller(dest)
         print(f"Verified {dest.name}", flush=True)
 
 

@@ -16,13 +16,54 @@ on:
         description: Rehearse upgrades from the public 0.7.0 and RC1 installers, then return to 0.7.0
         type: boolean
         default: false
+      pages:
+        description: Only photograph the Setup and uninstaller pages with a placeholder program (Windows, fast)
+        type: boolean
+        default: false
 
 # This manual build never publishes or changes the repository.
 permissions:
   contents: read
 
 jobs:
+  pages:
+    name: Setup and uninstaller pages
+    if: inputs.pages
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Photograph every page with fictional data
+        shell: pwsh
+        env:
+          BUILD_RUNNER: ${{ runner.environment }}
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP 'inno-setup.exe'
+          $compiler = Join-Path $env:RUNNER_TEMP 'Inno'
+          $uri = 'https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe'
+          Invoke-WebRequest -Uri $uri -OutFile $installer
+          if ((Get-FileHash $installer -Algorithm SHA256).Hash -ne '8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0') {
+            throw 'Unexpected Inno Setup compiler digest.'
+          }
+          $setup = Start-Process -FilePath $installer -ArgumentList '/VERYSILENT', '/NORESTART', '/SUPPRESSMSGBOXES', '/SP-', "/DIR=`"$compiler`"" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw 'Could not install the pinned Inno Setup compiler.' }
+          python -m pip install --quiet --require-hashes --only-binary=:all: -r requirements.txt
+          python -B -m tests.setup_tour --quick --iscc "$compiler\ISCC.exe"
+      - name: Retain the pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Setup-pages
+          path: dist/tour/*
+          retention-days: 1
+
   desktop:
+    if: ${{ !inputs.pages }}
     name: ${{ matrix.edition }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ inputs.upgrades && 60 || 40 }}
@@ -112,6 +153,24 @@ jobs:
           $setup = Start-Process -FilePath $installer -ArgumentList '/VERYSILENT', '/NORESTART', '/SUPPRESSMSGBOXES', '/SP-', "/DIR=`"$compiler`"" -Wait -PassThru
           if ($setup.ExitCode -ne 0) { throw 'Could not install the pinned Inno Setup compiler.' }
           python -m scripts.installers --edition $env:EDITION --iscc "$compiler\ISCC.exe" --verify-windows-install
+      - name: Click through Setup and the uninstaller with fictional data
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          EDITION: ${{ matrix.edition }}
+          BUILD_RUNNER: ${{ runner.environment }}
+        run: |
+          python -m pip install --quiet --require-hashes --only-binary=:all: -r requirements.txt
+          python -B -m tests.setup_tour --edition $env:EDITION
+          if ($LASTEXITCODE -ne 0) { throw 'A Setup or uninstaller page failed.' }
+      - name: Retain pictures of the Setup and uninstaller pages
+        if: always() && runner.os == 'Windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Setup-pages-${{ matrix.edition }}
+          path: dist/tour/*
+          if-no-files-found: ignore
+          retention-days: 1
       - name: Create, extract and launch macOS or Linux packages
         if: runner.os != 'Windows'
         env:

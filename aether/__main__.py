@@ -18,6 +18,9 @@ def parse_args(argv=None):
     parser.add_argument(
         "--check", action="store_true", help="open the desktop and exit after a startup check"
     )
+    parser.add_argument(
+        "--uninstall", action="store_true", help="choose what to remove from this computer"
+    )
     policy = parser.add_mutually_exclusive_group()
     policy.add_argument(
         "--offline",
@@ -53,8 +56,25 @@ def _alert(message):
         ctypes.windll.user32.MessageBoxW(0, message, "Aether", 16)
 
 
+def _uninstall(check):
+    """Open no workspace, so nothing recreates the files the person deletes."""
+    from .uninstall import run
+
+    try:
+        if not check:
+            return run(Path.home() / ".aether")
+        with tempfile.TemporaryDirectory(prefix="aether-check-") as home:
+            return run(Path(home) / ".aether", check=True)
+    except (ImportError, OSError, RuntimeError, ValueError) as exc:
+        _alert(f"The uninstaller did not open: {exc}")
+        return 1
+
+
 def main(argv=None):
-    result = _session(argv)
+    args = parse_args(argv)
+    if args.uninstall:
+        return _uninstall(args.check)
+    result = _session(args)
     try:
         # The workspace, profile and local engines have closed by now.
         updater.finish()
@@ -64,8 +84,7 @@ def main(argv=None):
     return result
 
 
-def _session(argv):
-    args = parse_args(argv)
+def _session(args):
     if os.name == "posix":
         os.umask(0o077)
     for name in (

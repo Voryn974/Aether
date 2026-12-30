@@ -161,6 +161,10 @@ The installer command reads `dist` and writes `dist/packages`. Use `--input` to 
 | Mac DMG | The packager verifies the disk image, mounts it read-only, copies the app into a temporary directory, compares files and links, verifies architecture slices and the ad-hoc code signature, then tests startup. Publisher signing and notarization require separate release credentials. |
 | Linux DEB and tar.xz | The packager checks ELF dependencies, extracts each package into temporary storage, checks the Debian launcher, compares files and links and tests each extracted app. It leaves the host package database unchanged. The workflow also checks the desktop through X11. |
 
+### Check the Setup and uninstaller pages
+
+Each Windows build clicks through Setup and the uninstaller with fictional data in a temporary home folder. It checks that only the chosen data and the app are removed, and that the standard uninstaller keeps everything when Aether’s window cannot open. For a quick look at the pages without building the desktop, enable **Only photograph the Setup and uninstaller pages**. The pictures are attached to the run. The page artwork is in `assets/setup`, and its colors match `aether/uninstall.py`.
+
 ### Check installed upgrades
 
 On the manual **Desktop builds** form, enable **Rehearse upgrades** to test package replacement. Use this option on the disposable GitHub-hosted runners. It downloads the published 0.7.0 and 1.0 RC1 installers for the chosen platform and edition. The rehearsal checks each file against its pinned SHA-256 before use, upgrades from 0.7.0 through RC1 to the new build, compares the installed files to the build and returns to 0.7.0. It uses temporary profiles throughout.
