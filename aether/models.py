@@ -319,6 +319,14 @@ _CATALOG = (
         "diffusion_models",
     ),
 )
+# These repositories publish only decoders for one family, and their weights carry
+# no architecture metadata. Any other VAE without metadata stays unknown.
+_DECODER_FAMILIES = {
+    "stabilityai/sd-vae-ft-mse-original": "sd15",
+    "stabilityai/sd-vae-ft-ema-original": "sd15",
+    "madebyollin/sdxl-vae-fp16-fix": "sdxl",
+    "stabilityai/sdxl-vae": "sdxl",
+}
 _KINDS = {item.repo.lower(): item.kind for item in _CATALOG}
 _WAN_STARTER = (
     "wan2.1_t2v_1.3B_fp16.safetensors",
@@ -1132,9 +1140,10 @@ class _ImageFile(NamedTuple):
     kind: str = "image"
     flux_variant: str = ""
     turbo_variant: str = ""
+    family: str = ""
 
     def component(self) -> Component:
-        return Component.inspect(self.category, self.path, self.uid, self.digest)
+        return Component.inspect(self.category, self.path, self.uid, self.digest, self.family)
 
 
 class ModelHub:
@@ -1333,7 +1342,14 @@ class ModelHub:
                         turbo_variant=item.turbo_variant,
                     )
                 elif item.category in ("loras", "vae") and item.kind in ("image", "other", "lora"):
-                    yield _ImageFile(item.category, path, item.id, item.sha256)
+                    known = _DECODER_FAMILIES.get(item.repo.lower(), "")
+                    yield _ImageFile(
+                        item.category,
+                        path,
+                        item.id,
+                        item.sha256,
+                        family=known if item.category == "vae" else "",
+                    )
                 elif item.category in ("checkpoints", "loras", "vae") and item.kind in (
                     "audio",
                     "video",
@@ -1574,11 +1590,43 @@ class ModelHub:
             raise ValueError("Invalid saved download. Discard it in Installed.")
         return item, received
 
+    def _restore_staged(self, uid) -> bool:
+        """Undo a publication cut short by a forced exit, so the file can be verified again.
+
+        Without its index record a published file is neither installed nor offered,
+        and it blocks every later attempt. Nothing is loaded or trusted here: the
+        bytes return to staging and still need approval and a full SHA-256 check.
+        """
+        stage = Partial(self.root / ".downloads", uid)
+        with contextlib.suppress(OSError, ValueError, TypeError, GenerationError):
+            item = _Artifact(**stage.fields())
+            if item.id != uid or item.repo == LOCAL_SOURCE:
+                return False
+            target, manifest = self._path(item), self._manifest(uid)
+            if not os.path.lexists(target):
+                return False
+            with stage.publishing():
+                if os.path.lexists(manifest):
+                    # Everything was published. Only the staging record is left.
+                    self._installed(uid)
+                    if os.path.lexists(stage.data):
+                        return False
+                    stage.record.unlink()
+                    return True
+                return stage.reclaim(target, item.size)
+        return False
+
     def partials(self) -> list[dict]:
         """List saved progress locally. Descriptors never create download offers."""
         folder = self.root / ".downloads"
         try:
             ids = Partial.ids(folder)
+            if ids and self._writer.acquire(blocking=False):
+                try:
+                    if any([self._restore_staged(uid) for uid in ids]):
+                        ids = Partial.ids(folder)
+                finally:
+                    self._writer.release()
         except (OSError, GenerationError):
             # Browsing works even before the first transfer or with inaccessible staging.
             # Starting or resuming still requires a validated, private directory.
@@ -1715,25 +1763,26 @@ class ModelHub:
                 # A stop right after hashing still precedes publication. Keep
                 # the staged pair to verify on the next approved attempt.
                 _cancel(cancelled)
-                try:
-                    if _regular(self._path(item)) or _regular(self._manifest(model_id)):
-                        raise ValueError("A conflicting file appeared during download.")
-                    stage.check_identity(verified)
-                    publish_new(stage.data, target)
+                with stage.publishing():
                     try:
-                        if os.name != "nt":
-                            stage.data.unlink()
-                        with _temporary(manifest.parent, ".part") as record:
-                            record.write(metadata.encode("utf-8"))
-                            record.close()
-                            publish_new(Path(record.name), manifest)
-                    except Exception:
-                        if os.path.samestat(verified, target.lstat()):
-                            target.unlink()
-                        raise
-                finally:
-                    stage.unlink_data(verified)
-                    stage.record.unlink(missing_ok=True)
+                        if _regular(self._path(item)) or _regular(self._manifest(model_id)):
+                            raise ValueError("A conflicting file appeared during download.")
+                        stage.check_identity(verified)
+                        publish_new(stage.data, target)
+                        try:
+                            if os.name != "nt":
+                                stage.data.unlink()
+                            with _temporary(manifest.parent, ".part") as record:
+                                record.write(metadata.encode("utf-8"))
+                                record.close()
+                                publish_new(Path(record.name), manifest)
+                        except Exception:
+                            if os.path.samestat(verified, target.lstat()):
+                                target.unlink()
+                            raise
+                    finally:
+                        stage.unlink_data(verified)
+                        stage.record.unlink(missing_ok=True)
             except (OSError, http.client.HTTPException):
                 raise RuntimeError(
                     "Could not transfer or save the model. Check the connection, disk space "

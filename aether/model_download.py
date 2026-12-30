@@ -193,6 +193,39 @@ class Partial:
                             self.record.unlink(missing_ok=True)
             raise
 
+    @contextlib.contextmanager
+    def publishing(self):
+        """Keep another app sharing this library from undoing a publication in progress."""
+        path = self.data.parent / "publish.lock"
+        with contextlib.suppress(FileExistsError):
+            _open(path, writable=True, create=True).close()
+        with _open(path, writable=True) as stream:
+            _lock(stream)
+            yield
+
+    def reclaim(self, target: Path, size: int) -> bool:
+        """Return a published file without an index record to its staging name."""
+        check_local_folder(target.parent)
+        published = target.lstat()
+        staged = self.data.lstat() if os.path.lexists(self.data) else None
+        if (
+            not stat.S_ISREG(published.st_mode)
+            or getattr(published, "st_file_attributes", 0) & UNAVAILABLE_ATTRIBUTES
+            or published.st_size != size
+        ):
+            return False
+        if staged:
+            # POSIX publishes with a second link to the same file. Leave any other pair alone.
+            if not os.path.samestat(staged, published) or published.st_nlink != 2:
+                return False
+            target.unlink()
+        elif published.st_nlink != 1:
+            return False
+        else:
+            # Both folders are in one private library. The staging name is free.
+            os.rename(target, self.data)
+        return True
+
     def verify(self, stream, expected_size, expected_hash, cancelled):
         """Read back the whole file, including any previously saved prefix."""
         stream.flush()

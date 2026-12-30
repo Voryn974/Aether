@@ -18,6 +18,8 @@ This file tracks user-visible changes and known issues. Both editions include ea
 
 ### Fixed
 
+- In Create studio, a VAE from a different model family is now blocked before rendering, on this device and in ComfyUI. SD and SDXL decoders share the same layout, so a wrong one used to load and could ruin the image without an error. Your prompt and settings stay in place. A VAE whose family is not stated is labeled Unknown and stays usable.
+- If Aether is forced to close while it installs a finished download, the file returns to **Paused downloads** the next time you open the library. Choose **Verify and install** to check it without downloading it again. Before, the model was missing from the library and could not be downloaded again.
 - The managed chat server no longer keeps copies of earlier prompts in RAM. They could use up to 8 GiB beyond the memory estimate.
 - A saved chat that this version cannot read, such as one from an unknown provider, no longer stops its protected profile from opening. The chat’s data stays in the profile, and **Profiles** shows how many chats are affected.
 - In Workouts, the confirmation for a saved progression appears right away. It could previously arrive late and replace a warning in the next plan you opened.

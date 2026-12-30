@@ -263,6 +263,27 @@ def checkpoint_family(path: Path) -> str:
     return family
 
 
+def _decoder_group(family):
+    # SD 1.x and 2.x share a latent space. SDXL scales the same tensor layout
+    # differently, so a swapped decoder loads without an error and ruins the image.
+    return {"sd2": "sd15", "sdxl-refiner": "sdxl"}.get(family, family)
+
+
+def assess_decoder(checkpoint_family: str, decoder_family: str) -> None:
+    """Stop a known mismatch. Most VAE files do not state a family and stay usable."""
+    if "conflict" in (checkpoint_family, decoder_family):
+        raise GenerationError("Conflicting model family information. Choose another file.")
+    pair = [checkpoint_family, decoder_family]
+    if any(family not in _LABELS for family in pair):
+        return
+    if _decoder_group(checkpoint_family) != _decoder_group(decoder_family):
+        raise GenerationError(
+            f"Incompatible VAE. {_LABELS[decoder_family]} decoder with "
+            f"{_LABELS[checkpoint_family]} checkpoint. Choose a matching VAE or use the "
+            "checkpoint decoder."
+        )
+
+
 def assess(checkpoint_family: str, lora_families: list[str], confirmed: bool = False) -> None:
     """Fail known mismatches even after confirmation. Unknown pairs need consent."""
     if not lora_families:
