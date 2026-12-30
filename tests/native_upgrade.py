@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from aether import __version__
@@ -96,6 +97,13 @@ def _windows(work, edition, source, packages):
     def remove():
         if uninstaller.is_file():
             _run(uninstaller, *silent)
+            # The command returns while a temporary copy still removes files, and
+            # deletes unins000.exe last. Wait, or the next Setup loses its own.
+            deadline = time.monotonic() + 60
+            while uninstaller.exists() and time.monotonic() < deadline:
+                time.sleep(0.5)
+            if uninstaller.exists():
+                raise ValueError("The uninstaller did not finish.")
         if (target / "Aether" / "Aether.exe").exists():
             raise ValueError("Setup left the application behind.")
 
