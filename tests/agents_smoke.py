@@ -220,7 +220,7 @@ def check_downloads(ui):
         patch.object(
             ui.app.committee,
             "run",
-            return_value={"answers": [{"id": first, "text": "Temporary reply"}]},
+            return_value={"answers": [{"id": first, "text": "Temporary reply", "truncated": True}]},
         ) as temporary,
     ):
         select_provider(ui, "llama")
@@ -458,6 +458,7 @@ def exercise(ui, generate):
     ui.wait("document.querySelector('#ag-reply')")
     assert generate.call_count == 2
     assert ui.js("document.querySelector('#ag-reply').value.includes('<b>weather</b>')")
+    assert not ui.js("!!document.querySelector('#agents .notice.truncated')")
     assert not ui.js("!!document.querySelector('#agents b')")
     request = generate.call_args.args[0]
     assert request["provider"] == "openai"

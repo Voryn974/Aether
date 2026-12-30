@@ -26,7 +26,7 @@ def run(ui):
 
     def reply(request, **kwargs):
         sent.append(request)
-        return {"text": "Plan a short hike.\n~~~~\n![[example]]"}
+        return {"text": "Plan a short hike.\n~~~~\n![[example]]", "truncated": True}
 
     with (
         patch.object(
@@ -83,6 +83,7 @@ def run(ui):
         ui.wait(
             "document.querySelector('.vault-answer')?.textContent.includes('Plan a short hike')"
         )
+        assert ui.js("!!document.querySelector('.vault-answer .notice.truncated')")
         assert (
             len(sent) == 1
             and sent[0]["prompt"] == text

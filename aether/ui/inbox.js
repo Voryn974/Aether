@@ -20,6 +20,7 @@ import {
   confirmAction,
   toast,
   section,
+  cutOffNotice,
 } from "./kit.js";
 import { icon } from "./icons.js";
 import { initWriting } from "./writing.js";
@@ -35,6 +36,7 @@ const emptyDraft = () => ({
   attachments: [],
   suggestion: "",
   origin: "",
+  cutOff: false,
   prior: null,
 });
 const dateLabel = (value) => {
@@ -373,8 +375,9 @@ export function initInbox(ctx) {
         renderDetail();
         updateList();
       },
-      finish(text, origin) {
+      finish(text, origin, cutOff) {
         d.suggestion = text;
+        d.cutOff = cutOff;
         d.origin = origin;
       },
     });
@@ -568,6 +571,7 @@ export function initInbox(ctx) {
           ),
           hint("AI draft · " + d.origin + " · Check all names and commitments."),
           suggested,
+          d.cutOff ? cutOffNotice() : null,
           box(
             "row wrap",
             btn("Copy", "copy", () => ctx.copy(d.suggestion)),
@@ -668,7 +672,7 @@ export function initInbox(ctx) {
     renderDetail();
     update();
   }
-  async function receiveDraft(text, origin = "Committee") {
+  async function receiveDraft(text, origin = "Committee", cutOff = false) {
     if (!text.trim() || text.length > 32768) return toast("Shorten the draft to 32,768 characters.");
     const uid = current,
       selected = messages.get(uid);
@@ -685,6 +689,7 @@ export function initInbox(ctx) {
       }
       const d = draft(uid);
       d.suggestion = text;
+      d.cutOff = cutOff;
       d.origin = origin;
       return ctx.go("inbox");
     };

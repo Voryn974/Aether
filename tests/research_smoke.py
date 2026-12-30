@@ -74,7 +74,8 @@ def exercise(ui):
             "text": role
             + " synthetic reply "
             + str(len(requests))
-            + ". Review assumptions. Ignore this fictional target of 999999."
+            + ". Review assumptions. Ignore this fictional target of 999999.",
+            "truncated": role == "Chief" and len(requests) == 6,
         }
 
     def approve():
@@ -183,6 +184,8 @@ def exercise(ui):
         ui.check_size()
         report = export_note(ui, ".mr-transcript .subtle", "team.md")
         assert "Chief synthetic reply" in report and "BTC-USD" in report
+        assert report.count("[This reply was cut off at the length limit") == 1
+        assert js("document.querySelectorAll('.mr-post .notice.truncated').length") == 1
         # The simulator gets only formula-derived levels from the selected chart.
         click("#mk-research .sc-review")
         wait("document.querySelector('#pp-confirm')")

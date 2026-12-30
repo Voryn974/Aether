@@ -22,6 +22,7 @@ import {
   commitButton,
   editArea,
   requireValid,
+  cutOffNotice,
 } from "./kit.js";
 import { icon } from "./icons.js";
 import { shift, pretty, validDay } from "./dates.js";
@@ -133,12 +134,13 @@ function ask(ctx, entries) {
       if (prompt.length > 32768) throw Error("Select fewer notes or shorten the question.");
       return prompt;
     },
-    review: (reply, source, back) => {
+    review: (reply, source, back, _isCurrent, truncated) => {
       modal(
         "Journal answer",
         stack(
           hint(source),
           make("p", "journal-answer", reply),
+          truncated ? cutOffNotice() : null,
           hint("Check the answer against your notes before saving a copy."),
         ),
         [
