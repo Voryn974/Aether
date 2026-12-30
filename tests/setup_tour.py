@@ -339,11 +339,17 @@ def main():
             )
         before = _digests(root)
         link = _setup_pages(tour, setup, target, env)
-        # The last page opened the program. It may add files but never change these.
+        # The last page opened the program. It may add files, and it clears the
+        # installer of an older version, but it never changes saved data.
         subprocess.run(["taskkill", "/F", "/T", "/IM", "Aether.exe"], check=False)
         time.sleep(3)
         after = _digests(root)
-        assert before.items() <= after.items(), "Setup changed saved data."
+        changed = [
+            name
+            for name, digest in before.items()
+            if after.get(name) != digest and not name.startswith("updates/")
+        ]
+        assert not changed, f"Setup changed saved data: {changed}"
         shutil.rmtree(root)
         _fictional(home, args.edition)
         if args.quick:
