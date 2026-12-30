@@ -168,12 +168,18 @@ def kept_keys(ui, saved, calls, credential):
     first, second = "synthetic-kept-value", "synthetic-second-value"
     records = {f"Aether/cloud/v1/default/{name}": name for name in ("openai", "anthropic")}
 
+    def settled():
+        # The switch shows its new state just before it accepts another press.
+        wait("!document.querySelector('[data-permission=cloud]').hasAttribute('aria-busy')")
+
     def cloud_on():
+        settled()
         click(cloud)
         click("#dialogactions .primary")
         wait("document.querySelector('[data-permission=cloud]').ariaChecked === 'true'")
 
     def cloud_off():
+        settled()
         click(cloud)
         wait("document.querySelector('[data-permission=cloud]').ariaChecked === 'false'")
         assert not ui.app.keys
@@ -317,6 +323,7 @@ def kept_keys(ui, saved, calls, credential):
     click("#dialogactions .danger")
     wait("document.querySelectorAll('.keyrow button.icon').length === 1")
     wait("document.activeElement === document.querySelector('.keyrow input')")
+    wait("document.querySelector('#toast').textContent.includes('No OpenAI key is saved')")
     assert [records[account] for account in saved] == ["anthropic"]
     cloud_off()
     cloud_on()
@@ -497,6 +504,8 @@ def exercise(ui):
     click("#device-delete-openai")
     click("#dialogactions .danger")
     wait("!document.querySelector('#cloud-options-openai')")
+    # The key disconnects first. The saved copy goes once the store answers.
+    wait("document.querySelector('#toast').textContent.includes('No OpenAI key is saved')")
     assert calls == ["save", "load", "delete"]
     assert not saved and not ui.app.keys
     kept_keys(ui, saved, calls, credential)
