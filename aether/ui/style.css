@@ -1313,6 +1313,10 @@ dialog::backdrop {
   :root {
     --sidebar: 218px;
   }
+  /* Two header buttons must still fit beside the sidebar's scrollbar. */
+  .brand {
+    gap: 4px;
+  }
   header {
     padding: 0 20px;
   }
