@@ -42,6 +42,8 @@ class ChatHistory:
         self.enabled = False
         self.days = 30
         self._lock = threading.Lock()
+        # Stored chats this version cannot show, refreshed by each read under the lock.
+        self._unreadable = []
 
     def configure(self, options, *, persist=False):
         with self._lock:
@@ -50,6 +52,7 @@ class ChatHistory:
                 # A longer retention period must never bring back expired turns.
                 limits = [v for v in (self.days, days) if v]
                 rows = self._read(days=min(limits, default=0), prune=False)
+                rows += self._unreadable
                 self.store.write_many(
                     {
                         "options.json": options,
@@ -99,6 +102,7 @@ class ChatHistory:
         }
 
     def _read(self, *, days=None, prune=True):
+        self._unreadable = []
         doc = self.store.read(_FILENAME)
         if doc is None:
             return []
@@ -110,31 +114,43 @@ class ChatHistory:
         result = []
         expired = False
         for row in rows:
-            if (
-                not isinstance(row, dict)
-                or not isinstance(row.get("turns"), list)
-                or not 1 <= len(row["turns"]) <= 512
-            ):
-                raise ValueError("Invalid transcript.")
-            turns = []
-            for turn in row["turns"]:
-                if not isinstance(turn, dict) or type(turn.get("time")) is not int:
-                    raise ValueError("Invalid transcript date.")
-                if turn["time"] < cutoff:
-                    expired = True
-                    continue
-                turns.append({**self._turn(turn), "time": turn["time"]})
-            if turns:
-                result.append(
-                    {
-                        "id": _id(row.get("id")),
-                        "project": _project(row.get("project", "")),
-                        "turns": turns,
-                    }
-                )
+            kept = self._retained(row, cutoff)
+            expired = expired or kept is not row
+            if kept is None:
+                continue
+            try:
+                result.append(self._chat(kept))
+            except ValueError:
+                # Another version may have saved this chat. Keep its data for that version.
+                self._unreadable.append(kept)
         if expired and prune:
             self._save(result)
         return result
+
+    @staticmethod
+    def _retained(row, cutoff):
+        """Drop expired turns. A chat without readable dates is left exactly as stored."""
+        turns = row.get("turns") if isinstance(row, dict) else None
+        if not isinstance(turns, list) or not all(
+            isinstance(turn, dict) and type(turn.get("time")) is int for turn in turns
+        ):
+            return row
+        current = [turn for turn in turns if turn["time"] >= cutoff]
+        if len(current) == len(turns):
+            return row
+        return {**row, "turns": current} if current else None
+
+    def _chat(self, row):
+        turns = row.get("turns") if isinstance(row, dict) else None
+        if not isinstance(turns, list) or not 1 <= len(turns) <= 512:
+            raise ValueError("Invalid transcript.")
+        if any(not isinstance(t, dict) or type(t.get("time")) is not int for t in turns):
+            raise ValueError("Invalid transcript date.")
+        return {
+            "id": _id(row.get("id")),
+            "project": _project(row.get("project", "")),
+            "turns": [{**self._turn(turn), "time": turn["time"]} for turn in turns],
+        }
 
     @contextmanager
     def project_rows(self):
@@ -142,9 +158,12 @@ class ChatHistory:
         with self._lock:
             yield self._read(prune=False) if self.enabled else []
 
-    @staticmethod
-    def document(rows):
-        if len(rows) > 256 or any(len(row["turns"]) > 512 for row in rows):
+    def _document(self, rows):
+        if any(len(row["turns"]) > 512 for row in rows):
+            raise ValueError(_LIMIT)
+        # Every write carries the unreadable chats along, and they count toward the limits.
+        rows = [*rows, *self._unreadable]
+        if len(rows) > 256:
             raise ValueError(_LIMIT)
         if (
             len(json.dumps(rows, ensure_ascii=False, separators=(",", ":")).encode())
@@ -154,13 +173,13 @@ class ChatHistory:
         return {"chats": rows} if rows else None
 
     def _save(self, rows):
-        self.store.write(_FILENAME, self.document(rows))
+        self.store.write(_FILENAME, self._document(rows))
 
     def save_project(self, name, project, rows):
         """Called inside project_rows. A failed capacity check must leave both documents alone."""
         if not self.enabled:
             raise ValueError("Enable saved chats to import conversations.")
-        self.store.write_many({name: project, _FILENAME: self.document(rows)})
+        self.store.write_many({name: project, _FILENAME: self._document(rows)})
 
     def handle(self, action, payload):
         with self._lock:
@@ -168,12 +187,14 @@ class ChatHistory:
                 records = self._read() if self.store else []
                 return {
                     "chats": records if self.enabled and not payload.get("summary") else [],
-                    "count": len(records),
+                    "count": len(records) + len(self._unreadable),
+                    "unreadable": len(self._unreadable),
                     "enabled": self.enabled,
                 }
             if not self.store or payload.get("confirm") is not True:
                 raise ValueError("Unlock a profile and approve the change.")
             if action == "chat-erase":
+                self._unreadable = []
                 self._save([])
                 return {}
             rows = self._read()
