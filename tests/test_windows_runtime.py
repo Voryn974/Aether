@@ -56,15 +56,16 @@ class RuntimeTests(unittest.TestCase):
             self.assertTrue(runtime.available(self.root / "sd-cli"))
             runtime._system_folder.assert_not_called()
 
-    def test_setup_warns_interactively_with_no_automatic_installer(self):
+    def test_setup_explains_a_missing_runtime_with_no_automatic_installer(self):
         script = (Path(__file__).resolve().parents[1] / "scripts" / "windows.iss").read_text()
         # Inno's preprocessor reads a line starting with a numeric Pascal
         # character literal as a directive, even inside [Code].
         self.assertFalse(any(line.lstrip().startswith("#13") for line in script.splitlines()))
         for name in runtime.IMAGE_DLLS:
             self.assertIn("{sys}\\" + name, script)
-        self.assertIn("if WizardSilent then Exit", script)
-        self.assertIn("MB_DEFBUTTON2, IDNO", script)
+        # The page opens only from its button on the last page. A silent update never sees it.
+        self.assertIn("RuntimeButton.OnClick := @OpenRuntimePage", script)
+        self.assertEqual(script.count("OpenRuntimePage"), 2)
         self.assertIn(
             "https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist", script
         )

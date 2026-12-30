@@ -119,6 +119,7 @@ ASSETS = {
     "/icons.js": ("icons.js", "text/javascript"),
     "/updates.js": ("updates.js", "text/javascript"),
     "/mark.svg": ("mark.svg", "image/svg+xml"),
+    "/check.svg": ("check.svg", "image/svg+xml"),
     "/manrope.woff2": ("manrope.woff2", "font/woff2"),
 }
 for stem in (

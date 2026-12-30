@@ -171,13 +171,8 @@ def _setup_pages(tour, setup, target, env):
     if process.wait(60):
         raise AssertionError("Setup reported an error.")
     assert (target / "Aether/Aether.exe").is_file()
-    shortcuts = subprocess.check_output(
-        ["powershell", "-NoProfile", "-Command", "[Environment]::GetFolderPath('Desktop')"],
-        text=True,
-        env=env,
-    ).strip()
-    link = Path(shortcuts) / (tour.product + ".lnk")
-    assert link.is_file(), link
+    link = Path(env["USERPROFILE"]) / "Desktop" / (tour.product + ".lnk")
+    assert link.is_file(), "Setup did not create the chosen shortcut."
 
     process = subprocess.Popen([setup, "/SP-"], env=env)
     tour.see("Update " + tour.product, "setup-update")
@@ -303,6 +298,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="aether-tour-", ignore_cleanup_errors=True) as folder:
         work = Path(folder)
         home = work / "home"
+        (home / "Desktop").mkdir(parents=True)
         root = _fictional(home, args.edition)
         env = dict(os.environ, USERPROFILE=str(home))
         target = work / tour.product

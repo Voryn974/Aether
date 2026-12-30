@@ -27,6 +27,7 @@ WizardStyle=modern dark hidebevels includetitlebar
 WizardBackColor=#0b0c11
 WizardImageFile=..\assets\setup\side.png
 WizardSmallImageFile=..\assets\setup\mark.png
+WizardSmallImageBackColor=#0b0c11
 DisableWelcomePage=no
 DisableReadyPage=yes
 Compression=lzma2/normal
@@ -38,6 +39,7 @@ RestartApplications=no
 SetupWindowTitle={#Product} Setup
 WelcomeLabel1=Install {#Product}
 WelcomeLabel2=Version {#DisplayVersion}%n%nYour private AI workspace. It installs for your Windows account only and needs no administrator password.
+WizardSelectDir=Choose a folder
 SelectDirDesc=Aether creates its own folder there.
 SelectDirLabel3=Setup installs {#Product} in this folder.
 SelectDirBrowseLabel=Choose Browse to pick another one.
@@ -166,6 +168,9 @@ begin
   WizardForm.WelcomeLabel1.Font.Size := 18;
   WizardForm.FinishedHeadingLabel.Font.Size := 18;
 
+  // Setup adds blank lines to this title and text. The layout below spaces them.
+  WizardForm.WelcomeLabel1.Caption := Trim(WizardForm.WelcomeLabel1.Caption);
+  WizardForm.WelcomeLabel2.Caption := Trim(WizardForm.WelcomeLabel2.Caption);
   if PreviousVersion <> '' then
   begin
     WizardForm.WelcomeLabel1.Caption := 'Update {#Product}';
@@ -187,7 +192,7 @@ begin
   FolderButton := TNewButton.Create(Page);
   FolderButton.Parent := Page;
   FolderButton.Caption := '&Change...';
-  FolderButton.SetBounds(Left + Width - ScaleX(75), ShortcutBox.Top - ScaleY(48),
+  FolderButton.SetBounds(Left + Width - ScaleX(75), ShortcutBox.Top - ScaleY(50),
     ScaleX(75), WizardForm.NextButton.Height);
   FolderButton.Anchors := [akRight, akBottom];
   FolderButton.OnClick := @ChooseFolder;
@@ -199,7 +204,7 @@ begin
   FolderLabel.AutoSize := False;
   FolderLabel.WordWrap := True;
   FolderLabel.ShowAccelChar := False;
-  FolderLabel.SetBounds(Left, ShortcutBox.Top - ScaleY(52),
+  FolderLabel.SetBounds(Left, ShortcutBox.Top - ScaleY(56),
     Width - ScaleX(87), ScaleY(44));
   FolderLabel.Anchors := [akLeft, akRight, akBottom];
 
@@ -218,8 +223,8 @@ begin
   NoteLabel.Parent := Page;
   NoteLabel.AutoSize := False;
   NoteLabel.WordWrap := True;
-  NoteLabel.Caption := 'One more step for local models: Aether runs them with the ' +
-    'Microsoft Visual C++ runtime (x64, 14.44 or later), which this computer needs to install or repair.';
+  NoteLabel.Caption := 'To run models on this computer, Aether also needs the Microsoft Visual C++ ' +
+    'runtime (x64, 14.44 or later). It is missing or out of date.';
   NoteLabel.SetBounds(Left, RuntimeButton.Top - ScaleY(64), Width, ScaleY(56));
   NoteLabel.Anchors := [akLeft, akRight, akBottom];
   NoteLabel.Visible := False;
@@ -237,7 +242,10 @@ begin
   if CurPageID = wpWelcome then
   begin
     ChoosingFolder := False;
-    FolderLabel.Caption := 'Installs to' + #13#10 + WizardForm.DirEdit.Text;
+    FolderLabel.Caption := 'Installs to' + #13#10 + MinimizePathName(
+      WizardForm.DirEdit.Text, FolderLabel.Font, FolderLabel.Width - ScaleX(4)) + #13#10 +
+      'Uses about {#PayloadText}';
+    WizardForm.ActiveControl := WizardForm.NextButton;
     if PreviousVersion <> '' then
       WizardForm.NextButton.Caption := '&Update'
     else
@@ -245,10 +253,12 @@ begin
   end
   else if CurPageID = wpSelectDir then
     WizardForm.NextButton.Caption := '&Install'
-  else if (CurPageID = wpFinished) and not RuntimeReady then
+  else if CurPageID = wpFinished then
   begin
-    NoteLabel.Visible := True;
-    RuntimeButton.Visible := True;
+    // Cancel is gone here, so Finish takes its place.
+    WizardForm.NextButton.Left := WizardForm.CancelButton.Left;
+    NoteLabel.Visible := not RuntimeReady;
+    RuntimeButton.Visible := NoteLabel.Visible;
   end;
 end;
 
