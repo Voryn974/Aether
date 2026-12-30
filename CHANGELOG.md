@@ -26,6 +26,7 @@ This file tracks user-visible changes and known issues. Both editions include ea
 - A saved chat that this version cannot read, such as one from an unknown provider, no longer stops its protected profile from opening. The chat’s data stays in the profile, and **Profiles** shows how many chats are affected.
 - In Workouts, the confirmation for a saved progression appears right away. It could previously arrive late and replace a warning in the next plan you opened.
 - In Assistant, choosing a replacement attachment immediately retires the previous file. Sending waits for the new file to finish loading. A failed or canceled read leaves the message editable.
+- In Market desk, text you redacted in a review stays redacted when you change the research team, close and reopen the review, retry or stop. The original question or excerpts could previously return and be sent to the new provider after a fresh approval. The chart discussion now lets you redact the question and notes once for all roles, and a redaction made in one role’s exact preview carries over to the next.
 
 ### Known issues
 

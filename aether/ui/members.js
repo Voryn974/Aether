@@ -67,7 +67,7 @@ export async function approveMembers(
   strategy,
   valid = () => true,
   prompts = null,
-  { allowRemoval = false, feature = ctx.root?.id, estimate } = {},
+  { allowRemoval = false, feature = ctx.root?.id, estimate, edited } = {},
 ) {
   if (!members.length || !prompt.trim()) throw Error("Choose a model and enter a prompt.");
   if (prompt.length > 32768 || members.some((m) => prompts?.get(m.key)?.length > 32768))
@@ -113,6 +113,7 @@ export async function approveMembers(
             allowRemoval,
             feature,
             estimate,
+            edited,
           })
         : null;
     }
@@ -204,7 +205,7 @@ export async function approveMembers(
       "chat",
       feature,
       undefined,
-      estimate ? { estimate, valid } : undefined,
+      estimate || edited ? { estimate, edited, valid } : undefined,
     );
     if (!approved) return null;
     if (!valid()) {
