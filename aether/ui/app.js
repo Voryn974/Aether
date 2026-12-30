@@ -1184,6 +1184,14 @@ function answerFrame(answer, count, out) {
 function completeAnswer(answer, count, { head, panel }, out, chat) {
   const response = prose(answer.text);
   out.replaceWith(response);
+  if (answer.truncated)
+    response.after(
+      notice(
+        "This reply was cut off at the length limit and is incomplete. Ask for a shorter answer or split your question into parts.",
+        "help",
+        "warn truncated",
+      ),
+    );
   if (count > 1)
     panel.append(
       make("span", "answer-host", answer.source.name + (answer.source.local ? " · Local" : " · Cloud")),
@@ -1383,6 +1391,7 @@ async function send(spoken = null) {
       .then((result) => {
         if (control.stop) throw Error("Reply stopped.");
         answer.text = result.text;
+        answer.truncated = result.truncated === true;
         completeAnswer(answer, targets.length, { head, panel }, out, chat);
         return control.stop ? null : answer.text;
       })
@@ -1414,8 +1423,9 @@ async function send(spoken = null) {
         if (!chats.includes(chat)) return;
         if (remaining === 0) {
           record?.(turn.answers);
+          const truncated = turn.answers.filter((a) => a.truncated).length;
           if (current === chat)
-            updateSend(screen === "chat" ? replySummary(targets.length, failed, stopped) : "");
+            updateSend(screen === "chat" ? replySummary(targets.length, failed, stopped, truncated) : "");
         }
         // Streaming and completion already updated the answer in place. A
         // full repaint would interrupt focus, scrolling and text selection.

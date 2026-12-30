@@ -17,7 +17,7 @@ Manual IDs are limited to 128 lowercase ASCII letters, digits, hyphens and perio
 
 **Default** leaves reasoning settings out of the request. The provider controls the model’s thinking behavior. Default can still use reasoning tokens.
 
-On supported models, select **Low**, **Medium** or **High**. Higher effort may take longer and cost more. Aether keeps the requested cloud chat output limit at 4,096 tokens. Reasoning can consume some of that allowance, leaving less room for the visible answer. Local chat and media generation use their own settings.
+On supported models, select **Low**, **Medium** or **High**. Higher effort may take longer and cost more. Aether keeps the requested cloud chat output limit at 4,096 tokens. Reasoning can consume some of that allowance, leaving less room for the visible answer. Assistant shows a notice below a reply that was cut off at the limit. Local chat and media generation use their own settings.
 
 The slider hides levels known to be incompatible with a model family. For new versions the available levels are estimates. The provider can still reject a level. If this happens, review the error and choose **Default** before deciding whether to send a new request. Aether never retries a rejected generation automatically or switches to another model.
 

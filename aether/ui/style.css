@@ -858,6 +858,9 @@ main:focus-visible,
 .answer {
   min-width: 0;
 }
+.notice.truncated {
+  margin-top: 14px;
+}
 .answer-host {
   margin-top: auto;
   padding-top: 16px;
