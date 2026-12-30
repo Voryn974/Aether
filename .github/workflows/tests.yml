@@ -29,7 +29,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends --no-remove libegl1 libgl1
       - name: Install the pinned desktop and OCR dependencies
-        run: python -m pip install --require-hashes --only-binary=:all: -r requirements.txt -r requirements-ocr.txt
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: -r requirements.txt -r requirements-ocr.txt
       - name: Run the Python tests
         env:
           QT_QPA_PLATFORM: offscreen
