@@ -1,0 +1,264 @@
+"""The uninstaller deletes only reviewed files that Aether wrote. All data here is fictional."""
+
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from aether import credential_store, removal
+from aether.__main__ import parse_args
+
+UID = "a" * 32
+HASH = "b" * 64
+
+
+class Store:
+    name = "Test store"
+
+    def __init__(self, keys=()):
+        self.keys = set(keys)
+        self.asked = None
+
+    def saved(self, profiles):
+        self.asked = profiles
+        return sorted(self.keys)
+
+    def perform(self, action, profile, provider):
+        assert action == "delete"
+        self.keys.remove((profile, provider))
+
+
+class RemovalTests(unittest.TestCase):
+    def setUp(self):
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.root = self.home / ".aether"
+
+    def write(self, name, size=10):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"x" * size)
+        return path
+
+    def names(self):
+        return {p.relative_to(self.root).as_posix() for p in self.root.rglob("*") if p.is_file()}
+
+    def group(self, plan, key):
+        return {i.path.relative_to(self.root).as_posix() for i in plan.group(key).items}
+
+    def fill(self):
+        for name in (
+            "appearance.json",
+            "instructions.json",
+            "committees.json",
+            "updates.json",
+            "cloud-keys.json",
+            ".appearance-" + "0" * 24 + ".tmp",
+            "paper-journal.json",
+            "paper-journal.lock",
+            "planner.sqlite3",
+            "planner.sqlite3-wal",
+            f"profiles/{UID}.aether",
+            f"profiles/{UID}.lock",
+            f"profiles/.{UID}-{'0' * 24}.tmp",
+            f"updates/{removal.EDITION}/Aether-{removal.EDITION}-1.0.0-Windows-x64-Setup.exe",
+            f"updates/{removal.EDITION}/{HASH}.part",
+            f"updates/{removal.EDITION}/setup.log",
+            "models/aether_paths.yaml",
+            "models/chat-limits.json",
+            f"models/.index/{HASH}.json",
+            f"models/.downloads/{HASH}.part",
+            "models/.downloads/publish.lock",
+            "models/gguf/Chat-0123456789abcdef.gguf",
+            "models/.checkpoint-abc123/weights.part",
+            "models/loras/style.safetensors",
+        ):
+            self.write(name)
+        for name in ("clip_vision", "controlnet"):
+            (self.root / "models" / name).mkdir()
+
+    def test_every_known_file_has_a_group_and_everything_can_go(self):
+        self.fill()
+        plan = removal.scan(self.root)
+        self.assertEqual(plan.kept, [])
+        self.assertEqual(self.group(plan, "added"), {"models/loras/style.safetensors"})
+        self.assertEqual(len(self.group(plan, "profiles")), 3)
+        found = [i.path for g in plan.groups for i in g.items]
+        self.assertEqual(len(found), len(set(found)))
+        self.assertEqual(len(found), len(self.names()))
+        outcome = removal.remove(plan, {g.key for g in plan.groups})
+        self.assertEqual(outcome.failed, [])
+        self.assertFalse(self.root.exists())
+
+    def test_each_choice_leaves_the_others_untouched(self):
+        self.fill()
+        keys = [g.key for g in removal.scan(self.root).groups if g.items]
+        for key in keys:
+            with self.subTest(key=key):
+                plan = removal.scan(self.root)
+                expected = self.names() - self.group(plan, key)
+                removal.remove(plan, {key})
+                self.assertEqual(self.names(), expected)
+
+    def test_scanning_and_an_empty_choice_change_nothing(self):
+        self.fill()
+        before = self.names()
+        self.assertEqual(removal.remove(removal.scan(self.root), set()).removed, 0)
+        self.assertEqual(self.names(), before)
+
+    def test_unknown_files_survive_a_full_removal(self):
+        self.fill()
+        mine = {
+            "notes.txt",
+            "appearance.json.bak",
+            "profiles/My backup.aether",
+            f"profiles/{UID}/letter.txt",
+            "models/readme.md",
+            f"updates/{removal.OTHER}/Aether-{removal.OTHER}-1.0.0-Windows-x64-Setup.exe",
+        }
+        for name in mine:
+            self.write(name)
+        plan = removal.scan(self.root)
+        removal.remove(plan, {g.key for g in plan.groups})
+        self.assertEqual(self.names(), mine)
+
+    @unittest.skipIf(os.name == "nt", "Links need a privilege on Windows")
+    def test_never_follows_links(self):
+        outside = self.home / "vault"
+        outside.mkdir()
+        (outside / "note.md").write_text("mine")
+        (outside / f"{UID}.aether").write_text("mine")
+        self.write("models/gguf/Chat-0123456789abcdef.gguf")
+        (self.root / "profiles").symlink_to(outside)
+        (self.root / "models" / "loras").symlink_to(outside)
+        (self.root / "models" / "gguf" / "more").symlink_to(outside)
+        (self.root / "appearance.json").symlink_to(outside / "note.md")
+        plan = removal.scan(self.root)
+        self.assertEqual(len(plan.kept), 4)
+        removal.remove(plan, {g.key for g in plan.groups})
+        self.assertEqual(len(list(outside.iterdir())), 2)
+        self.assertTrue((self.root / "profiles").is_symlink())
+
+    @unittest.skipIf(os.name == "nt", "Links need a privilege on Windows")
+    def test_leaves_a_linked_data_folder_alone(self):
+        real = self.home / "elsewhere"
+        real.mkdir()
+        (real / "appearance.json").write_text("{}")
+        self.root.symlink_to(real)
+        plan = removal.scan(self.root)
+        self.assertTrue(plan.blocked)
+        self.assertFalse(any(g.items for g in plan.groups))
+        removal.remove(plan, {g.key for g in plan.groups})
+        self.assertTrue((real / "appearance.json").exists())
+
+    @unittest.skipIf(os.name == "nt", "Links need a privilege on Windows")
+    def test_a_folder_swapped_for_a_link_after_review_is_kept(self):
+        self.write(f"profiles/{UID}.aether")
+        plan = removal.scan(self.root)
+        outside = self.home / "outside"
+        (self.root / "profiles").rename(outside)
+        (self.root / "profiles").symlink_to(outside)
+        outcome = removal.remove(plan, {"profiles"})
+        self.assertEqual(len(outcome.failed), 1)
+        self.assertTrue((outside / f"{UID}.aether").exists())
+
+    def test_a_file_replaced_after_review_is_kept(self):
+        path = self.write("planner.sqlite3")
+        plan = removal.scan(self.root)
+        # Keep the first file so its identity cannot be reused.
+        path.rename(self.root / "old")
+        path.write_text("newer")
+        outcome = removal.remove(plan, {"records"})
+        self.assertEqual([name for name, _ in outcome.failed], [str(path)])
+        self.assertEqual(path.read_text(), "newer")
+
+    def test_a_failure_is_reported_and_the_rest_continues(self):
+        busy = self.write("appearance.json")
+        self.write("instructions.json")
+        plan = removal.scan(self.root)
+        unlink = Path.unlink
+
+        def refuse(path, *args, **kwargs):
+            if path == busy:
+                raise PermissionError(13, "denied")
+            return unlink(path, *args, **kwargs)
+
+        with patch.object(Path, "unlink", refuse):
+            outcome = removal.remove(plan, {"settings"})
+        self.assertEqual(outcome.removed, 1)
+        self.assertEqual(outcome.failed[0][0], str(busy))
+        self.assertEqual(self.names(), {"appearance.json"})
+
+    def test_keys_follow_only_their_own_choice(self):
+        store = Store({("default", "openai"), (UID, "gemini")})
+        self.write(f"profiles/{UID}.aether")
+        plan = removal.scan(self.root, store)
+        self.assertEqual(store.asked, ["default", UID])
+        removal.remove(plan, {"profiles"}, store)
+        self.assertEqual(len(store.keys), 2)
+        removal.remove(plan, {"keys"}, store)
+        self.assertEqual(store.keys, set())
+
+    def test_keys_are_found_without_a_data_folder(self):
+        plan = removal.scan(self.root, Store({("default", "openai")}))
+        self.assertTrue(plan.group("keys").found)
+
+    def test_a_locked_key_store_does_not_stop_the_scan(self):
+        self.write("appearance.json")
+        store = Store()
+        with patch.object(store, "saved", side_effect=RuntimeError("locked")):
+            plan = removal.scan(self.root, store)
+        self.assertEqual(plan.unread, "locked")
+        self.assertTrue(plan.group("settings").found)
+
+    def test_only_saved_work_needs_a_second_confirmation_to_be_skipped(self):
+        plan = removal.scan(self.root)
+        self.assertEqual([g.key for g in plan.groups if not g.saved], ["updates"])
+
+    def test_uninstalling_is_a_separate_mode(self):
+        self.assertFalse(parse_args([]).uninstall)
+        self.assertTrue(parse_args(["--uninstall"]).uninstall)
+
+
+class SavedKeyTests(unittest.TestCase):
+    def store(self, call):
+        store = credential_store.CredentialStore()
+        store.name, store._call = "Test", call
+        return store
+
+    def test_windows_lists_only_well_formed_aether_names(self):
+        prefix = "Aether/cloud/v1/"
+        names = [prefix + "default/openai", prefix + UID + "/gemini", prefix + "x/openai", prefix]
+        names.append(prefix + "default/unknown")
+        store = self.store(lambda action, account, secret: names)
+        with patch.object(sys, "platform", "win32"):
+            self.assertEqual(store.saved([]), [(UID, "gemini"), ("default", "openai")])
+
+    def test_other_systems_probe_known_profiles_without_loading(self):
+        calls = []
+
+        def call(action, account, secret):
+            calls.append(action)
+            if account != f"Aether/cloud/v1/{UID}/openai":
+                raise credential_store._StoreError(credential_store._ABSENT)
+
+        with patch.object(sys, "platform", "linux"):
+            self.assertEqual(self.store(call).saved(["default", UID]), [(UID, "openai")])
+        self.assertEqual(set(calls), {"exists"})
+
+    def test_a_native_failure_is_not_mistaken_for_no_keys(self):
+        def call(*_):
+            raise OSError("private detail")
+
+        for system in ("win32", "linux"):
+            with (
+                self.subTest(system=system),
+                patch.object(sys, "platform", system),
+                self.assertRaisesRegex(RuntimeError, "did not complete"),
+            ):
+                self.store(call).saved(["default"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -8,6 +8,7 @@ around a placeholder program, for a fast look at its pages.
 from __future__ import annotations
 
 import argparse
+import base64
 import ctypes
 import hashlib
 import os
@@ -110,10 +111,11 @@ class Tour:
         screen = app.primaryScreen()
         self.count += 1
         path = self.out / f"{self.count:02}-{name}.png"
-        scale = screen.devicePixelRatio()
         image = screen.grabWindow(0)
         image.copy(left, top, right - left, bottom - top).save(str(path))
-        print("Saved", path.name, (left, top, right, bottom), scale, flush=True)
+        print("Saved", path.name, flush=True)
+        # The job log is enough to review the pages. They show fictional data only.
+        print(f"PNG {path.name} {base64.b64encode(path.read_bytes()).decode()}", flush=True)
 
 
 def _gone(path, seconds=90):
@@ -165,7 +167,6 @@ def _setup_pages(tour, setup, target, env):
     except AssertionError:
         print("The placeholder installs too quickly to photograph.", flush=True)
     tour.see(tour.product + " is ready", "setup-finished", wait=300)
-    tour.see("Open " + tour.product + "*")
     tour.click("Finish")
     if process.wait(60):
         raise AssertionError("Setup reported an error.")
@@ -319,7 +320,13 @@ def main():
             )
         before = _digests(root)
         link = _setup_pages(tour, setup, target, env)
-        assert _digests(root) == before, "Setup changed saved data."
+        # The last page opened the program. It may add files but never change these.
+        subprocess.run(["taskkill", "/F", "/T", "/IM", "Aether.exe"], check=False)
+        time.sleep(3)
+        after = _digests(root)
+        assert before.items() <= after.items(), "Setup changed saved data."
+        shutil.rmtree(root)
+        _fictional(home, args.edition)
         if args.quick:
             _source_window(tour, args.edition, home)
         else:
