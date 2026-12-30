@@ -153,6 +153,9 @@ test("daily and weekly repeats start on the first matching day", () => {
     ["gym every thurs at 6pm", ["gym", "2026-12-31", "18:00", 7]],
     ["yoga every weds", ["yoga", "2026-12-30", "", 7]],
     ["run every day with Sam", ["run with Sam", base, "", 1]],
+    ["book club every thursday to discuss novel", ["book club to discuss novel", "2026-12-31", "", 7]],
+    ["gym every friday evening at 7pm", ["gym evening", "2027-01-01", "19:00", 7]],
+    ["stretch every day before work", ["stretch before work", base, "", 1]],
     ["work from 8 until 9 every day", ["work", base, "08:00", 1]],
   ])
     assert.deepEqual(repeats(text), [expected], text);
@@ -202,6 +205,11 @@ test("repeats that cannot be saved ask for a correction", () => {
     "gym every fortnight",
     "party every january 5",
     "every morning walk the dog",
+    "gym every monday next week",
+    "gym every monday in the next month",
+    "report every week by friday",
+    "report every week due friday",
+    "plan every monday meeting",
   ])
     assert.throws(() => quick(text), /repeat/i, text);
   for (const title of [

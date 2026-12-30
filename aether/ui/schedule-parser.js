@@ -27,9 +27,13 @@ const pad = (n) => String(n).padStart(2, "0");
 // such as "plan each week goals", is not a repeat.
 const oneOf = (...words) => "(?:" + words.join("|") + ")";
 const dayName = weekday.replace("(?:(?:this|next|last)\\s+)?", "");
+const connectives =
+  "and or at from on in for with until till through to by next this last before after during " +
+  "while when if as so because about near via between around without unless due then " +
+  "morning afternoon evening night lunchtime";
 const phraseEnd =
   "(?=\\s*(?:$|[,;.&/+]|\\d|" +
-  oneOf("and", "or", "at", "from", "on", "in", "for", "with", "until", "till", "through") +
+  oneOf(...connectives.split(" ")) +
   "\\b|" +
   oneOf(
     "starting",
@@ -65,7 +69,18 @@ const severalDays = new RegExp(
     "s?\\b",
   "i",
 );
-const exception = /^\s*(?:except|excluding|but)\b/i;
+// A weekday always sets the date, so an unread “every Monday” would lose its day.
+const everyWeekday = new RegExp("\\b(?:every|each)\\s+" + dayName + "s?\\b", "i");
+const exception = /^\s*(?:except|excluding|but|unless)\b/i;
+// “Every Monday next week” or “every week by Friday” names a second date.
+const secondDate = new RegExp(
+  "^\\s*(?:(?:(?:in|on|during|by|before|after)\\s+)?(?:the\\s+)?(?:next|this|last)\\s+" +
+    oneOf("week", "month", "year", "weekend", "quarter") +
+    "|(?:by|before|after|due(?:\\s+(?:on|by))?)\\s+(?:the\\s+)?" +
+    oneOf(relative, weekday, month) +
+    ")\\b",
+  "i",
+);
 const endDate = new RegExp(
   "\\b(?:until|till|through)\\s+(?:the\\s+)?" +
     oneOf(relative, weekday, month + "\\s+\\d", "\\d{1,2}(?:st|nd|rd|th)?\\s+" + month, "\\d{4}-"),
@@ -88,7 +103,9 @@ function takeRepeat(text) {
     otherAtStart.test(text) ||
     otherPattern.test(text) ||
     severalDays.test(text) ||
-    exception.test(after)
+    exception.test(after) ||
+    secondDate.test(after) ||
+    (!found && everyWeekday.test(text))
   )
     throw Error(
       "Quick entry repeats an event every day or on one weekday. Try “every Monday”, or use New event in Calendar.",
