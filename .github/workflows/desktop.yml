@@ -12,6 +12,10 @@ on:
         type: choice
         options: [both, Base, Full]
         default: both
+      upgrades:
+        description: Rehearse upgrades from the public 0.7.0 and RC1 installers, then return to 0.7.0
+        type: boolean
+        default: false
 
 # This manual build never publishes or changes the repository.
 permissions:
@@ -21,7 +25,7 @@ jobs:
   desktop:
     name: ${{ matrix.edition }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: ${{ inputs.upgrades && 60 || 40 }}
     strategy:
       fail-fast: false
       matrix:
@@ -64,6 +68,18 @@ jobs:
           $env:TEMP = $env:RUNNER_TEMP
           $env:TMP = $env:RUNNER_TEMP
           python -m unittest -v tests.test_windows_sandbox.WindowsInputsTests.test_generates_once_without_overwriting
+      - name: Check downloads, notes and imports on a local drive
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:TEMP = $env:RUNNER_TEMP
+          $env:TMP = $env:RUNNER_TEMP
+          python -m venv "$env:RUNNER_TEMP\checks"
+          $python = "$env:RUNNER_TEMP\checks\Scripts\python.exe"
+          & $python -m pip install --quiet --require-hashes --only-binary=:all: -r requirements.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Could not install the pinned dependencies.' }
+          & $python -m unittest -v tests.test_partial_files tests.test_model_download tests.test_updater tests.test_vault tests.test_checkpoint_import tests.test_image_controls
+          if ($LASTEXITCODE -ne 0) { throw 'A local file check failed.' }
       - name: Build and verify the packaged desktop
         env:
           EDITION: ${{ matrix.edition }}
@@ -130,6 +146,22 @@ jobs:
             echo 'Android API 34 is absent. Checking export logic and manifest only.'
             python -B companions/android/verify.py
           fi
+      - name: Rehearse native upgrades and return to 0.7.0
+        if: inputs.upgrades
+        env:
+          EDITION: ${{ matrix.edition }}
+          BUILD_RUNNER: ${{ runner.environment }}
+        shell: bash
+        run: python -B -m tests.native_upgrade --edition "$EDITION"
+      - name: Rehearse an update from inside the app
+        if: inputs.upgrades
+        env:
+          EDITION: ${{ matrix.edition }}
+          BUILD_RUNNER: ${{ runner.environment }}
+        shell: bash
+        run: |
+          python -m pip install --quiet --require-hashes --only-binary=:all: -r requirements.txt
+          python -B -m tests.native_update --edition "$EDITION"
       - name: Retain installers for manual review
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

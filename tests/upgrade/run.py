@@ -117,6 +117,27 @@ def base_first(profiles, original, standard):
     print("Base-first copy left the original Full planner recoverable.", flush=True)
 
 
+def check_rollback(older, latest, edition, home, file, password, snapshot, restored):
+    """Recover the pre-upgrade archive separately. Never downgrade the live profile."""
+    edited = run(latest, edition, home, "edit", password=password, **restored)
+    assert edited["expected"]["instructions"] != snapshot["expected"]["instructions"]
+    rollback = home.parent / f"{edition}-rollback-{older.name}"
+    recovered = run(
+        older,
+        edition,
+        rollback,
+        "restore",
+        password=password,
+        backup=file.name,
+        **snapshot,
+    )
+    recovered.pop("checked")
+    assert recovered["uid"] != restored["uid"]
+    run(older, edition, rollback, "verify", password=password, **recovered)
+    run(latest, edition, home, "verify", password=password, **edited)
+    print(edition, older.name, "backup reopened separately after a candidate edit.", flush=True)
+
+
 def check(versions, edition):
     legacy, profiles, *later = versions
     latest = later[-1]
@@ -184,6 +205,7 @@ def check(versions, edition):
         file_password=file_password,
         items=items,
     )
+    checked = 0
     for version, file, original, secret, snapshot in backups:
         home = homes / f"{edition}-restore-{version.name}"
         # Recover the oldest backup alongside a newer copy of the same profile.
@@ -203,13 +225,22 @@ def check(versions, edition):
             **snapshot,
             **options,
         )
+        if restored.pop("checked"):
+            checked += 1
         run(latest, edition, home, "verify", password=secret, **restored)
+        if version.name in ("transfer", "prerelease") and latest.name == "candidate":
+            check_rollback(version, latest, edition, home, file, secret, snapshot, restored)
         if version == profiles:
             run(latest, edition, home, "verify", password=password, **saved)
         if file.read_bytes() != original:
             raise AssertionError(f"{version.name} backup changed during recovery")
     run(latest, edition, live, "verify", password=password, **saved)
     run(latest, edition, live, "standard", expected=standard)
+    if checked:
+        assert checked == len(backups)
+        print(edition, "verified", checked, "backups with the locked picker.", flush=True)
+    else:
+        print(edition, "skipped Check backup on a revision without that action.", flush=True)
     print(edition, "project transfer and", len(backups), "restored backups passed.", flush=True)
 
 
@@ -218,10 +249,13 @@ def main():
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     for name in STAGES:
         parser.add_argument("--" + name, required=True, metavar="REF")
-    parser.add_argument("--candidate", metavar="REF", help="Optional final upgrade after transfer")
+    parser.add_argument("--prerelease", metavar="REF", help="Optional 1.0 prerelease to upgrade")
+    parser.add_argument("--candidate", metavar="REF", help="Optional final upgrade")
     args = parser.parse_args()
     repo = args.repo.resolve()
-    names = (*STAGES, "candidate") if args.candidate else STAGES
+    if args.prerelease and not args.candidate:
+        parser.error("Choose the --candidate that upgrades the prerelease.")
+    names = (*STAGES, *(name for name in ("prerelease", "candidate") if getattr(args, name)))
     for name in names:
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_./-]{0,160}", getattr(args, name)):
             parser.error("Use a trusted local commit ID, branch or tag.")

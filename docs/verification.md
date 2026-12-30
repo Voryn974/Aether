@@ -1,4 +1,52 @@
-# Aether 0.7.0 verification
+# Aether release verification
+
+## 1.0.0 candidate
+
+**v1.0.0-rc.1** is the published prerelease. The stable version is **0.7.0**. The release branch is testing **RC2**. Use the [installation guide](install.md) and the SHA-256 list from the same tag as your download.
+
+### Published RC1 · 2026-12-30
+
+The tag points to `149dcfd`. All six jobs in **Desktop builds #32** passed. **Stage verified installers #9** produced a GitHub attestation covering eight desktop packages, both edition ZIPs, the changelog and checksum list. Each public download matched the signed SHA-256 and byte count. The source archives excluded developer tests.
+
+| Clean Linux export | Python passed | JavaScript passed | Qt desktop passed |
+| --- | ---: | ---: | ---: |
+| Base | 558 | 137 | 44 |
+| Full | 631 | 160 | 54 |
+
+Both editions passed separate Linux namespace and Windows drive tests. Two planner cases ran only in Full. Each edition restored five historical backups. On GitHub’s Intel Mac, Apple’s icon service stalled during foreground activation. Each copied app opened without taking focus. Both Windows installers passed Setup, launch, reinstall and removal. Both Linux package formats matched and started offline and isolated.
+
+During RC1 review, dpkg installed each published 0.7.0 package in a temporary root, upgraded it to RC1, reinstalled it and removed it. Both editions reopened after a clean reinstall of 0.7.0. This used synthetic profiles. The [data recovery test](build.md#rehearse-a-release) exercises the contents of older backups separately.
+
+### Initial candidate checks · 2026-12-29
+
+These results apply to commit `9695a7f`, before the prerelease packaging and documentation updates. All six jobs in GitHub Actions **Desktop builds #31** passed. The Full Mac job passed on retry after a dependency download timed out.
+
+| Platform | What the initial candidate passed |
+| --- | --- |
+| Windows x64 | Setup installed each edition, launched it, repeated the installation and launch, then uninstalled it. |
+| macOS universal2 | The Intel runner verified both architectures and the ad-hoc signatures, then mounted each DMG and launched a copy. Apple’s icon service stalled during foreground activation. Both editions started with an unfocused window. |
+| Linux x86-64 | Both editions opened through X11. The Debian and portable packages matched on file contents, links and executable flags. Each extracted copy started in both offline and isolated modes. |
+
+<!-- full:start -->
+Full’s companion checks also passed Android compilation, protected export tests with synthetic data and an unsigned iOS Simulator build.
+<!-- full:end -->
+
+The [clean export checks](build.md#rehearse-a-release) ran on Linux with Python 3.12.14, Node 24.22.3 and offscreen Qt. The developer tests ran in temporary copies. The installers and source downloads excluded test cases.
+
+| Edition | Python passed | JavaScript passed | Qt desktop passed |
+| --- | ---: | ---: | ---: |
+| Base | 554 | 137 | 44 |
+| Full | 627 | 160 | 54 |
+
+Python totals exclude four skips in Base and two in Full. The Linux network isolation and Windows drive checks passed separately. The other two Base skips cover Full’s planner.
+
+Both editions passed an upgrade rehearsal with temporary workspaces from 0.3.1, 0.4.0, 0.5.0, 0.6.0 and 0.7.0. Each edition checked and restored five backups and reopened a separate pre-upgrade copy after an edit. Linux accessibility checks confirmed keyboard focus changes. Screen reader speech, upgrades of installed apps and [other device checks](#remaining-platform-checks) remain open.
+
+### Verifying the prerelease
+
+For the tagged revision, check the six native jobs against the tag’s commit and review the [staged downloads](build.md#stage-a-github-release). Verify the installers, source archives, changelog and checksum list against the [GitHub attestations](attestations.md) for that revision.
+
+## 0.7.0 verification history
 
 The edition checks ran on Debian 13 x86-64 with a 16 GiB memory limit, Python 3.12, Node 24 and Qt’s offscreen renderer. Native packages use separate Windows, Intel Mac and Linux runners. Run the [verification commands](build.md#verification) from a developer checkout to repeat the offline checks. You do not need a subscription or account data.
 

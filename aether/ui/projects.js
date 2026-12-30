@@ -23,8 +23,8 @@ import {
   commitButton,
 } from "./kit.js";
 import { icon } from "./icons.js";
-import { chatModels, modelStack } from "./chat-models.js";
-import { promptLimit } from "./members.js";
+import { bindChatRow } from "./chat-models.js";
+import { promptLimit } from "./chat-limits.js";
 import {
   availableDefault,
   moveConversation,
@@ -174,7 +174,7 @@ export function initProjects(ctx) {
       items: referenceItems(data, active),
       chosen: suggested ? [suggested] : chosen,
       allowCloud: !suggested && allowCloud,
-      limit: Math.min(32768, ...ctx.selected().map((target) => promptLimit(target.provider))),
+      limit: Math.min(32768, ...ctx.selected().map((target) => promptLimit(target, ctx.state.running))),
       apply(ids, cloud) {
         if (scope !== active || data.revision !== revision) {
           consume();
@@ -322,7 +322,7 @@ export function initProjects(ctx) {
       !(await confirmAction(
         label,
         para(
-          "The current chat and its draft move together. Earlier replies stay in the chat. Local conversation context and your chosen references will be turned off.",
+          "The current chat and its draft move together. Earlier replies stay in the chat. Conversation context and your chosen references will be turned off.",
         ),
         "Move chat",
       ))
@@ -474,7 +474,7 @@ export function initProjects(ctx) {
         hint(
           chat
             ? current
-              ? "This chat and its draft move together. Earlier turns stay in the chat. Moving turns off local conversation context and clears one-time references."
+              ? "This chat and its draft move together. Earlier turns stay in the chat. Moving turns off conversation context and clears one-time references."
               : "This chat and its draft move together. The open chat and its draft stay where they are."
             : "Choose a project for your new conversation. The current draft stays in its original chat.",
         ),
@@ -580,28 +580,17 @@ export function initProjects(ctx) {
     const chats = ctx.chats().filter((chat) => chatScope(chat) === id);
     const list = box("project-chats");
     for (const chat of chats) {
-      const sources = chatModels(chat.turns);
-      const open = btn(
-        make("span", "truncate grow", chat.name),
-        sources.length ? null : chat.pending?.length ? "clock" : "bubble",
-        () => ctx.reopen(chat),
-        "project-chat",
-      );
-      open.append(
-        hint(
-          chat.pending?.length
-            ? "Working"
-            : chat.turns.length
-              ? count(chat.turns.length, "turn")
-              : "Draft",
-        ),
-        icon("right", 15),
-      );
+      const open = btn("", null, () => ctx.reopen(chat), "project-chat");
       open.title = chat.name;
-      const details = sources.length
-        ? modelStack(sources, () => ctx.showChatModels(chat, sources))
-        : null;
-      list.append(box("project-conversation", details, open, moveButton(chat, true)));
+      const row = box("project-conversation", open, moveButton(chat, true));
+      bindChatRow(row, chat, ctx.showChatModels, (_, details) => {
+        const pending = chat.pending?.length;
+        const status = pending ? "Working" : chat.turns.length ? count(chat.turns.length, "turn") : "Draft";
+        open.replaceChildren(make("span", "truncate grow", chat.name), hint(status), icon("right", 15));
+        if (!details) open.prepend(icon(pending ? "clock" : "bubble"));
+        else if (!details.parentNode) open.before(details);
+      });
+      list.append(row);
     }
     const moveCurrent =
       id !== active && (ctx.current() || $("prompt").value || !$("attached").hidden)
@@ -618,8 +607,7 @@ export function initProjects(ctx) {
     );
   }
 
-  // A reply can finish after the user has left Assistant. Refresh only the
-  // chat section, leaving their project selection and other editors alone.
+  // Removing a chat can also change which actions the list offers.
   function refreshChats() {
     if (ctx.active() !== "projects") return;
     const old = root.querySelector(".project-conversations");
@@ -960,7 +948,6 @@ export function initProjects(ctx) {
     isMoving,
     hasReferences: () => chosen.length > 0,
     chatLabel,
-    refreshChats,
     chatDeleted,
     moveButton,
     saveAgentNote,

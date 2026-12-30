@@ -24,9 +24,11 @@ All three actions can include the tone, instructions and context you select. An 
 
 Choose **Write with** and select a model. For local writing, choose an installed chat model or scan Ollama or LM Studio. For cloud writing, enable cloud access and configure the provider in **Privacy & keys**. Choose reasoning effort where available.
 
-Edit **Message and context** before generating. Expand **Preview with custom instructions** when it appears. The draft accepts up to 32,768 characters and instructions up to 2,200. The complete reviewed request must fit 6,000 characters for a downloaded GGUF model or 32,768 for other models. Shorten the text if prompted.
+Edit **Message and context** before generating. Expand **Preview with custom instructions** when it appears. The draft accepts up to 32,768 characters and instructions up to 2,200. The complete reviewed request must fit 32,768 characters. A downloaded GGUF model allows 6,000 by default and more with a [longer context](models.md#context-and-answer-length). Shorten the text if prompted.
 
 For a cloud model, choose **Review cloud request**. Check the provider, model and complete text before choosing **Send once**. This sends that request to the AI provider. It does not send a reply to your contact. **Stop** requests cancellation. The provider may retain or charge for requests already received.
+
+You can keep typing, open another message or refresh while a suggestion is being written. It arrives as **Suggested text** below the draft it was requested for and never changes your wording by itself.
 
 Review **Suggested text** alongside your draft. **Dismiss suggestion** leaves the draft intact. **Use suggestion** replaces the draft and **Undo replacement** restores the previous version. **Discard draft** asks before clearing the draft and selected context.
 

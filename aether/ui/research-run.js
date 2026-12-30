@@ -1,6 +1,7 @@
 // A user approves a single frozen plan. Only its fixed list of roles can run.
 // Feed content and AI output never choose a route, invoke tools or start a new round.
-import { createRun, promptLimit } from "./members.js";
+import { createRun } from "./members.js";
+import { promptLimit } from "./chat-limits.js";
 import { approveRound, releaseApprovals } from "./sharing.js";
 import { chooseHeadlines } from "./research-plan.js";
 import {
@@ -12,8 +13,11 @@ import {
   responseRoom,
   late,
   checkReadings,
+  questionLabel,
+  contextLabel,
 } from "./research-data.js";
 import { paperScenario } from "./scenario.js";
+import { editedSection, lostEdit, withoutFlagged } from "./review-edits.js";
 
 export async function localReview(ctx, assignments) {
   const downloads = new Map();
@@ -36,10 +40,12 @@ export async function localReview(ctx, assignments) {
   };
 }
 
-export function researchJob(ctx, round, current, repaint) {
+export function researchJob(ctx, round, current, edits, repaint) {
   const plan = round.plan;
   const runner = createRun(ctx);
   const reads = new Set();
+  let forgotten = false,
+    lost = false;
   const cloud = plan.assignments.filter((a) => !a.model.local);
   const allowed = () =>
     (plan.demo || ctx.state.markets) &&
@@ -49,6 +55,7 @@ export function researchJob(ctx, round, current, repaint) {
     if (!allowed()) throw Error("Permissions changed. Review a new round to continue.");
   };
   function stop(forget = false) {
+    forgotten ||= forget;
     runner.stop(forget);
     for (const control of reads) ctx.stop(control);
   }
@@ -107,6 +114,23 @@ export function researchJob(ctx, round, current, repaint) {
     if (!check.sequential) throw Error("Free memory dropped. Select a smaller model or try again.");
     return { ids, prompt, confirm: ids, release: check.release, strategy: "sequential" };
   }
+  // Later roles, retries and follow-ups start from the wording just reviewed.
+  function keepEdits(sent, approved) {
+    // Clear session forgets edits too, even with a review still closing.
+    if (forgotten) return;
+    const carry = (label, value) => {
+      const text = editedSection(sent, approved, label, value);
+      if (text === null) lost = true;
+      return text ?? withoutFlagged(value);
+    };
+    const question = plan.question;
+    plan.question = carry(questionLabel, question);
+    if (plan.question !== question) edits.save("question", question, plan.question);
+    if (!plan.context) return;
+    const context = carry(contextLabel, plan.context);
+    if (context !== plan.context) edits.save("discussion", plan.discussion, context);
+    plan.context = context;
+  }
   async function start() {
     ensure();
     const approvals =
@@ -146,12 +170,19 @@ export function researchJob(ctx, round, current, repaint) {
       const fact = facts[role[0]];
       const compose = (earlier) =>
         ctx.prepare(rolePrompt(role, plan, round.packet, earlier, fact), "chat", !model.local);
-      const prompt = responseRoom(compose, peers, promptLimit(model.provider));
-      if (!prompt)
-        throw Error(
-          role[0] +
-            " needs more space. Shorten the question, prior context or custom instructions, or choose another model. No models were called.",
-        );
+      // Compose again at each turn, because reviewing an earlier role’s exact
+      // prompt can shorten or redact the question for the roles after it.
+      const prompt = (posts, called = " Remaining roles were stopped.") => {
+        const room = responseRoom(compose, peers, promptLimit(model));
+        if (!room)
+          throw Error(
+            role[0] +
+              " needs more space. Shorten the question, prior context or custom instructions, or choose another model." +
+              called,
+          );
+        return posts ? room(posts) : null;
+      };
+      prompt(null, " No models were called.");
       before.push(role[0]);
       return { role, model, prompt, fact };
     });
@@ -164,12 +195,17 @@ export function researchJob(ctx, round, current, repaint) {
       let prompt = step.prompt(round.posts);
       let grant = approvals.get(role[0]);
       if (!model.local && plan.reviewCloud) {
-        const accepted = await ctx.authorize([{ ...model, prepared: true }], prompt, "chat", "market");
+        const accepted = await ctx.authorize([{ ...model, prepared: true }], prompt, "chat", "market", undefined, {
+          edited: keepEdits,
+        });
         // Stop may arrive while the approval crosses the desktop bridge.
         // Include the grant in start()'s cleanup before checking this round.
         if (accepted?.length) approvals.set(role[0], { approval: accepted[0].approval });
         ensure();
-        if (!accepted) throw Error("Cloud request declined. Remaining roles were stopped.");
+        if (!accepted)
+          throw Error(
+            "Cloud request declined. Remaining roles were stopped." + (lost ? " " + lostEdit : ""),
+          );
         grant = accepted[0];
         prompt = grant.prompt;
       }
@@ -194,10 +230,13 @@ export function researchJob(ctx, round, current, repaint) {
         icon: role[2],
         fact: step.fact,
         model: model.title,
+        provider: model.provider,
         effort: model.effort,
         text: answer.text,
+        truncated: answer.truncated === true,
         checks: checkReadings(answer.text, round.evidence, plan, scenario),
       });
+      if (lost) throw Error(lostEdit + " No further roles will be called.");
     }
   }
   return { start, stop, allowed };

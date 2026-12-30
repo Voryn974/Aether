@@ -26,6 +26,7 @@ from .voice import (
 
 LOST_PANEL = 5
 MAX_SESSION = 10 * 60
+PERMISSION_INTERVAL = 0.25
 
 
 def _check_usage_description():
@@ -96,6 +97,7 @@ class VoiceSession(QObject):
         self.phase = "off"
         self.mode = self.phrase = self.text = ""
         self.failure = ("", "")
+        self.next_permission_check = 0.0
         self.device = self.clip = self.dialog = self.stop = None
         qt = QApplication.instance()
         qt.aboutToQuit.connect(self.cancel)
@@ -161,6 +163,9 @@ class VoiceSession(QObject):
         elif action == "status":
             self.last_seen = time.monotonic()
             if self.phase == "transcript":
+                # Revocation also invalidates a result waiting for the next poll.
+                if not self._permission_granted():
+                    raise VoiceError(self.failure[1])
                 text = self.text
                 self.text = ""
                 if self.mode == "dictate" and text:
@@ -211,7 +216,7 @@ class VoiceSession(QObject):
             self._fail(error)
         elif self.phase == "checking":
             self._consent()
-        else:
+        elif self._permission_granted():
             # Discard nonmatching wake clips here, before they reach the renderer.
             self.text = question(text, self.phrase)
             self.phase = "transcript"
@@ -269,19 +274,30 @@ class VoiceSession(QObject):
     def _authorized(self, stop):
         if stop is not self.stop or self.phase != "permission":
             return
-        if (
-            QApplication.instance().checkPermission(QMicrophonePermission())
-            != Qt.PermissionStatus.Granted
-        ):
-            self._fail("Allow microphone access in system settings, then try again.")
-            return
-        self.last_seen = time.monotonic()
-        self.phase = "ready"
+        if self._permission_granted():
+            self.last_seen = time.monotonic()
+            self.phase = "ready"
+
+    def _permission_granted(self) -> bool:
+        """Recheck platform permission without ever reopening a consent prompt."""
+        try:
+            status = QApplication.instance().checkPermission(QMicrophonePermission())
+        except Exception:
+            self._fail("Cannot check microphone access. Check system settings and restart Voice.")
+            return False
+        if status != Qt.PermissionStatus.Granted:
+            self._fail("Voice stopped. Allow microphone access in system settings and restart Voice.")
+            return False
+        self.next_permission_check = time.monotonic() + PERMISSION_INTERVAL
+        return True
 
     def _start(self):
         if QApplication.applicationState() != Qt.ApplicationState.ApplicationActive:
             self.cancel()
             raise VoiceError("Return to Aether to start a voice session.")
+        # Hands-free sessions can wait a long time between replies.
+        if not self._permission_granted():
+            raise VoiceError(self.failure[1])
         try:
             self.clip = Utterance(self.mode != "dictate")
             self.device = Microphone(self)
@@ -296,6 +312,8 @@ class VoiceSession(QObject):
     def _finish(self):
         clip = self.clip
         self._release()
+        if not self._permission_granted():
+            return
         try:
             pcm = clip.clip()
         except VoiceError as exc:
@@ -313,6 +331,11 @@ class VoiceSession(QObject):
         ) or now - self.created >= MAX_SESSION:
             self._fail("Voice session expired. Start a new session to continue.")
             return
+        # Check while the panel is ready, capturing, or waiting on a local
+        # response. Do not open the permission service before explicit consent.
+        if self.phase in ("ready", "listening", "recognizing", "transcript"):
+            if now >= self.next_permission_check and not self._permission_granted():
+                return
         if self.phase != "listening":
             return
         try:

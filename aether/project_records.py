@@ -8,10 +8,28 @@ import time
 from .projects import _exact, _source, _text, _title
 
 FORMAT = "aether.project/1"
+# Released versions reject unknown fields. Carry the length limit flag as visible
+# text so they can still open the file, and turn it back into a flag on import.
+CUT_OFF = "\n\n[This reply was cut off at the length limit and is incomplete.]"
+_MAX_ANSWER = 262144
 
 
 def _id():
     return secrets.token_hex(16)
+
+
+def _marked(answer):
+    text = answer["text"]
+    if answer.get("truncated") is True and len(text) + len(CUT_OFF) <= _MAX_ANSWER:
+        return text + CUT_OFF
+    return text
+
+
+def _unmarked(text):
+    reply = text.removesuffix(CUT_OFF)
+    if reply == text or not reply.strip():
+        return {"text": text}
+    return {"text": reply, "truncated": True}
 
 
 def _chat(row):
@@ -20,7 +38,7 @@ def _chat(row):
     for turn in row["turns"]:
         answers = [
             {
-                "text": answer["text"],
+                "text": _marked(answer),
                 "provider": answer["source"]["provider"],
                 "model": answer["source"]["model"],
             }
@@ -60,7 +78,7 @@ def _check_transcript(item, providers, now):
             raise ValueError("Only completed answers are supported.")
         for answer in answers:
             _exact(answer, "text", "provider", "model")
-            _text(answer["text"], 262144)
+            _text(answer["text"], _MAX_ANSWER)
             _text(answer["provider"], 32)
             _text(answer["model"], 1024)
             info = providers.get(answer["provider"])
@@ -237,7 +255,7 @@ def _restore_chat(item, project_id, providers):
                 "local": info["local"],
                 "identity": identities[key],
             }
-            answers.append({"text": answer["text"], "source": source})
+            answers.append({**_unmarked(answer["text"]), "source": source})
         turns.append({**turn, "id": _id(), "answers": answers})
     return {"id": _id(), "project": project_id, "turns": turns}
 

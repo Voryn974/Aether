@@ -2,6 +2,7 @@
 
 The caller owns consent, key storage and job management. There is no automatic
 fallback between providers. A cloud call never receives local history or graphs.
+Its separate "earlier" field holds only messages the user approved for that call.
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ import io
 import re
 import wave
 
-from . import speech
+from . import chat_limits, speech
 from .cloud_models import cloud_models as cloud_models
 from .cloud_models import effort_levels as effort_levels
 from .cloud_models import effort_options, validate_chat_model
@@ -162,11 +163,19 @@ def discover(provider: str, *, comfy_desktop=False) -> list[str]:
         raise GenerationError("Could not read the local model list.") from None
 
 
-def _text(value: str, response: dict | None = None) -> dict:
+def _text(value: str, response: dict | None = None, *, truncated=False) -> dict:
+    if truncated and isinstance(value, str) and not value.strip():
+        # Reasoning can use the whole allowance before any visible answer.
+        raise GenerationError(
+            "The model reached its length limit before writing an answer. "
+            "Try a simpler prompt. For a cloud model, you can also lower the reasoning effort."
+        )
     if not isinstance(value, str) or not value.strip() or len(value) > 524288:
         raise GenerationError("No usable text was returned. Try a shorter or different prompt.")
     # Never return the provider envelope or header information to the view.
     result = {"text": value}
+    if truncated:
+        result["truncated"] = True
     data = response or {}
     usage = data.get("usage") or data.get("usageMetadata")
     if isinstance(usage, dict):
@@ -183,7 +192,9 @@ def _text(value: str, response: dict | None = None) -> dict:
     return result
 
 
-def _local_chat(call: Call, model: str, prompt: str, history: list, *, structured=False) -> dict:
+def _local_chat(
+    call: Call, model: str, prompt: str, history: list, *, structured=False, limits=None
+) -> dict:
     if not _local_id(model):
         raise GenerationError("Select a locally installed model.")
     messages = []
@@ -216,7 +227,9 @@ def _local_chat(call: Call, model: str, prompt: str, history: list, *, structure
         ):
             raise GenerationError("Cannot confirm local Ollama weights. Cloud aliases are blocked.")
         result = call.send("/api/chat", payload, timeout=600)
-        return _text(result["message"]["content"], result)
+        return _text(
+            result["message"]["content"], result, truncated=result.get("done_reason") == "length"
+        )
     if call.provider == "llama":
         payload["stream_options"] = {"include_usage": True}
         if structured:
@@ -227,23 +240,36 @@ def _local_chat(call: Call, model: str, prompt: str, history: list, *, structure
 
                 payload["response_format"]["schema"] = meal_schema()
             payload["temperature"] = 0.1
-    payload["max_tokens"] = (850 if structured else 512) if call.provider == "llama" else 2048
-    result = call.send("/v1/chat/completions", payload, timeout=600)
-    return _text(result["choices"][0]["message"]["content"], result)
+    payload["max_tokens"] = 2048
+    timeout = 600
+    if call.provider == "llama":
+        limits = limits or chat_limits.DEFAULT
+        payload["max_tokens"] = max(limits["answer"], 850 if structured else 0)
+        # Longer contexts and answers take proportionally longer on a CPU.
+        timeout = min(3600, timeout * limits["context"] // chat_limits.CONTEXT)
+    result = call.send("/v1/chat/completions", payload, timeout=timeout)
+    choice = result["choices"][0]
+    return _text(
+        choice["message"]["content"], result, truncated=choice.get("finish_reason") == "length"
+    )
 
 
-def _openai(call: Call, mode: str, model: str, prompt: str, voice: str, effort: dict) -> dict:
+def _openai(
+    call: Call, mode: str, model: str, prompt: str, voice: str, effort: dict, earlier: list
+) -> dict:
     if mode == "chat":
         response = call.send(
             "/v1/responses",
             {
                 "model": model,
-                "input": prompt,
+                "input": [*earlier, {"role": "user", "content": prompt}] if earlier else prompt,
                 "store": False,
                 "max_output_tokens": 4096,
                 **effort,
             },
         )
+        # A content filter also leaves a response incomplete. That is not a length limit.
+        details = response.get("incomplete_details") or {}
         return _text(
             "\n".join(
                 part["text"]
@@ -253,6 +279,7 @@ def _openai(call: Call, mode: str, model: str, prompt: str, voice: str, effort: 
                 if part.get("type") == "output_text"
             ),
             response,
+            truncated=details.get("reason") == "max_output_tokens",
         )
     if mode == "image":
         response = call.send(
@@ -288,19 +315,20 @@ def _openai(call: Call, mode: str, model: str, prompt: str, voice: str, effort: 
     return media(decode_base64(response["choices"][0]["message"]["audio"]["data"]), mode)
 
 
-def _anthropic(call: Call, model: str, prompt: str, effort: dict) -> dict:
+def _anthropic(call: Call, model: str, prompt: str, effort: dict, earlier: list) -> dict:
     response = call.send(
         "/v1/messages",
         {
             "model": model,
             "max_tokens": 4096,
-            "messages": [{"role": "user", "content": prompt}],
+            "messages": [*earlier, {"role": "user", "content": prompt}],
             **effort,
         },
     )
     return _text(
         "\n".join(block["text"] for block in response["content"] if block.get("type") == "text"),
         response,
+        truncated=response.get("stop_reason") in ("max_tokens", "model_context_window_exceeded"),
     )
 
 
@@ -346,7 +374,9 @@ def _gemini_video(call: Call, model: str, prompt: str) -> dict:
     raise GenerationError("Gemini did not provide an inline MP4. Check billing before retrying.")
 
 
-def _gemini(call: Call, mode: str, model: str, prompt: str, voice: str, effort: dict) -> dict:
+def _gemini(
+    call: Call, mode: str, model: str, prompt: str, voice: str, effort: dict, earlier: list
+) -> dict:
     if mode == "video":
         return _gemini_video(call, model, prompt)
     config = {
@@ -360,14 +390,29 @@ def _gemini(call: Call, mode: str, model: str, prompt: str, voice: str, effort: 
     response = call.send(
         f"/v1beta/models/{model}:generateContent",
         {
-            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+            "contents": [
+                {
+                    "role": "model" if item["role"] == "assistant" else "user",
+                    "parts": [{"text": item["content"]}],
+                }
+                for item in (*earlier, {"role": "user", "content": prompt})
+            ],
             "generationConfig": config,
         },
         limit=(4 if mode == "chat" else 90) * MIB,
     )
-    parts = [p for p in response["candidates"][0]["content"]["parts"] if not p.get("thought")]
+    candidate = response["candidates"][0]
+    truncated = candidate.get("finishReason") == "MAX_TOKENS"
+    # Gemini can omit the parts when reasoning uses the whole output allowance.
+    if truncated:
+        parts = (candidate.get("content") or {}).get("parts") or []
+    else:
+        parts = candidate["content"]["parts"]
+    parts = [p for p in parts if not p.get("thought")]
     if mode == "chat":
-        return _text("\n".join(p["text"] for p in parts if "text" in p), response)
+        return _text(
+            "\n".join(p["text"] for p in parts if "text" in p), response, truncated=truncated
+        )
     for part in parts:
         inline = part.get("inlineData")
         if inline:
@@ -419,6 +464,7 @@ def generate(
     if not cloud_chat and level != "default":
         raise GenerationError("Reasoning effort is available for cloud chat only.")
     effort = effort_options(provider, model, level) if cloud_chat else {}
+    earlier = request.get("earlier", []) if cloud_chat else []
     voice = options.get("voice") or (voices[0] if voices else "")
     if mode == "speech" and voice not in voices:
         raise GenerationError("Choose a voice supported by this provider.")
@@ -429,11 +475,11 @@ def generate(
     progress(0.08, f"Preparing {name}…")
     try:
         if provider == "openai":
-            result = _openai(call, mode, model, prompt, voice, effort)
+            result = _openai(call, mode, model, prompt, voice, effort, earlier)
         elif provider == "anthropic":
-            result = _anthropic(call, model, prompt, effort)
+            result = _anthropic(call, model, prompt, effort, earlier)
         elif provider == "gemini":
-            result = _gemini(call, mode, model, prompt, voice, effort)
+            result = _gemini(call, mode, model, prompt, voice, effort, earlier)
         elif provider == "system":
             result = speech.synthesize(call, prompt, voice)
         elif provider == "comfy":
@@ -455,6 +501,7 @@ def generate(
                 prompt,
                 request.get("history", []),
                 structured=request.get("structured", False),
+                limits=request.get("limits"),
             )
         call.check()
         progress(1, "Complete")

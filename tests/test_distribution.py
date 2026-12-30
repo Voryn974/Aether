@@ -8,14 +8,29 @@ from tempfile import TemporaryDirectory
 from urllib.parse import unquote, urlsplit
 from zipfile import ZipFile
 
-from aether import __version__
+from aether import RELEASE_CANDIDATE, RELEASE_STAGE, RELEASE_VERSION, __version__
 from aether.edition import FULL
+from aether.updates import read_changes
 from scripts import export
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class DistributionTests(unittest.TestCase):
+    def test_cli_and_release_label_identify_the_exact_candidate(self):
+        import subprocess
+        import sys
+
+        label = __version__
+        if RELEASE_CANDIDATE is not None:
+            label += f"-rc.{RELEASE_CANDIDATE}"
+            self.assertEqual(RELEASE_STAGE, f"Release candidate {RELEASE_CANDIDATE}")
+        self.assertEqual(RELEASE_VERSION, label)
+        actual = subprocess.check_output(
+            [sys.executable, "-B", "-m", "aether", "--version"], cwd=ROOT, text=True
+        )
+        self.assertEqual(actual.strip(), label)
+
     def test_source_version_and_features_match_this_edition(self):
         project = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))
         self.assertEqual(project["project"]["version"], __version__)
@@ -34,6 +49,14 @@ class DistributionTests(unittest.TestCase):
         self.assertEqual('id="today"' in home, FULL)
         self.assertIn('id="market"', home)
         self.assertIn('id="chat"', home)
+
+    def test_displayed_release_matches_the_packaged_notes(self):
+        latest = read_changes()[0]
+        version, _, stage = latest["title"].partition(" · ")
+        self.assertEqual(version, __version__)
+        if RELEASE_STAGE:
+            self.assertEqual(stage, RELEASE_STAGE)
+        self.assertTrue(any(part["items"] for part in latest["sections"]))
 
     def test_every_local_document_link_and_image_resolves(self):
         pages = [
@@ -81,7 +104,10 @@ class DistributionTests(unittest.TestCase):
             "aether/chat-history.json",
             "aether/projects.json",
             "aether/instructions.json",
+            "aether/menu.json",
+            "docs/menu.lock",
             "docs/paper-journal.json",
+            "docs/paper-journal.lock",
             "tests/.env",
             "tests/local.key",
             "assets/model.gguf",

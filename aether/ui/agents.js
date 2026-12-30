@@ -24,12 +24,14 @@ import {
   confirmAction,
   commitButton,
   editArea,
+  cutOffNotice,
 } from "./kit.js";
 import { icon } from "./icons.js";
 import { agentTasks } from "./agent-tasks.js";
 import { releaseApprovals } from "./sharing.js";
 import { makeEffort } from "./effort.js";
-import { approveMembers, createRun, getMembers, promptLimit } from "./members.js";
+import { approveMembers, createRun, getMembers } from "./members.js";
+import { promptLimit } from "./chat-limits.js";
 
 const templates = [
   ["Planner", "Break the task into practical steps. Highlight dependencies, constraints and decisions."],
@@ -816,7 +818,7 @@ export function initAgents(ctx) {
       // changing views does not revoke it. Stop and workspace removal still do.
       if (!p.local) {
         ctrl.message = "Waiting for cloud approval…";
-        paint();
+        updateDraft(item);
       }
       const shared = p.local ? [] : await ctx.authorize([target], text, "chat", "agents");
       if (!shared) return;
@@ -824,7 +826,7 @@ export function initAgents(ctx) {
       if (target.localId) {
         ctrl.activity.stage("Checking model");
         ctrl.message = "Checking local model…";
-        paint();
+        if (ready()) updateDraft(item);
         const items = await inventory();
         if (!current()) return;
         downloads = items;
@@ -840,7 +842,7 @@ export function initAgents(ctx) {
       } else {
         ctrl.activity.stage("Working");
         ctrl.message = "Writing a draft…";
-        if (ready()) paint();
+        if (ready()) updateDraft(item);
         unused = [];
         answer = await ctx.job(
           "generate",
@@ -858,13 +860,15 @@ export function initAgents(ctx) {
           ctrl,
           (progress) => {
             if (!current() || !progress.chunk) return;
-            ctrl.partial = ((ctrl.partial || "") + progress.chunk).slice(0, 64000);
-            if (ready()) {
-              const output = $("ag-partial");
-              if (output) {
-                output.textContent = ctrl.partial;
-                output.scrollTop = output.scrollHeight;
-              }
+            const prior = ctrl.partial || "";
+            const chunk = String(progress.chunk).slice(0, 64000 - prior.length);
+            if (!chunk) return;
+            ctrl.partial = prior + chunk;
+            const output = ready() && $("ag-partial");
+            if (output) {
+              const follow = output.scrollHeight - output.clientHeight - output.scrollTop <= 1;
+              output.append(chunk);
+              if (follow) output.scrollTop = output.scrollHeight;
             }
           },
         );
@@ -874,6 +878,8 @@ export function initAgents(ctx) {
         throw Error("The model returned no draft.");
       item.response = answer.text.slice(0, 64000);
       item.shortened = answer.text.length > 64000;
+      item.truncated = answer.truncated === true;
+      item.responseProvider = target.provider;
       // Preserve the reviewed edit as the sent copy, without replacing the
       // original task that determines when this response is out of date.
       item.submitted = text;
@@ -888,27 +894,28 @@ export function initAgents(ctx) {
       if (current()) {
         item.job = null;
         ctrl.activity.finish(outcome);
-        if (activeWorkspace(group)) {
-          if (selected === item) {
-            paint();
-            const output = item.error ? root.querySelector(".ag-error") : $("ag-handoff");
-            output?.scrollIntoView({ block: "nearest" });
-          } else updateNode(item);
-        }
+        if (activeWorkspace(group)) updateDraft(item);
       }
     }
+  }
+
+  // A job can finish after navigation or while a prompt is being read.
+  // Keep the stage and inspector controls mounted throughout the run.
+  function updateDraft(item) {
+    updateNode(item);
+    if (selected === item) scene?.refreshInspector();
   }
 
   function inspector(item) {
     const pane = make("aside", "ag-inspector ag-glass ag-c" + item.tone);
     pane.setAttribute("aria-label", item.name + " profile");
     const edit = tool("Edit agent", "edit", () => editRole(item));
-    edit.disabled = !!item.job;
     const links = tool("Edit connections", "agents", () => editLinks(item));
     links.id = "ag-edit-links";
     links.disabled = space.roles.length < 2;
     const close = tool("Close profile", "close", closeInspector);
     const state = hint(status(item));
+    state.setAttribute("role", "status");
     const header = box(
       "ag-topline",
       badge(item),
@@ -918,43 +925,28 @@ export function initAgents(ctx) {
       close,
     );
     const provider = item.target && ctx.provider(item.target.provider);
-    const allowed = usable(item.target);
+    const modelInfo = hint("");
+    let allowed;
     const choose = btn("", null, () => modelPicker(item), "ag-model-button");
     choose.id = "ag-choose";
     choose.setAttribute("aria-haspopup", "dialog");
-    choose.disabled = !!item.job;
     choose.append(
       icon(provider && !provider.local ? "cloud" : "cube", 17),
-      box(
-        "grow",
-        make("strong", "truncate", item.target?.label || "Choose model"),
-        hint(
-          provider
-            ? provider.name +
-                " · " +
-                (allowed ? (provider.local ? "Local" : "Cloud") : "Unavailable") +
-                effortLabel(item.effort)
-            : "Local or cloud API",
-        ),
-      ),
+      box("grow", make("strong", "truncate", item.target?.label || "Choose model"), modelInfo),
       icon("down", 15),
     );
     const task = editArea(item.task, "Describe the task for " + item.name + "…", taskLimit, 4);
     task.id = "ag-task";
-    task.readOnly = !!item.job;
     const exact = make("pre", "", promptFor(item));
     const prompt = make("details", "ag-prompt", make("summary", "", "Review exact prompt"), exact);
     const brief = para(item.brief);
     brief.className = "ag-brief";
-    const max = promptLimit(item.target?.provider);
-    const over = hint(
-      "Shorten the task or custom instructions to fit " + max.toLocaleString() + " characters.",
-    );
+    const over = hint("");
     over.classList.add("warn");
     const noteButton = btn("Obsidian note", "crystal", () => ctx.addNote(task), "subtle");
     noteButton.id = "ag-context-note";
-    noteButton.disabled = !!item.job;
     const saveTask = projectButton(task, "task");
+    const result = stack();
     const content = box(
       "ag-content stack",
       brief,
@@ -963,79 +955,48 @@ export function initAgents(ctx) {
       over,
       box("row wrap", noteButton, saveTask),
       prompt,
+      result,
     );
-    const submit = btn(
-      item.job ? "Stop" : item.response ? "Generate again" : "Generate draft",
-      item.job ? "stop" : "sparkle",
-      () => {
-        if (item.job) {
-          cancel(item);
-          paint();
-        } else generate(item);
-      },
-      item.job ? "danger" : "primary",
-    );
+    const submit = btn("", null, () => {
+      if (item.job) {
+        cancel(item);
+        updateDraft(item);
+      } else generate(item);
+    });
     submit.id = "ag-generate";
+    submit.onkeydown = (event) => {
+      // Holding Enter must not also stop or restart the same draft.
+      if (event.key === "Enter" && event.repeat) event.preventDefault();
+    };
     const draftTitle = title("");
     draftTitle.id = "ag-draft-title";
     function validate() {
+      const id = item.target?.localId;
+      const max = promptLimit(
+        { ...item.target, promptLimit: downloaded(id)?.promptLimit },
+        id === activeId() ? ctx.state.running : null,
+      );
       over.hidden = exact.textContent.length <= max;
+      over.textContent =
+        "Shorten the task or custom instructions to fit " + max.toLocaleString() + " characters.";
       saveTask.disabled = !!item.job || !item.task.trim();
       submit.disabled = !item.job && (!item.task.trim() || !allowed || !over.hidden);
-      state.textContent = status(item);
-      draftTitle.textContent = state.textContent === draftReady ? "Last draft" : "Earlier draft";
+      const phase = status(item);
+      if (state.textContent !== phase) state.textContent = phase;
+      draftTitle.textContent = phase === draftReady ? "Last draft" : "Earlier draft";
     }
-    validate();
     task.oninput = () => {
       item.task = task.value;
-      if (item.error) content.querySelector(".ag-error")?.remove();
+      if (item.error) {
+        result.querySelector(".ag-error")?.remove();
+        result.hidden = !item.response;
+      }
       item.error = "";
       item.stopped = false;
       exact.textContent = promptFor(item);
       validate();
       updateNode(item);
     };
-    if (item.job) {
-      const partial = make("pre", "ag-partial", item.job.partial || "");
-      partial.id = "ag-partial";
-      const progress = box("waiting", item.job.message || "Writing a draft…");
-      progress.id = "ag-progress";
-      content.append(progress, partial);
-    }
-    if (item.error) content.append(box("ag-error bad", item.error));
-    if (item.response && !item.job) {
-      const answer = editArea(item.response, "", 64000, 7);
-      answer.readOnly = true;
-      answer.id = "ag-reply";
-      answer.setAttribute("aria-labelledby", draftTitle.id + " ag-draft-source");
-      const source = hint(item.responseModel + (item.edited ? " · Used edited cloud text" : ""));
-      source.id = "ag-draft-source";
-      const copy = tool("Copy draft", "copy", () => ctx.copy(passage(answer)));
-      const pass = btn("Hand off", "arrow", () => handoff(item, answer), "secondary");
-      pass.id = "ag-handoff";
-      const chat = btn("Use in chat", "bubble", () => ctx.useDraft(passage(answer)));
-      const email = btn("Email draft", "mail", () =>
-        ctx.toEmailDraft(passage(answer), item.name + " · Agents"),
-      );
-      const note = btn("Save to Obsidian", "book", () =>
-        ctx.saveNote(passage(answer), item.name + " draft"),
-      );
-      chat.id = "ag-chat-draft";
-      email.id = "ag-email-draft";
-      note.id = "ag-note";
-      content.append(
-        make("hr"),
-        row(draftTitle, spacer(), projectButton(answer, "draft"), copy),
-        source,
-        answer,
-        hint(
-          item.shortened
-            ? "Showing the first 64,000 characters. Select a shorter passage to save or share."
-            : "Select a passage to use just that text. Chat and email open as unsent drafts.",
-        ),
-        box("row wrap", pass, chat, email, note),
-      );
-    }
     const clear = tool("Clear task and draft", "trash", async () => {
       if (
         !(await confirmAction(
@@ -1062,18 +1023,97 @@ export function initAgents(ctx) {
       paint();
       $("ag-task")?.focus();
     });
-    clear.disabled = !!item.job;
-    const policy = hint(
-      !allowed
+    const read = tool("Read draft", "file", () => result.querySelector("#ag-reply")?.focus());
+    read.id = "ag-read";
+    const policy = hint("");
+    function refresh() {
+      const busy = !!item.job;
+      const submitting = document.activeElement === submit;
+      const reading = result.contains(document.activeElement);
+      edit.disabled = choose.disabled = noteButton.disabled = clear.disabled = busy;
+      task.readOnly = busy;
+      read.hidden = busy || !item.response;
+      allowed = usable(item.target);
+      modelInfo.textContent = provider
+        ? provider.name +
+          " · " +
+          (allowed ? (provider.local ? "Local" : "Cloud") : "Unavailable") +
+          effortLabel(item.effort)
+        : "Local or cloud API";
+      policy.textContent = !allowed
         ? "Choose an available model to run this task."
         : item.target?.localId && item.target.localId !== activeId()
           ? "You’ll confirm memory use before this temporary local run."
           : provider.local
             ? "Only this prompt goes to your local engine."
-            : "You’ll confirm the prompt before it leaves this device.",
-    );
-    pane.append(header, content, box("ag-run", policy, row(clear, submit)));
-    return pane;
+            : "You’ll confirm the prompt before it leaves this device.";
+      submit.className = busy ? "danger" : "primary";
+      submit.replaceChildren(
+        icon(busy ? "stop" : "sparkle", 16),
+        busy ? "Stop" : item.response ? "Generate again" : "Generate draft",
+      );
+      validate();
+      result.hidden = !busy && !item.response && !item.error;
+      result.replaceChildren();
+      appendResult(item, result, draftTitle);
+      if (reading) (result.querySelector("#ag-reply, #ag-partial") || task).focus();
+      else if (submitting && submit.disabled) choose.focus();
+    }
+    refresh();
+    pane.append(header, content, box("ag-run", policy, row(clear, read, submit)));
+    return { pane, refresh };
+  }
+
+  function appendResult(item, content, draftTitle) {
+    if (item.job) {
+      const partial = make("pre", "ag-partial", item.job.partial || "");
+      partial.id = "ag-partial";
+      partial.tabIndex = 0;
+      partial.setAttribute("aria-label", "Draft in progress");
+      const progress = box("waiting", item.job.message || "Writing a draft…");
+      progress.id = "ag-progress";
+      content.append(progress, partial);
+    }
+    if (item.error) content.append(box("ag-error bad", item.error));
+    if (item.response && !item.job) {
+      const answer = editArea(item.response, "", 64000, 7);
+      answer.readOnly = true;
+      answer.id = "ag-reply";
+      answer.setAttribute("aria-labelledby", draftTitle.id + " ag-draft-source");
+      const source = hint(item.responseModel + (item.edited ? " · Used edited cloud text" : ""));
+      source.id = "ag-draft-source";
+      const copy = tool("Copy draft", "copy", () => ctx.copy(passage(answer)));
+      const pass = btn("Hand off", "arrow", () => handoff(item, answer), "secondary");
+      pass.id = "ag-handoff";
+      const chat = btn("Use in chat", "bubble", () => ctx.useDraft(passage(answer)));
+      const email = btn("Email draft", "mail", () =>
+        ctx.toEmailDraft(
+          passage(answer),
+          item.name + " · Agents",
+          // A passage picked before the end is complete in itself.
+          item.truncated && item.response.endsWith(passage(answer)),
+        ),
+      );
+      const note = btn("Save to Obsidian", "book", () =>
+        ctx.saveNote(passage(answer), item.name + " draft"),
+      );
+      chat.id = "ag-chat-draft";
+      email.id = "ag-email-draft";
+      note.id = "ag-note";
+      content.append(
+        make("hr"),
+        row(draftTitle, spacer(), projectButton(answer, "draft"), copy),
+        source,
+        answer,
+        item.truncated ? cutOffNotice(item.responseProvider) : null,
+        hint(
+          item.shortened
+            ? "Showing the first 64,000 characters. Select a shorter passage to save or share."
+            : "Select a passage to use just that text. Chat and email open as unsent drafts.",
+        ),
+        box("row wrap", pass, chat, email, note),
+      );
+    }
   }
 
   function closeInspector() {
@@ -1105,20 +1145,17 @@ export function initAgents(ctx) {
       },
       (map ? "ag-orb" : "ag-card") + " ag-c" + item.tone,
     );
-    const phase = status(item);
+    const state = make("span", "ag-status");
     button.dataset.agent = String(item.id);
-    button.setAttribute("aria-label", item.name + " · " + phase);
     button.setAttribute("aria-pressed", String(selected === item));
-    button.classList.toggle("working", !!item.job);
     button.title = item.name + " · " + item.brief;
-    const state = make("span", "ag-status", phase);
     const name = make("strong", "truncate", item.name);
     if (map) {
       button.append(badge(item), box("ag-orb-label", name, state));
     } else {
       button.append(
         box("ag-card-header", badge(item), box("grow", name, state), icon("menu", 15)),
-        box("ag-card-text", phase === draftReady ? item.response : item.task.trim() || item.brief),
+        box("ag-card-text"),
         box(
           "ag-card-base",
           icon(item.target && !ctx.provider(item.target.provider)?.local ? "cloud" : "cube", 15),
@@ -1129,18 +1166,23 @@ export function initAgents(ctx) {
         ),
       );
     }
+    setNodeStatus(button, item);
     place(button, position(space, item));
     return button;
   }
+  function setNodeStatus(node, item) {
+    const phase = status(item);
+    node.setAttribute("aria-label", item.name + " · " + phase);
+    node.classList.toggle("working", !!item.job);
+    node.querySelector(".ag-status").textContent = phase;
+    const preview = node.querySelector(".ag-card-text");
+    if (preview)
+      preview.textContent = phase === draftReady ? item.response : item.task.trim() || item.brief;
+  }
   function updateNode(item) {
-    const old = scene?.nodes.get(item);
-    if (!old) return;
-    const focused = document.activeElement === old;
-    const next = agentNode(item);
-    next.inert = old.inert;
-    old.replaceWith(next);
-    scene.nodes.set(item, next);
-    if (focused) next.focus({ preventScroll: true });
+    const node = scene?.nodes.get(item);
+    if (!node) return;
+    setNodeStatus(node, item);
     if (scene.meta) scene.meta.textContent = summary();
   }
   function summary() {
@@ -1517,8 +1559,10 @@ export function initAgents(ctx) {
     scene.footer = footer();
     root.replaceChildren(stage, topBar(), scene.footer);
     if (selected) {
-      scene.pane = inspector(selected);
-      root.append(scene.pane);
+      const { pane, refresh } = inspector(selected);
+      scene.pane = pane;
+      scene.refreshInspector = refresh;
+      root.append(pane);
     }
     transform();
   }

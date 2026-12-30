@@ -11,7 +11,7 @@ from dataclasses import asdict
 from pathlib import Path
 from unittest.mock import patch
 
-from aether import chat_check, models
+from aether import chat_check, chat_limits, models
 from aether.app import Workspace
 from aether.genio import Call
 from tests.test_models import GGUF, GIB, hardware
@@ -97,7 +97,7 @@ class LibraryTests(unittest.TestCase):
             self.assertNotIn("Private details", json.dumps(listing))
             self.assertEqual(resources["budget"], 8 * GIB)
             self.assertEqual(resources["slots"], 3)
-            self.assertEqual(listing["inventory"][0]["chatBytes"], models.chat_memory(len(GGUF)))
+            self.assertEqual(listing["inventory"][0]["chatBytes"], chat_limits.memory(len(GGUF)))
             self.api("committee-groups-save", {"groups": []})
             with self.assertRaisesRegex(ValueError, "project defaults"):
                 self.api("remove", request)

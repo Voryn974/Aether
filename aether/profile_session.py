@@ -3,41 +3,49 @@
 from __future__ import annotations
 
 import threading
+import time
 
 from .edition import FULL
-from .protected import ProfileFolder
+from .protected import DEFAULT_OPTIONS, ProfileFolder, profile_options
 
-PICKER_ACTIONS = {"profile-unlock", "profile-restore", "profile-create", "profile-standard"}
+OPEN_ACTIONS = {"profile-unlock", "profile-restore", "profile-create", "profile-standard"}
+PICKER_ACTIONS = OPEN_ACTIONS | {"profile-check-backup"}
 PROFILE_ACTIONS = PICKER_ACTIONS | {
     "profile-state",
     "profile-options",
     "profile-password",
     "profile-backup",
 }
-DEFAULT_OPTIONS = {"minutes": 15, "history": False, "days": 30}
 
 
-def _options(data):
-    if data is None:
-        return DEFAULT_OPTIONS.copy()
-    if (
-        not isinstance(data, dict)
-        or data.keys() != DEFAULT_OPTIONS.keys()
-        or type(data["minutes"]) is not int
-        or data["minutes"] not in (1, 5, 15, 30, 60)
-        or type(data["history"]) is not bool
-        or type(data["days"]) is not int
-        or data["days"] not in (1, 7, 30, 90, 365, 0)
-    ):
-        raise ValueError("Choose the lock interval and how long to keep saved chats.")
-    return data.copy()
+# Longest timer the planner offers, in milliseconds.
+_LONGEST_FOCUS = 1440 * 60000
+
+
+def _focus_timer(timer):
+    """Accept a duration with either an end time or the time left on a paused timer."""
+    if not isinstance(timer, dict) or set(timer) not in ({"minutes", "until"}, {"minutes", "left"}):
+        raise ValueError("Invalid focus timer.")
+    if any(type(value) is not int for value in timer.values()):
+        raise ValueError("Invalid focus timer.")
+    length = timer["minutes"] * 60000
+    if not 0 < length <= _LONGEST_FOCUS:
+        raise ValueError("Choose a focus timer from 1 to 1,440 minutes.")
+    # A clock correction between the page and this check must not reject a timer.
+    if "left" in timer:
+        valid = 0 <= timer["left"] <= length
+    else:
+        valid = 0 < timer["until"] <= time.time() * 1000 + length + 60000
+    if not valid:
+        raise ValueError("Invalid focus timer.")
+    return timer.copy()
 
 
 def _standard_copy(app):
     # Model weights, keyrings and connected services are outside this snapshot.
     result = {
         store.name: store.read()
-        for store in (app.appearance, app.instructions, app.groups, app.paper)
+        for store in (app.appearance, app.menu, app.instructions, app.groups, app.paper)
     }
     if FULL:
         result["planner.json"] = app.planner.snapshot()
@@ -56,6 +64,8 @@ class ProfileSession:
         self._closed = False
         self._closing = None
         self.generation = 0
+        self._focus = {}
+        self._focus_lock = threading.Lock()
         self.locked = bool(self._choices())
 
     def _choices(self):
@@ -93,13 +103,18 @@ class ProfileSession:
             if action in PICKER_ACTIONS:
                 if not self.locked:
                     raise ValueError("Lock the current workspace first.")
+                if action == "profile-check-backup":
+                    if chosen is None or set(payload) != {"confirm", "password"}:
+                        raise ValueError("Choose a backup with the native file picker.")
+                    self.folder.check_backup(chosen, payload["password"])
+                    return {"verified": True}
                 self._open(action, payload, chosen)
             elif self.locked or not self.app.profile_store:
                 raise ValueError("Unlock a protected profile first.")
             elif action == "profile-options":
                 if payload.get("options") is None:
                     raise ValueError("Choose profile settings first.")
-                options = _options(payload["options"])
+                options = profile_options(payload["options"])
                 self.app.history.configure(options, persist=True)
                 self.options = options
             elif action == "profile-backup" and chosen is not None:
@@ -116,6 +131,36 @@ class ProfileSession:
             ) from None
         finally:
             self._change.release()
+
+    def focus(self, app, payload):
+        """Remember a running focus timer while its workspace is locked.
+
+        Locking still closes the workspace and reloads the page. Only the timer's
+        numbers stay here, in memory, for the same profile to collect once it is
+        unlocked. They never reach the lock screen, another profile or the disk.
+        """
+        if app.closed or app is not self.app or self.locked:
+            raise ValueError("The workspace is locked.")
+        owner = app.profile_store.uid if app.profile_store else ""
+        with self._focus_lock:
+            if payload == {}:
+                return {"timer": self._focus.get(owner)}
+            if isinstance(payload, dict) and set(payload) == {"log"}:
+                log = payload["log"]
+                if not isinstance(log, dict) or set(log) != {"day", "minutes"}:
+                    raise ValueError("Invalid focus timer.")
+                # Save and forget together. A lock in between must not leave a
+                # finished timer behind to be recorded again after unlocking.
+                app.dispatch("planner-save", {"entries": [{**log, "kind": "focus"}]})
+                self._focus.pop(owner, None)
+                return {}
+            if not isinstance(payload, dict) or set(payload) != {"timer"}:
+                raise ValueError("Invalid focus timer.")
+            if payload["timer"] is None:
+                self._focus.pop(owner, None)
+            else:
+                self._focus[owner] = _focus_timer(payload["timer"])
+            return {}
 
     def _workspace(self, store):
         from .app import Workspace
@@ -154,7 +199,7 @@ class ProfileSession:
             raise ValueError("Choose an existing profile.")
         replacement = None
         try:
-            options = _options(store.read("options.json") if store else None)
+            options = profile_options(store.read("options.json") if store else None)
             replacement = self._workspace(store)
             replacement.history.configure(options)
             if self._closed:
@@ -185,6 +230,7 @@ class ProfileSession:
 
     def close(self):
         self._closed = True
+        self._focus.clear()
         self.locked = True
         self.generation += 1
         with self._change:

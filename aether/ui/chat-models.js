@@ -46,8 +46,54 @@ export function modelMark(source) {
   return dot;
 }
 
-export function modelStack(sources, open) {
-  const button = document.createElement("button");
+// A reply can finish while a row, its open menu or a different page has
+// focus. Refresh only the mounted rows for that conversation. Weak keys let
+// removed rows and their closures go without keeping a chat-to-DOM cache.
+const rows = new WeakMap();
+
+export function bindChatRow(row, chat, showModels, paint) {
+  const refresh = () => {
+    const sources = chatModels(chat.turns);
+    const prior = row.querySelector(".model-stack");
+    if (!sources.length) prior?.remove();
+    const details = sources.length
+      ? modelStack(sources, () => showModels(chat, sources), prior)
+      : null;
+    paint(sources, details);
+  };
+  row.dataset.chatRow = "";
+  rows.set(row, { chat, refresh });
+  refresh();
+}
+
+export function refreshChatRows(chat) {
+  for (const row of document.querySelectorAll("[data-chat-row]")) {
+    const view = rows.get(row);
+    if (view?.chat === chat) view.refresh();
+  }
+}
+
+// No model, chat or error text belongs in the live announcement.
+export function replySummary(total, failed, stopped, truncated = 0) {
+  if (total === 1)
+    return stopped
+      ? "Reply stopped."
+      : failed
+        ? "Reply failed."
+        : truncated
+          ? "Reply cut off at the length limit."
+          : "Reply ready.";
+  return [
+    (total - failed - stopped) + " of " + total + " replies ready.",
+    failed && failed + " failed.",
+    stopped && stopped + " stopped.",
+    truncated && truncated + " cut off at the length limit.",
+  ].filter(Boolean).join(" ");
+}
+
+export function modelStack(sources, open, previous) {
+  const button = previous || document.createElement("button");
+  if (previous) button.replaceChildren();
   button.type = "button";
   button.className = "model-stack";
   const names = sources.map(sourceLabel);

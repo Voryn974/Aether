@@ -4,25 +4,35 @@ from __future__ import annotations
 
 import threading
 import time
-from collections import deque
+from collections import Counter, deque
 from pathlib import Path
 
-from . import __version__, generation, image_options, library_health, models
+from . import (
+    RELEASE_STAGE,
+    __version__,
+    chat_limits,
+    generation,
+    image_options,
+    library_health,
+    models,
+)
 from .appearance import DEFAULTS, THEME_DEFAULTS, AppearanceStore, portable_theme
 from .chat_history import ChatHistory
 from .committee import Committee
-from .credential_store import CredentialStore
+from .credential_store import CredentialStore, KeyNotSaved, KeySettings
 from .edition import FULL
 from .groups import ModelGroups
 from .image_inputs import ImageInputs
 from .inbox import SERVICES, Inbox
 from .instructions import Instructions
 from .jobs import Jobs
+from .menu import MenuStore
 from .paper import PaperJournal
-from .privacy import CloudReviews, key_value
+from .privacy import CloudReviews, earlier_messages, key_value
 from .project_transfer import ProjectTransfers
 from .projects import Projects
 from .studio_presets import StudioPresets
+from .updater import Updater
 from .validation import field, flag
 from .vault import Vault
 
@@ -45,7 +55,10 @@ class Workspace:
         self.profile_label = profile_store.label if profile_store else "Standard"
         if profile_store is not None:
             data_root = profile_store
+        # Updates belong to the device, not to the open profile.
+        self.updater = Updater(self.data_root)
         self.appearance = AppearanceStore(data_root)
+        self.menu = MenuStore(data_root)
         self.vault = Vault()
         self.paper = PaperJournal(data_root)
         self.instructions = Instructions(data_root)
@@ -64,8 +77,13 @@ class Workspace:
         self.keys = {}
         self.reviews = CloudReviews()
         self.credentials = CredentialStore()
+        # One choice for the device, not for a profile. Another window can change
+        # it, so read it again at each use.
+        self.key_settings = KeySettings(self.data_root)
+        self._key_revision = Counter()
         self._credential_busy = False
         self._credential_epoch = 0
+        self._cloud_epoch = 0
         self.providers = {
             "diffusion": {
                 "id": "diffusion",
@@ -149,8 +167,10 @@ class Workspace:
         self.events.appendleft({"time": time.strftime("%H:%M:%S"), "where": where, "event": event})
 
     def _state(self):
+        keep = self.key_settings.choice()
         return {
             "version": __version__,
+            "releaseStage": RELEASE_STAGE,
             "full": FULL,
             "isolated": self.isolated,
             "locked": self.locked,
@@ -161,6 +181,8 @@ class Workspace:
             "keys": list(self.keys),
             "features": self.reviews.features(),
             "credentialStore": "" if self.isolated else self.credentials.name,
+            "keepKeys": keep is True,
+            "keepKeysUnreadable": keep is None,
             "cloudHosts": generation.CLOUD_HOSTS.copy(),
             "providers": list(self.providers.values()),
             "running": self.hub.running(),
@@ -178,6 +200,7 @@ class Workspace:
             raise ValueError("External access is locked for this launch.")
         if not cloud:
             self._credential_epoch += 1
+            self._cloud_epoch += 1
             self.reviews.invalidate()
             self.keys.clear()
             for uid in self._defaults:
@@ -205,6 +228,7 @@ class Workspace:
         if key != "":
             key = key_value(key)
         self._credential_epoch += 1
+        self._key_revision[provider] += 1
         self.reviews.invalidate(provider=provider)
         self.jobs.revoke("cloud", provider=provider)
         if key == "":
@@ -226,15 +250,28 @@ class Workspace:
                 self.closed
                 or self.isolated
                 or provider not in generation.CLOUD_HOSTS
-                or action not in ("load", "save", "delete")
+                or action not in ("load", "save", "keep", "delete")
                 or set(p) != {"provider", "operation", "confirm"}
                 or p["confirm"] != action + ":" + provider
             ):
                 raise ValueError("Confirm the credential operation for this provider.")
             if action != "delete" and (self.locked or not self.cloud):
                 raise ValueError("Enable cloud access first.")
+            if action == "delete":
+                # Forget the connected key first. It must not stay in use, or come
+                # back from a pending load, because the OS store is busy or locked.
+                if provider in self.keys:
+                    self._key({"provider": provider, "key": ""})
+                self._credential_epoch += 1
+                self._key_revision[provider] += 1
             if self._credential_busy:
                 raise ValueError("Complete the open credential request first.")
+            if action == "keep":
+                # Saved without a separate review, so the switch decides here and
+                # not in the page. The user may have turned it off in the meantime.
+                if self.key_settings.choice() is not True:
+                    raise ValueError("Keep keys on this device is off.")
+                action = "save"
             key = self.keys.get(provider) if action == "save" else None
             if action == "save" and not key:
                 raise ValueError("Add a session key first.")
@@ -242,7 +279,12 @@ class Workspace:
             epoch = self._credential_epoch
             self._credential_busy = True
         try:
-            result = self.credentials.perform(action, profile, provider, key)
+            try:
+                result = self.credentials.perform(action, profile, provider, key)
+            except KeyNotSaved:
+                if action != "delete":
+                    raise
+                result = None
             with self.lock:
                 if (
                     self.closed
@@ -254,8 +296,6 @@ class Workspace:
                     )
                 if action == "load":
                     self._key({"provider": provider, "key": key_value(result)})
-                elif action == "delete" and provider in self.keys:
-                    self._key({"provider": provider, "key": ""})
                 self._audit(
                     self.providers[provider]["name"],
                     {
@@ -269,6 +309,68 @@ class Workspace:
             with self.lock:
                 self._credential_busy = False
 
+    def _connect_saved(self, p):
+        """Reconnect kept keys after the user turns on Cloud APIs. Never on startup.
+
+        As in _credential, a native prompt must not hold the workspace lock.
+        """
+        with self.lock:
+            if p:
+                raise ValueError("Unexpected saved key options.")
+            if self.closed or self.isolated or self.locked or not self.cloud:
+                raise ValueError("Enable cloud access first.")
+            result = {"connected": [], "failed": []}
+            if self.key_settings.choice() is not True or not self.credentials.name:
+                return result
+            if self._credential_busy:
+                raise ValueError("Complete the open credential request first.")
+            profile, epoch = self.profile_id, self._cloud_epoch
+            self._credential_busy = True
+
+        def current():
+            return (
+                not self.closed
+                and epoch == self._cloud_epoch
+                and profile == self.profile_id
+                and self.key_settings.choice() is True
+            )
+
+        try:
+            for provider in generation.CLOUD_HOSTS:
+                with self.lock:
+                    if not current():
+                        break
+                    if provider in self.keys:
+                        continue
+                    name = self.providers[provider]["name"]
+                    revision = self._key_revision[provider]
+                try:
+                    key = self.credentials.perform("load", profile, provider)
+                except KeyNotSaved:
+                    continue
+                except RuntimeError:
+                    # One damaged or refused entry must not hide the others.
+                    result["failed"].append(name)
+                    continue
+                with self.lock:
+                    # Cloud access may have been turned off, or this key replaced or
+                    # deleted, while the OS was asking the user to unlock its store.
+                    if not current():
+                        break
+                    if revision == self._key_revision[provider]:
+                        self._key({"provider": provider, "key": key})
+                        self._audit(name, "Saved key connected")
+                        result["connected"].append(name)
+            return result
+        finally:
+            with self.lock:
+                self._credential_busy = False
+
+    def _keep_keys(self, p):
+        keep = self.key_settings.save(p)["keep"]
+        self._audit("Aether", "Keep keys " + ("on" if keep else "off"))
+        return self._state()
+
     def _generate(self, p, *, comfy_desktop=False):
         provider = field(p, "provider")
         info = self.providers.get(provider)
@@ -277,12 +379,14 @@ class Workspace:
             raise ValueError("Choose a supported provider and format.")
         model = field(p, "model")
         limit = 32768
+        limits = None
         if mode in ("speech", "video"):
             limit = 4000
         elif provider == "diffusion":
             limit = 4096
         elif provider == "llama":
-            limit = 6000
+            limits = (self.hub.running() or {}).get("limits") or chat_limits.DEFAULT
+            limit = limits["prompt"]
         prompt = field(p, "prompt", limit)
         local = info["local"]
         feature = ""
@@ -331,7 +435,7 @@ class Workspace:
             if p.get("confirm") != provider:
                 raise ValueError("Confirm this cloud request before sending.")
             if provider not in self.keys:
-                raise ValueError("Add a session key in Privacy before continuing.")
+                raise ValueError("Add an API key in Privacy & keys before continuing.")
             if mode == "chat" and opts.get("effort", "default") != "default":
                 effort = opts.get("effort")
                 if not isinstance(effort, str) or effort not in info.get("effort", {}).get(
@@ -339,12 +443,17 @@ class Workspace:
                 ):
                     raise ValueError("Unsupported effort level. Choose Default for this model.")
                 request["options"]["effort"] = effort
+            # Reviewed turns use their own field. Local "history" never reaches a cloud call.
+            earlier = earlier_messages(p.get("earlier", []))
+            if earlier:
+                request["earlier"] = earlier
             feature = self.reviews.consume(p, request)
             key = self.keys[provider]
         elif provider == "llama":
             if not self.hub.running() or self.jobs.active("runtime"):
                 raise ValueError("Start a downloaded GGUF in Model library first.")
             key = self.hub.local_key()
+            request["limits"] = limits
         if local and mode == "chat":
             if p.get("structured") is True:
                 request["structured"] = True
@@ -469,7 +578,7 @@ class Workspace:
             raise ValueError("Wait for the local chat to finish.")
         ids = p.get("ids")
         strategy = field(p, "strategy")
-        prompt = field(p, "prompt", 6000)
+        prompt = field(p, "prompt", chat_limits.PROMPT)
         release = p.get("release", "")
         if not ids or p.get("confirm") != ids:
             raise ValueError("Confirm the local committee members before running them.")
@@ -482,12 +591,14 @@ class Workspace:
             or (structured is not True and structured != "meal")
         ):
             raise ValueError("Structured drafts require one local planner model.")
-        self.committee.validate(ids, strategy, release)
+        limits = self.committee.validate(ids, strategy, release)["limits"]
         if "memberPrompts" in p:
             prompts = p["memberPrompts"]
             if not isinstance(prompts, dict) or set(prompts) != set(ids):
                 raise ValueError("Review the prompt and role for each local member.")
-            prompt = {uid: field(prompts, uid, 6000) for uid in ids}
+            prompt = {uid: field(prompts, uid, limits[uid]["prompt"]) for uid in ids}
+        else:
+            field(p, "prompt", min(row["prompt"] for row in limits.values()))
 
         # Only a planner draft needs an output schema. Normal Committee
         # rounds and other writing tasks use free-form chat.
@@ -533,6 +644,15 @@ class Workspace:
         self._audit("llama.cpp", "Local model test")
         return {"id": job}
 
+    def _chat_limits(self, p):
+        if self.jobs.active("committee") or self.jobs.active("runtime"):
+            raise ValueError("Wait for the current model operation to finish.")
+        if set(p) != {"id", "context", "answer"}:
+            raise ValueError("Choose a context and answer length for one model.")
+        limits = self.hub.set_chat_limits(field(p, "id"), p["context"], p["answer"])
+        self._audit("Library", "Chat limits changed")
+        return limits
+
     def _market_news(self, p):
         from . import headlines
 
@@ -571,6 +691,72 @@ class Workspace:
         self._audit("Markets", "Public market data requested")
         return {"id": uid}
 
+    def _update(self, action, p):
+        updater = self.updater
+        if action == "update-state":
+            return {
+                **updater.state(),
+                "locked": self.locked,
+                "due": not self.locked and updater.due(),
+                "running": bool(self.jobs.active("update")),
+            }
+        if action == "update-auto":
+            if set(p) != {"enabled", "confirm"} or p["confirm"] is not True:
+                raise ValueError("Confirm the update setting first.")
+            updater.set_auto(flag(p, "enabled"))
+            return {}
+        if action == "update-check":
+            # A startup check carries no click. Trust only the saved choice.
+            scheduled = p == {"scheduled": True}
+            if not scheduled and p != {"confirm": True}:
+                raise ValueError("Confirm contacting GitHub first.")
+            if self.locked:
+                raise ValueError("External access is locked for this launch.")
+            if scheduled and not updater.due():
+                raise ValueError("No update check is due.")
+            uid = self.jobs.submit("update", "updates", updater.check)
+            self._audit("GitHub", "Update check requested")
+            return {"id": uid}
+        if self.jobs.active("update"):
+            raise ValueError("Wait for the current update step to finish.")
+        if action == "update-discard":
+            if p != {"confirm": True}:
+                raise ValueError("Confirm discarding the downloaded update.")
+            updater.discard()
+            return {}
+        package = updater.package(field(p, "version", 32))
+        if set(p) != {"version", "confirm"} or p["confirm"] is not True:
+            raise ValueError("Review the update first.")
+        if action == "update-download":
+            if self.locked:
+                raise ValueError("External access is locked for this launch.")
+            uid = self.jobs.submit(
+                "update",
+                "updates",
+                lambda report, cancelled: updater.download(package, report, cancelled),
+            )
+            self._audit("GitHub", "Update download requested")
+            return {"id": uid}
+        if action != "update-prepare":
+            raise ValueError("Unknown action.")
+        self._update_ready()
+        uid = self.jobs.submit(
+            "update", "", lambda report, cancelled: updater.prepare(package, report, cancelled)
+        )
+        return {"id": uid}
+
+    def _update_ready(self):
+        if any(not job.done for job in self.jobs.tasks.values()):
+            raise ValueError("Finish or stop current downloads, chats and renders first.")
+
+    def commit_update(self):
+        """Only the desktop calls this, immediately before it closes the window."""
+        with self.lock:
+            if self.closed:
+                raise ValueError("Session ended.")
+            self._update_ready()
+            self.updater.commit()
+
     def import_checkpoint(self, chosen: Path):
         """Only the desktop file picker supplies this path. Never accept a JS path."""
         with self.lock:
@@ -598,6 +784,8 @@ class Workspace:
             raise ValueError("Session ended.")
         if action == "credential":
             return self._credential(p)
+        if action == "credential-connect":
+            return self._connect_saved(p)
         # Bind this request to one endpoint. A later UI change cannot reroute an active job.
         comfy_desktop = False
         if "comfyDesktop" in p:
@@ -666,6 +854,10 @@ class Workspace:
             if p.get("confirm") is not True:
                 raise ValueError("Confirm deleting the saved instructions.")
             return self.instructions.reset()
+        if action == "menu":
+            return self.menu.read()
+        if action == "menu-save":
+            return self.menu.change(p)
         if action == "appearance":
             return {
                 "preferences": self.appearance.read(),
@@ -788,11 +980,14 @@ class Workspace:
                     self.planner.discard_health()
                 self.image_inputs.clear()
                 self.locked = True
+                self.jobs.revoke("updates")
                 return self._policy(
                     {"cloud": False, "downloads": False, "inbox": False, "markets": False}
                 )
             if action == "privacy":
                 return self._policy(p)
+            if action.startswith("update-"):
+                return self._update(action, p)
             if action == "cloud-feature":
                 if self.locked:
                     raise ValueError("External access is locked for this launch.")
@@ -816,6 +1011,8 @@ class Workspace:
                 return {}
             if action == "key":
                 return self._key(p)
+            if action == "key-keep":
+                return self._keep_keys(p)
             if action in ("cloud-model-add", "cloud-model-reset", "cloud-model-list"):
                 return self._models(action, p)
             if action == "chat-check":
@@ -881,6 +1078,8 @@ class Workspace:
                 return result
             if action in ("start", "stop", "remove"):
                 return self._runtime(action, p)
+            if action == "chat-limits":
+                return self._chat_limits(p)
             if action == "market-status":
                 uid = field(p, "id")
                 if self.jobs.get(uid).channel != "markets":

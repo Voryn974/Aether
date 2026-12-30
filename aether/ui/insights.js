@@ -1010,22 +1010,40 @@ function fingerprint(entry) {
   return JSON.stringify([entry.day, name, entry.type, entry.minutes, Math.round(km(entry) * 100)]);
 }
 
+// A completed session with the same numbers but another name or type was
+// probably edited after an earlier import. Rows with their own exact match
+// already account for theirs.
+function lookalike(row, existing, claimed) {
+  if (row.kind === "recovery" || !(row.minutes || row.distance)) return null;
+  const [day, name, type, ...numbers] = JSON.parse(fingerprint(row));
+  return existing.find((entry) => {
+    const key = fingerprint(entry);
+    const [otherDay, otherName, otherType, ...otherNumbers] = JSON.parse(key);
+    return (
+      !claimed.has(key) &&
+      day === otherDay &&
+      (name === otherName || type === otherType) &&
+      numbers.join() === otherNumbers.join()
+    );
+  });
+}
+
 async function duplicates(ctx, rows) {
   const dates = rows.map((r) => r.day).sort();
   const start = dates[0],
     end = dates.at(-1);
   if (end > shift(start, 369)) throw Error("Keep the file within a 370-day period.");
   const existing = await ctx.api("planner", { start, end, anchor: ctx.day });
-  const seen = new Set(
-    existing.entries
-      .filter((e) => e.kind === rows[0].kind && (e.kind === "recovery" || e.done))
-      .map(fingerprint),
+  const saved = existing.entries.filter(
+    (e) => e.kind === rows[0].kind && (e.kind === "recovery" || e.done),
   );
+  const seen = new Set(saved.map(fingerprint));
+  const claimed = new Set(rows.map(fingerprint));
   return rows.map((r) => {
     const key = fingerprint(r);
-    if (seen.has(key)) return true;
+    if (seen.has(key)) return { same: true };
     seen.add(key);
-    return false;
+    return { same: false, similar: lookalike(r, saved, claimed) };
   });
 }
 
@@ -1046,8 +1064,9 @@ function previewLine(r) {
 }
 
 async function review(ctx, kind, rows, source) {
-  const dupe = await duplicates(ctx, rows);
+  const found = await duplicates(ctx, rows);
   if (!source.isConnected) return;
+  const dupe = found.map((match) => match.same);
   const skipped = dupe.filter(Boolean).length;
   const format = formats[kind];
   const list = box("iv-preview");
@@ -1069,7 +1088,7 @@ async function review(ctx, kind, rows, source) {
     try {
       const check = await duplicates(ctx, items);
       if (!commit.closest("dialog[open]")) return;
-      if (check.some(Boolean))
+      if (check.some((match) => match.same))
         throw Error("A matching record was added. Close this review and select the file again.");
       await ctx.save(items);
       if (!commit.closest("dialog[open]")) return;
@@ -1090,7 +1109,8 @@ async function review(ctx, kind, rows, source) {
   });
   rows.forEach((entry, i) => {
     const check = input("", "", "checkbox");
-    check.checked = !dupe[i];
+    const { similar } = found[i];
+    check.checked = !dupe[i] && !similar;
     check.disabled = dupe[i];
     check.onchange = sync;
     checkboxes.push(check);
@@ -1098,6 +1118,13 @@ async function review(ctx, kind, rows, source) {
       "iv-detail",
       strong(entry.name || longDate(entry.day)),
       hint((entry.name ? longDate(entry.day) + " · " : "") + previewLine(entry)),
+      similar
+        ? hint(
+            "You may already have this as “" +
+              similar.name +
+              "”. Select it only if it was a separate session.",
+          )
+        : null,
     );
     const line = make("label", "iv-preview-row", check, info);
     if (dupe[i]) line.append(make("span", "chip", "Skipped"));
@@ -1107,7 +1134,7 @@ async function review(ctx, kind, rows, source) {
   const description =
     kind === "recovery"
       ? "Existing check-ins take priority. You can edit them in Recovery."
-      : "Matching completed workouts are skipped. Planned workouts stay unchanged.";
+      : "Matching completed workouts are skipped. Possible matches start unselected. Planned workouts stay unchanged.";
   modal(
     "Review " + format.label.toLowerCase(),
     stack(para(description), summary, list),

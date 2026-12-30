@@ -565,6 +565,11 @@ class LibraryTests(unittest.TestCase):
         self.assertFalse(spawn.call_args.kwargs["shell"])
         with self.assertRaisesRegex(RuntimeError, "Stop"):
             self.hub.remove(saved["id"])
+        # Ordinary chat keeps one managed model. A second start leaves it running.
+        with self.assertRaisesRegex(RuntimeError, "Stop the current chat model first"):
+            self.hub.start("f" * 64)
+        spawn.assert_called_once()
+        self.assertEqual(self.hub.running()["id"], saved["id"])
         self.hub.stop()
         spawn.return_value.terminate.assert_called_once()
         with self.assertRaises(RuntimeError):

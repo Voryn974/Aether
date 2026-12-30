@@ -14,15 +14,18 @@ import {
   input,
   select,
   field,
+  notice,
   section,
   editArea,
   toast,
   problem,
   modal,
   closeModal,
+  cutOffNotice,
 } from "./kit.js";
 import { icon } from "./icons.js";
-import { getMembers, planText, approveMembers, createRun, promptLimit } from "./members.js";
+import { getMembers, planText, approveMembers, createRun } from "./members.js";
+import { promptLimit } from "./chat-limits.js";
 import { releaseApprovals } from "./sharing.js";
 
 import { initBudget } from "./budget.js";
@@ -56,9 +59,12 @@ export function initCommittee(ctx) {
     question = "",
     asked = "",
     finalText = "",
+    finalCut = false,
+    summaryCut = false,
     chosen = "",
     mode = "auto",
     run = null,
+    lowMemory = null,
     busy = false;
   const selected = () => members.filter((m) => picks?.has(m.key));
   function clearSession() {
@@ -70,7 +76,7 @@ export function initCommittee(ctx) {
     blind = conceal = false;
     summary = analysisSource = "";
     run?.stop(true);
-    run = null;
+    run = lowMemory = null;
     busy = false;
     mode = "auto";
     picks = null;
@@ -256,14 +262,13 @@ export function initCommittee(ctx) {
       const targets = selected(),
         text = question.trim();
       // A round has just two prompt variants, even with many cloud members.
-      const sample = [targets.find((m) => m.local), targets.find((m) => !m.local)];
-      const over = sample.find(
-        (m) => m && ctx.prepare(text, "chat", !m.local).length > promptLimit(m.provider),
-      );
+      const smallest = targets.filter((m) => m.local).sort((a, b) => promptLimit(a) - promptLimit(b))[0];
+      const sample = [smallest, targets.find((m) => !m.local)];
+      const over = sample.find((m) => m && ctx.prepare(text, "chat", !m.local).length > promptLimit(m));
       lengthWarning.hidden = !over;
       lengthWarning.textContent = over
         ? "Shorten the question or custom instructions to fit " +
-          promptLimit(over.provider).toLocaleString() +
+          promptLimit(over).toLocaleString() +
           " characters."
         : "";
       runBtn.disabled = busy || !text || !targets.length || !!over;
@@ -436,6 +441,7 @@ export function initCommittee(ctx) {
         ),
       );
     }
+    if (lowMemory) content.append(lowMemory);
     const area = box("stack");
     content.append(area);
     page.replaceChildren(content);
@@ -506,6 +512,7 @@ export function initCommittee(ctx) {
           "check",
           () => {
             finalText = item.text;
+            finalCut = item.truncated;
             chosen = item.key;
             conceal = false;
             answers();
@@ -549,6 +556,7 @@ export function initCommittee(ctx) {
             item.text ? tool("Copy response", "copy", () => ctx.copy(item.text)) : null,
           ),
           text,
+          item.truncated ? cutOffNotice(conceal ? "" : m.provider) : null,
           item.text
             ? box(
                 "row wrap cm-card-actions",
@@ -590,6 +598,7 @@ export function initCommittee(ctx) {
               "Compared by " + analysisSource + ". Shared claims still need independent verification.",
             ),
             comparison,
+            summaryCut ? cutOffNotice() : null,
           ),
         );
       }
@@ -602,7 +611,9 @@ export function initCommittee(ctx) {
         const copy = btn("Copy", "copy", () => ctx.copy(final.value));
         const linked = ctx.linked("Committee answer", () => final.value, { node: final });
         const draft = btn("Use in chat", "arrow", () => ctx.useDraft(final.value), "primary");
-        const email = btn("Email draft", "mail", () => ctx.toEmailDraft(final.value));
+        const email = btn("Email draft", "mail", () =>
+          ctx.toEmailDraft(final.value, "Committee", !!finalCut),
+        );
         const note = ctx.saveNote
           ? btn("Save to Obsidian", "book", () => ctx.saveNote(final.value, "Committee answer"))
           : null;
@@ -620,6 +631,12 @@ export function initCommittee(ctx) {
           box(
             "card stack cm-result",
             field(chosen === "combined" ? "Refined answer" : "Chosen answer", final),
+            finalCut
+              ? cutOffNotice(
+                  "",
+                  "The model’s reply was cut off at the length limit. Complete this answer before you use it.",
+                )
+              : null,
             box("row wrap", hint("Editable · Session only"), spacer(), linked, email, note, copy, draft),
           ),
         );
@@ -667,7 +684,7 @@ export function initCommittee(ctx) {
     );
     const update = () => {
       const m = chosenModel();
-      const max = promptLimit(m.provider);
+      const max = promptLimit(m);
       const prompt = ctx.prepare(editor.value.trim(), "chat", !m.local);
       const size = prompt.length;
       estimate.replaceChildren(budget.preview([{ member: m, prompt }], false).node);
@@ -710,6 +727,34 @@ export function initCommittee(ctx) {
       choice.focus();
     }
     present();
+  }
+
+  // Shown in the page instead of a dialog, so the choice survives navigation
+  // and never competes with another review.
+  function offerQueue(resolve) {
+    const decide = (accepted) => {
+      lowMemory?.remove();
+      lowMemory = null;
+      resolve(accepted);
+      page.querySelector("#cm-stop")?.focus();
+    };
+    const queue = btn("Run one at a time", "chip", () => decide(true), "primary");
+    queue.id = "cm-queue";
+    const skip = btn("Skip downloaded models", null, () => decide(false));
+    skip.id = "cm-queue-skip";
+    lowMemory = box(
+      "card stack cm-low",
+      notice(
+        "There is no longer enough free memory to run these models together. Run them one at a time instead? Your question stays the same.",
+        "chip",
+        "warn",
+      ),
+      box("row wrap", queue, skip),
+    );
+    lowMemory.setAttribute("role", "alert");
+    page.querySelector(".cm-compose")?.after(lowMemory);
+    if (ctx.active() === "committee") lowMemory.scrollIntoView({ block: "nearest" });
+    else toast("Committee needs a choice before the downloaded models can run.");
   }
 
   async function launch(targets, prompt, action = "first", back = null, prompts = null, roles = null) {
@@ -774,11 +819,12 @@ export function initCommittee(ctx) {
         cards = conceal ? blindOrder(next.slice()) : next;
         asked = prompt;
         chosen = finalText = summary = analysisSource = "";
+        finalCut = summaryCut = false;
       } else if (action === "second" || action === "debate") {
         cards.push(...next);
       }
       cards.forEach((card, index) => (card.number = index + 1));
-      run = createRun(ctx);
+      run = createRun(ctx, { queueInstead: offerQueue });
       draw();
       await run.execute(
         request,
@@ -788,19 +834,23 @@ export function initCommittee(ctx) {
             if (res.error || !res.text) return toast(res.error || "No text returned.");
             if (action === "analysis") {
               summary = res.text;
+              summaryCut = res.truncated === true;
               analysisSource = m.title;
             } else {
               chosen = "combined";
               finalText = res.text;
+              finalCut = res.truncated === true;
             }
           } else {
             const item = next.find((c) => c.m.key === m.key);
             item.text = res.text;
+            item.truncated = res.truncated === true;
             item.include = !!item.text;
             item.error = res.error || (!item.text ? "No text returned." : "");
             if (item.node && !conceal) {
               item.node.textContent = item.text || item.error;
               item.node.className = item.error ? "bad" : "cm-answer";
+              if (item.truncated) item.node.after(cutOffNotice(m.provider));
             }
           }
         },
@@ -822,7 +872,7 @@ export function initCommittee(ctx) {
       if (mine === generation) {
         if (run?.stopped)
           for (const item of cards) if (!item.text && !item.error) item.error = "Stopped.";
-        run = null;
+        run = lowMemory = null;
         busy = false;
         draw();
         if (!approved && valid()) back?.();

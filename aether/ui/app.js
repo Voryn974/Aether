@@ -1,3 +1,4 @@
+import { initUpdates } from "./updates.js";
 import { api } from "./desktop-api.js";
 import { profiles } from "./profiles.js";
 import { transcripts } from "./transcripts.js";
@@ -8,7 +9,15 @@ import { initLinkedActions } from "./linked-actions.js";
 import { fillDraft } from "./linked-plan.js";
 import { initLibraryHealth } from "./library-health.js";
 import { initTips } from "./tips.js";
-import { answerSource, chatModels, modelMark, modelStack, sourceLabel } from "./chat-models.js";
+import {
+  answerSource,
+  bindChatRow,
+  modelMark,
+  refreshChatRows,
+  replySummary,
+  sourceLabel,
+} from "./chat-models.js";
+import { approvedQuestion, earlierMessages } from "./chat-context.js";
 import { initQuickAccess } from "./quick-access.js";
 import { draftTitle } from "./quick-search.js";
 import { initActivity } from "./activity.js";
@@ -23,13 +32,13 @@ import {
   savedProgress,
 } from "./library-sets.js";
 import { checkpointProblem, familyLabel } from "./studio-families.js";
-import { promptLimit } from "./members.js";
+import { historyRoom, limitLabel, promptLimit } from "./chat-limits.js";
 import { initInstructions } from "./instructions.js";
 import { initProjects } from "./projects.js";
 import { makeEffort } from "./effort.js";
 import { cloudOptions } from "./cloud-options.js";
 import { releaseApprovals, reviewCloud } from "./sharing.js";
-import { cloudFeatures, deviceKeys, requestMonitor } from "./privacy.js";
+import { cloudFeatures, deviceKeys, permissionButton, requestMonitor } from "./privacy.js";
 import {
   $,
   make,
@@ -50,6 +59,7 @@ import {
   group,
   section,
   notice,
+  cutOffNotice,
   toast,
   problem,
   modal,
@@ -58,6 +68,7 @@ import {
 } from "./kit.js";
 import { initUsage } from "./usage.js";
 import { initAppearance } from "./appearance.js";
+import { initMenu } from "./menu.js";
 
 import { icon } from "./icons.js";
 import { drawOrb } from "./orb.js";
@@ -127,7 +138,7 @@ function track(body, result, control, started) {
   const measured = result?.usage;
   const estimate = (text) => Math.ceil((text || "").length / 4);
   const incoming =
-    estimate(body.prompt) + (body.history || []).reduce((sum, v) => sum + estimate(v.content), 0);
+    estimate(body.prompt) + (body.history || body.earlier || []).reduce((sum, v) => sum + estimate(v.content), 0);
   const model = String(body.label || labelModel(body) || "")
     .split("/")
     .pop()
@@ -171,7 +182,11 @@ let screen = document.getElementById("rail") ? "today" : "chat",
   library = null,
   selection = [],
   context = true,
-  attachment = null;
+  // Off for every chat until the user turns it on beside the message box.
+  cloudContext = false,
+  attachment = null,
+  readingAttachment = null,
+  reviewingChat = false;
 let chats = [],
   current = null,
   discoveries = {};
@@ -229,9 +244,9 @@ async function getInbox() {
   inbox ??= initInbox({ ...toolsFor("inbox"), root: $("inbox"), getVault });
   return inbox;
 }
-async function toEmailDraft(text, origin) {
+async function toEmailDraft(text, origin, cutOff) {
   const module = await getInbox();
-  return module.receiveDraft(text, origin);
+  return module.receiveDraft(text, origin, cutOff);
 }
 async function getVault() {
   const { initVault } = await import("./vault.js");
@@ -393,6 +408,7 @@ const projects = initProjects({
   studio: (text) => linked.studio(text),
   disableHistory() {
     context = false;
+    cloudContext = false;
     sync();
   },
   applyModel(target) {
@@ -434,8 +450,10 @@ const pages = {
   library: "Model library",
   privacy: "Privacy & keys",
 };
+const menu = initMenu({ api, pages });
 function sync() {
   document.body.dataset.page = screen;
+  document.querySelector("main").setAttribute("aria-label", pages[screen]);
   document.body.dataset.workspace = Object.hasOwn(plannerPages, screen) ? "planner" : "ai";
   $("scope").textContent = scope();
   if (!state.inbox) inbox?.endConnections();
@@ -458,17 +476,19 @@ function sync() {
   );
   $("compare").classList.toggle("on", selection.length > 1);
   $("note").textContent = selectedCloud().length
-    ? "Review the full prompt and any custom instructions before sending to the cloud."
+    ? cloudContext
+      ? "Review the full prompt and each earlier message before sending to the cloud."
+      : "Review the full prompt and any custom instructions before sending to the cloud."
     : transcripts.enabled
       ? "Completed chats are saved in this encrypted profile."
       : "Aether keeps chats in memory for this session.";
-  $("context").disabled = selection.length > 0 && selectedCloud().length === selection.length;
-  $("context").setAttribute("aria-pressed", String(context && !$("context").disabled));
-  $("context").lastChild.textContent = $("context").disabled
-    ? "Prompt only"
-    : context
-      ? "Session context"
-      : "No context";
+  $("context").hidden = selection.length > 0 && selectedCloud().length === selection.length;
+  $("context").setAttribute("aria-pressed", String(context));
+  $("context").lastChild.textContent = context ? "Session context" : "No local context";
+  if (!selectedCloud().length) cloudContext = false;
+  $("cloud-context").hidden = !selectedCloud().length;
+  $("cloud-context").setAttribute("aria-pressed", String(cloudContext));
+  $("cloud-context").lastChild.textContent = cloudContext ? "Cloud context on" : "Cloud context off";
   $("attach").disabled = selectedCloud().length > 0;
   for (const n of document.querySelectorAll("[data-screen]")) {
     const active = n.dataset.screen === screen;
@@ -478,10 +498,16 @@ function sync() {
   }
   tips.update();
 }
+let nextRead = 0;
+let appliedRead = 0;
 async function refresh() {
   const ticket = epoch;
+  const read = ++nextRead;
   const next = await api("state");
-  if (!clearing && ticket === epoch) updateState(next);
+  // Only a newer successful read may supersede a reply still in flight.
+  if (clearing || ticket !== epoch || read <= appliedRead) return;
+  appliedRead = read;
+  updateState(next);
 }
 function updateState(next) {
   Object.assign(state, next);
@@ -496,6 +522,7 @@ function updateState(next) {
         provider(t.provider)?.modes.chat?.includes(t.model),
   );
   sync();
+  syncPermissions();
 }
 async function hardware() {
   const ticket = epoch;
@@ -511,6 +538,7 @@ async function hardware() {
 function showScreen(name, keepSource = false) {
   if (screen === "agents" && name !== screen) activity.detach();
   screen = name;
+  if (name !== "chat") $("reply-status").textContent = "";
   if (name !== "privacy") $("privacyPage").replaceChildren();
   if (name !== "projects" && !keepSource) $("projects").replaceChildren();
   for (const x of document.querySelectorAll(".screen"))
@@ -603,15 +631,27 @@ $("expand").onclick = () => {
   $("collapse").focus();
 };
 if (innerWidth < 960) document.body.classList.add("collapsed");
+function editionLabel() {
+  const edition = state.full ? "Aether Full" : "Aether Base";
+  return [edition, state.version, state.releaseStage].filter(Boolean).join(" · ");
+}
+
+const updates = initUpdates({
+  api,
+  copy,
+  label: editionLabel,
+  close: closeModal,
+  changes: () => showChanges(),
+  closingNotice: () => profiles.closingNotice(),
+  isProtected: () => profiles.protected,
+});
+
 async function showChanges() {
   const feed = box("stack release-feed", hint("Reading release notes…"));
   modal(
     "What’s new",
     stack(
-      row(
-        chip("Aether " + (state.full ? "Full" : "Base") + " · " + state.version),
-        hint("Included with this version"),
-      ),
+      chip(editionLabel()),
       feed,
     ),
     [btn("Getting started", "back", guide), btn("Done", null, closeModal, "primary")],
@@ -642,9 +682,10 @@ function guide() {
     "Getting started",
     stack(
       row(
-        heading("Aether " + (state.full ? "Full" : "Base") + " · " + state.version),
+        heading(editionLabel()),
         spacer(),
         btn("What’s new", "book", showChanges, "subtle"),
+        btn("Updates", "download", updates.open, "subtle"),
       ),
       planner && heading("Plan your day"),
       planner &&
@@ -909,7 +950,6 @@ function sessions() {
   if (clearing) return;
   if (!chats.length) s.append(hint("No conversations yet"));
   for (const chat of chats) {
-    const models = chatModels(chat.turns);
     const item = box("session-entry" + (chat === current ? " current" : ""));
     const open = btn(null, null, () => switchChat(chat), "session-open");
     open.setAttribute("aria-current", chat === current ? "true" : "false");
@@ -941,6 +981,7 @@ function sessions() {
       if (wasCurrent) {
         resetPrompt();
         current = null;
+        cloudContext = false;
       }
       projects.chatDeleted(wasCurrent);
       renderChat();
@@ -949,14 +990,18 @@ function sessions() {
         (rows[Math.min(restoreIndex, rows.length - 1)] || $("new")).focus();
       }
     };
-    open.append(projects.chatLabel(chat));
-    open.title = [chat.name, chat.project && projects.titleFor(chat.project), ...models.map(sourceLabel)]
-      .filter(Boolean)
-      .join("\n");
-    item.append(open);
-    if (models.length) item.append(modelStack(models, () => showChatModels(chat, models)));
-    else if (chat.turns.length) open.prepend(icon(chat.pending.length ? "clock" : "chat", 16));
-    item.append(projects.moveButton(chat), del);
+    item.append(open, projects.moveButton(chat), del);
+    bindChatRow(item, chat, showChatModels, (models, details) => {
+      open.title = [chat.name, chat.project && projects.titleFor(chat.project), ...models.map(sourceLabel)]
+        .filter(Boolean)
+        .join("\n");
+      open.replaceChildren(projects.chatLabel(chat));
+      if (details) {
+        if (!details.parentNode) open.after(details);
+      } else if (chat.turns.length) {
+        open.prepend(icon(chat.pending.length ? "clock" : "chat", 16));
+      }
+    });
     s.append(item);
   }
 }
@@ -968,9 +1013,21 @@ function renderChat() {
   $("chat").classList.toggle("talking", hasTurns);
   $("messages").replaceChildren(...(current?.turns.map((turn) => turnNode(turn, current)) || []));
   $("messages").scrollTop = $("messages").scrollHeight;
-  $("send").replaceChildren(icon(current?.pending.length ? "stop" : "send", 21));
-  $("send").title = current?.pending.length ? "Stop replies" : "Send message (Enter)";
-  $("send").setAttribute("aria-label", current?.pending.length ? "Stop replies" : "Send message");
+  updateSend();
+}
+function updateSend(summary = "") {
+  const pending = current?.pending.length || 0;
+  const button = $("send");
+  const label = pending ? "Stop replies" : "Send message";
+  button.disabled = !pending && !!(readingAttachment || reviewingChat);
+  button.replaceChildren(icon(pending ? "stop" : "send", 21));
+  button.title = pending ? label : "Send message (Enter)";
+  button.setAttribute("aria-label", label);
+  const status = $("reply-status");
+  const next = pending
+    ? (pending === 1 ? "Waiting for a reply." : "Waiting for replies.")
+    : readingAttachment ? "Reading attachment." : summary;
+  if (status.textContent !== next) status.textContent = next;
 }
 function updateDraftTitle() {
   if (!current || current.turns.length || current.draft) return;
@@ -993,24 +1050,31 @@ function updateDraftTitle() {
   }
 }
 function removeAttachment() {
+  const loading = readingAttachment;
+  readingAttachment = null;
   attachment = null;
   $("attached").replaceChildren();
   $("attached").hidden = true;
   $("textfile").value = "";
   updateDraftTitle();
+  if (loading) updateSend();
 }
 function resetPrompt() {
   $("prompt").value = "";
   $("prompt").style.height = "";
   removeAttachment();
 }
-function showAttachment(file) {
-  attachment = file;
+function showAttachment(file, reading = false) {
+  // Replacing a file immediately retires the old contents. The pending file
+  // cannot be sent, saved with another draft or picked up by voice chat.
+  readingAttachment = reading ? file : null;
+  attachment = reading ? null : file;
+  updateSend();
   updateDraftTitle();
   $("attached").hidden = false;
   $("attached").replaceChildren(
     icon("file", 16),
-    make("span", "truncate", file.name),
+    make("span", "truncate", reading ? "Reading " + file.name + "…" : file.name),
     tool("Remove file", "close", removeAttachment),
   );
 }
@@ -1034,6 +1098,7 @@ function switchChat(next, project = next?.project || "") {
   }
   resetPrompt();
   current = next;
+  cloudContext = false;
   projects.selectProject(project);
   if (current?.draft) {
     $("prompt").value = current.draft.text;
@@ -1066,9 +1131,15 @@ $("textfile").onchange = async (e) => {
     removeAttachment();
     return toast("Choose a text, CSV, JSON or Markdown file up to 24 KiB.");
   }
-  const contents = await file.text();
-  if (e.target.files[0] !== file) return;
-  showAttachment({ text: contents, name: file.name });
+  showAttachment(file, true);
+  try {
+    const contents = await file.text();
+    if (readingAttachment === file) showAttachment({ text: contents, name: file.name });
+  } catch {
+    if (readingAttachment !== file) return;
+    removeAttachment();
+    toast("Could not read the file. Choose it again before sending.");
+  }
 };
 $("context").onclick = () => {
   context = !context;
@@ -1076,7 +1147,16 @@ $("context").onclick = () => {
   toast(
     context
       ? "Local models receive recent turns from this chat."
-      : "Earlier chat turns will be omitted.",
+      : "Local models receive only the new prompt.",
+  );
+};
+$("cloud-context").onclick = () => {
+  cloudContext = !cloudContext;
+  sync();
+  toast(
+    cloudContext
+      ? "Each cloud model can receive its own earlier turns from this chat. You review them before every send."
+      : "Cloud models receive only the new prompt.",
   );
 };
 $("prompt").oninput = () => {
@@ -1099,19 +1179,12 @@ function authorize(targets, prompt, mode, feature, voice, review) {
   return reviewCloud(workspaceTools, targets, prompt, mode, feature, voice, review);
 }
 function history(chat, t, length) {
-  if (!context || !local(t.provider)) return [];
-  const items = [];
-  let remaining = t.provider === "llama" ? Math.min(3800, 6000 - length) : 40000;
-  for (const turn of chat.turns.slice(-6).reverse()) {
-    const a = turn.answers.find(
-      (x) => x.target.provider === t.provider && x.target.identity === t.identity && x.text,
-    );
-    if (!a) continue;
-    remaining -= turn.prompt.length + a.text.length;
-    if (remaining < 0) break;
-    items.unshift({ role: "user", content: turn.prompt }, { role: "assistant", content: a.text });
-  }
-  return items;
+  if (!context) return [];
+  return earlierMessages(
+    chat.turns,
+    t,
+    t.provider === "llama" ? { limit: historyRoom(state.running?.limits, length) } : {},
+  );
 }
 function answerFrame(answer, count, out) {
   const model = box(
@@ -1126,6 +1199,13 @@ function answerFrame(answer, count, out) {
 function completeAnswer(answer, count, { head, panel }, out, chat) {
   const response = prose(answer.text);
   out.replaceWith(response);
+  if (answer.truncated)
+    response.after(
+      cutOffNotice(
+        answer.source.provider,
+        "This reply was cut off at the length limit and is incomplete. Ask for a shorter answer or split your question into parts.",
+      ),
+    );
   if (count > 1)
     panel.append(
       make("span", "answer-host", answer.source.name + (answer.source.local ? " · Local" : " · Cloud")),
@@ -1173,7 +1253,7 @@ function voiceContext() {
       : "",
     pending: !!current?.pending.length,
     moving: projects.isMoving(current),
-    draft: !!($("prompt").value || attachment || projects.hasReferences()),
+    draft: !!($("prompt").value || attachment || readingAttachment || projects.hasReferences()),
   };
 }
 async function send(spoken = null) {
@@ -1216,9 +1296,11 @@ async function send(spoken = null) {
     return toast(
       "Shorten the message, references, attachment or instructions to fit 32,768 characters.",
     );
-  if (selection.some((t, i) => prompts[i].length > promptLimit(t.provider)))
+  if (selection.some((t, i) => prompts[i].length > promptLimit(t, state.running)))
     return toast(
-      "Shorten the message, references or instructions to fit 6,000 characters for the downloaded model.",
+      "Shorten the message, references or instructions to fit " +
+        promptLimit({ provider: "llama" }, state.running).toLocaleString() +
+        " characters for the downloaded model, or start it with a longer context.",
     );
   const targets = selection.map((t) => ({
     ...t,
@@ -1231,9 +1313,18 @@ async function send(spoken = null) {
     const conversation = current,
       projectContext = projects.getContextVersion(),
       session = epoch;
-    $("send").disabled = true;
+    reviewingChat = true;
+    updateSend();
     try {
-      approvals = await authorize(targets, prompts[firstCloud], "chat", "chat");
+      // The review shows and approves this copy. The request below sends the same one.
+      const reviewed = cloudContext
+        ? targets.map((t) =>
+            local(t.provider)
+              ? t
+              : { ...t, earlier: earlierMessages(conversation?.turns || [], t, { cloud: true }) },
+          )
+        : targets;
+      approvals = await authorize(reviewed, prompts[firstCloud], "chat", "chat");
       if (!approvals) return;
       if (
         session !== epoch ||
@@ -1241,13 +1332,16 @@ async function send(spoken = null) {
         projects.isMoving(conversation) ||
         projectContext !== projects.getContextVersion() ||
         screen !== "chat" ||
+        attachment ||
+        readingAttachment ||
         $("prompt").value.trim() !== text
       ) {
         await releaseApprovals(workspaceTools, approvals);
         return;
       }
     } finally {
-      $("send").disabled = false;
+      reviewingChat = false;
+      updateSend();
     }
   }
   if (!current) {
@@ -1258,7 +1352,9 @@ async function send(spoken = null) {
   if (!chat.turns.length) chat.name = text.slice(0, 65);
   const answers = box("answers" + (targets.length > 1 ? " multi" : ""));
   const record = spoken ? null : transcripts.recorder(chat, text);
-  let remaining = targets.length;
+  let remaining = targets.length,
+    failed = 0,
+    stopped = 0;
   const turn = {
     question: text,
     prompt,
@@ -1282,6 +1378,8 @@ async function send(spoken = null) {
       out = box("waiting", "Thinking…");
     const { head, panel } = answerFrame(answer, targets.length, out);
     answers.append(panel);
+    const approval = local(target.provider) ? null : approvals.shift();
+    if (approval) answer.approved = approvedQuestion(prompt, prompts[index], approval.prompt);
     chat.pending.push(control);
     turn.answers.push(answer);
     reply = job(
@@ -1290,8 +1388,7 @@ async function send(spoken = null) {
         ...target,
         mode: "chat",
         prompt: prompts[index],
-        ...(!local(target.provider) ? approvals.shift() : {}),
-        history: history(chat, target, prompts[index].length),
+        ...(approval || { history: history(chat, target, prompts[index].length) }),
         confirm: target.provider,
       },
       control,
@@ -1308,17 +1405,19 @@ async function send(spoken = null) {
       },
     )
       .then((result) => {
-        if (spoken && control.stop) throw Error("Voice chat stopped.");
+        if (control.stop) throw Error("Reply stopped.");
         answer.text = result.text;
+        answer.truncated = control.truncated = result.truncated === true;
         completeAnswer(answer, targets.length, { head, panel }, out, chat);
         return control.stop ? null : answer.text;
       })
       .catch((e) => {
+        if (!control.stop) failed++;
         out.replaceWith(box("bad", control.stop ? "Stopped." : e.message));
         head.append(
           tool("Edit prompt", "refresh", async () => {
             if (
-              ($("prompt").value || attachment) &&
+              ($("prompt").value || attachment || readingAttachment) &&
               !(await confirmAction(
                 "Replace the unsent draft?",
                 para("This restores the previous prompt and removes the current attachment."),
@@ -1335,13 +1434,18 @@ async function send(spoken = null) {
       })
       .finally(() => {
         chat.pending = chat.pending.filter((c) => c !== control);
-        if (--remaining === 0 && chats.includes(chat)) record?.(turn.answers);
-        if (current === chat) {
-          const scroll = $("messages").scrollTop;
-          renderChat();
-          $("messages").scrollTop = scroll;
-        } else if (chats.includes(chat)) sessions();
-        if (chats.includes(chat)) projects.refreshChats();
+        if (control.stop) stopped++;
+        remaining--;
+        if (!chats.includes(chat)) return;
+        if (remaining === 0) {
+          record?.(turn.answers);
+          const truncated = turn.answers.filter((a) => a.truncated).length;
+          if (current === chat)
+            updateSend(screen === "chat" ? replySummary(targets.length, failed, stopped, truncated) : "");
+        }
+        // Streaming and completion already updated the answer in place. A
+        // full repaint would interrupt focus, scrolling and text selection.
+        refreshChatRows(chat);
       });
   }
   chat.turns.push(turn);
@@ -1373,6 +1477,7 @@ function clearMemory() {
   usage.clearSession();
   chats = [];
   current = null;
+  cloudContext = false;
   selection = [];
   studio.clearSession();
   libraryHealth.clearSession();
@@ -1391,23 +1496,70 @@ function clearMemory() {
 async function policy(changes) {
   const ticket = epoch;
   if (clearing) throw Error("Wait for the session to clear.");
-  const result = await api("privacy", changes);
+  try {
+    await api("privacy", changes);
+  } finally {
+    // An older reply can arrive after another change or a session lock.
+    // Read the current policy, including when delivery of the reply failed.
+    if (!clearing && ticket === epoch) await refresh();
+  }
   if (clearing || ticket !== epoch) throw Error("The session changed. Review permissions again.");
-  Object.assign(state, result);
-  if (!state.cloud) selection = selection.filter((t) => local(t.provider));
-  sync();
+  // An OS unlock prompt can stay open for a while. Never hold the switch for it.
+  if (changes.cloud) connectSavedKeys().catch(problem);
 }
+
+// The OS store handles one request at a time and can wait on its own prompt.
+let storeTurn = Promise.resolve();
+function useStore(run) {
+  const result = storeTurn.then(run);
+  storeTurn = result.catch(() => {});
+  return result;
+}
+const keepsKeys = () => !!state.credentialStore && state.keepKeys;
+// The desktop checks the switch again when this reaches the store.
+const keepKey = (id) =>
+  useStore(() => api("credential", { provider: id, operation: "keep", confirm: "keep:" + id }));
+
+async function connectSavedKeys() {
+  if (!keepsKeys()) return;
+  const ticket = epoch;
+  const { connected, failed } = await useStore(() =>
+    !clearing && ticket === epoch && state.cloud && keepsKeys()
+      ? api("credential-connect")
+      : { connected: [], failed: [] },
+  );
+  if (clearing || ticket !== epoch) return;
+  await refresh();
+  for (const update of keyFields.values()) update();
+  if (failed.length)
+    toast(
+      "Could not load the saved key for " +
+        failed.join(", ") +
+        ". Open its " +
+        state.credentialStore +
+        " entry to try again.",
+    );
+  else if (connected.length) toast("Saved keys connected: " + connected.join(", "));
+}
+
+function setPermission(sw) {
+  const enabled = state[sw.dataset.permission];
+  sw.classList.toggle("enabled", enabled);
+  sw.setAttribute("aria-checked", String(enabled));
+  sw.disabled = state.locked;
+}
+
 function permission(name, description, key) {
-  const sw = btn(
+  const sw = permissionButton(
     "",
-    null,
     async () => {
       const enable = !state[key];
       if (
         enable &&
         !(await confirmAction(
           "Enable " + name.toLowerCase() + "?",
-          stack(
+          box(
+            "stack permission-review",
             para(description),
             hint("This applies to the current session. You can switch it off here at any time."),
           ),
@@ -1415,17 +1567,18 @@ function permission(name, description, key) {
         ))
       )
         return;
+      if (!sw.isConnected || state.locked || state[key] === enable) return;
       await policy({ [key]: enable });
-      showPrivacy();
     },
-    "switch" + (state[key] ? " enabled" : ""),
+    "switch",
   );
+  sw.dataset.permission = key;
   sw.setAttribute("role", "switch");
   sw.setAttribute("aria-label", name);
-  sw.setAttribute("aria-checked", String(state[key]));
-  sw.disabled = state.locked;
+  setPermission(sw);
   return row(box("grow", heading(name), para(description)), sw);
 }
+
 async function clearSession() {
   if (clearing || screen !== "privacy") return;
   const status = para("Clearing this session…");
@@ -1480,6 +1633,181 @@ async function showPrivacy() {
   if (!clearing && ticket === epoch) drawPrivacy();
 }
 
+// Lets a late reply from the OS store update the mounted fields in place.
+const keyFields = new Map();
+
+function providerFields({ id, name }) {
+  const fields = box("stack");
+  const key = input("", "", "password");
+  key.autocomplete = "new-password";
+  key.maxLength = 2048;
+  key.disabled = !state.cloud;
+  key.setAttribute("aria-label", name + " API key");
+
+  // Each provider owns its own controls. Never rebuild another provider's
+  // password field or move focus out of a different open section.
+  async function refreshKey() {
+    await refresh();
+    if (fields.isConnected) update();
+  }
+  async function save(clear) {
+    if (!clear && !key.value.trim()) return toast("Enter an API key first.");
+    const value = clear ? "" : key.value.trim();
+    key.value = "";
+    try {
+      await api("key", { provider: id, key: value });
+    } finally {
+      await refreshKey();
+    }
+    let result = clear ? "Key removed" : "Key connected for this session";
+    if (!clear && keepsKeys())
+      try {
+        await keepKey(id);
+        result = "Key saved in " + state.credentialStore;
+      } catch (error) {
+        result =
+          "Key connected for this session only. " +
+          error.message +
+          " Any key saved earlier is unchanged.";
+      }
+    if (fields.isConnected && !$("dialog").open) toast(result);
+  }
+  const submit = permissionButton("", () => save(false));
+  submit.disabled = !state.cloud;
+  key.onkeydown = (event) => {
+    if (event.key === "Enter" && !event.repeat) submit.click();
+  };
+  // A kept key would come back, so removing it also deletes the saved copy.
+  const remove = permissionButton(
+    "",
+    () => (keepsKeys() ? stored.querySelector("#device-delete-" + id).click() : save(true)),
+    "icon",
+    "trash",
+  );
+  const line = box("keyrow", box("row", icon("key", 16), name), key, submit);
+  fields.append(line);
+  const stored = deviceKeys(workspaceTools, { id, name }, refreshKey, useStore);
+  if (stored) fields.append(stored);
+
+  let models;
+  function update() {
+    const saved = state.keys.includes(id);
+    remove.title = keepsKeys() ? "Delete saved key" : "Remove session key";
+    remove.setAttribute("aria-label", remove.title);
+    key.placeholder = saved ? "Key added" : "Paste an API key";
+    submit.textContent = saved ? "Replace" : "Add key";
+    if (saved && !remove.parentElement) line.append(remove);
+    if (!saved && remove.parentElement) {
+      if (remove === document.activeElement || models?.panel.contains(document.activeElement)) key.focus();
+      remove.remove();
+    }
+    if (stored) stored.querySelector("#device-save-" + id).disabled = !saved || !state.cloud;
+    const current = provider(id);
+    if (saved && current.modes.chat) {
+      if (!models) {
+        models = cloudOptions(workspaceTools, current);
+        fields.append(models.panel);
+      } else models.refreshList();
+    } else {
+      models?.panel.remove();
+      models = null;
+    }
+  }
+  update();
+  keyFields.set(id, () => fields.isConnected && update());
+  return fields;
+}
+
+function keepKeysControl() {
+  const detail = hint("");
+  const sw = permissionButton(
+    "",
+    async () => {
+      const keep = !state.keepKeys;
+      try {
+        await api("key-keep", { keep });
+      } finally {
+        await refresh();
+        update();
+        for (const change of keyFields.values()) change();
+      }
+      // Keys entered while this was off are connected but not saved yet.
+      let failure;
+      if (keep)
+        for (const id of [...state.keys]) {
+          if (!keepsKeys()) return;
+          await keepKey(id).catch((error) => (failure ??= error));
+        }
+      if (failure && keepsKeys()) throw failure;
+    },
+    "switch",
+  );
+  sw.id = "keep-keys";
+  sw.setAttribute("role", "switch");
+  sw.setAttribute("aria-label", "Keep keys on this device");
+  function update() {
+    sw.classList.toggle("enabled", state.keepKeys);
+    sw.setAttribute("aria-checked", String(state.keepKeys));
+    detail.textContent = state.keepKeys
+      ? "Add key saves the key in " +
+        state.credentialStore +
+        " until you delete it. Saved keys reconnect whenever you turn on Cloud APIs, including after a restart or an update."
+      : "New keys last for this session only. Keys already saved stay in " +
+        state.credentialStore +
+        " until you delete them below. Turning this on saves the connected keys and replaces any different saved copy.";
+    if (state.keepKeysUnreadable)
+      detail.textContent =
+        "Aether could not read your saved choice, so it is not saving or reconnecting keys. To choose again, close Aether and delete cloud-keys.json from the .aether folder in your home folder. This switch will then be on until you turn it off.";
+  }
+  update();
+  return row(box("grow", heading("Keep keys on this device"), detail), sw);
+}
+
+function providerKeys() {
+  const keys = box(
+    "card stack",
+    heading("Provider keys"),
+    state.credentialStore
+      ? keepKeysControl()
+      : hint(
+          "No supported OS credential store detected. Aether never writes keys to a file, so keys are available for this session only.",
+        ),
+    hint(
+      "Cloud APIs turn off and keys disconnect after 30 minutes without interaction. Inbox and vault refreshes do not extend access.",
+    ),
+  );
+  for (const p of state.providers) if (!p.local) keys.append(providerFields(p));
+  keys.id = "provider-keys";
+  keys.dataset.cloud = String(state.cloud);
+  return keys;
+}
+
+function permissionSummary() {
+  const external = state.cloud || state.downloads || state.inbox || state.markets;
+  const summary = chip(scope(), external ? "warn" : "good");
+  summary.id = "permission-scope";
+  return summary;
+}
+
+function sessionEntries() {
+  const entries = box("stack");
+  for (const event of state.events)
+    entries.append(row(hint(event.time), box("grow", event.where), hint(event.event)));
+  entries.id = "session-entries";
+  return entries;
+}
+
+function syncPermissions() {
+  const summary = $("permission-scope");
+  if (!summary || screen !== "privacy" || clearing) return;
+  for (const sw of $("privacyPage").querySelectorAll("[data-permission]")) setPermission(sw);
+  summary.replaceWith(permissionSummary());
+  $("session-entries").replaceWith(sessionEntries());
+  // Unrelated permissions must not discard a partially entered key.
+  const keys = $("provider-keys");
+  if (keys.dataset.cloud !== String(state.cloud)) keys.replaceWith(providerKeys());
+}
+
 function drawPrivacy() {
   let boundary = state.isolated
     ? "Linux network isolation is active. This process and its new children can use private loopback only."
@@ -1490,7 +1818,7 @@ function drawPrivacy() {
     "card stack",
     permission(
       "Cloud APIs",
-      "Allow requests you approve to OpenAI, Claude or Gemini. Market desk also offers approval for one round. Turning this off forgets session keys.",
+      "Allow requests you approve to OpenAI, Claude or Gemini. Market desk also offers approval for one round. Turning this off disconnects your keys. Keys you keep on this device reconnect when you turn it on.",
       "cloud",
     ),
     make("hr"),
@@ -1534,55 +1862,12 @@ function drawPrivacy() {
         }),
       ),
     );
-  const keys = box(
-    "card stack",
-    heading("Provider keys"),
-    hint(
-      "Add key connects for this session only. External permissions and session keys expire after 30 minutes without interaction. Inbox and vault refreshes do not extend access.",
-    ),
-    hint(
-      state.credentialStore
-        ? "Use the optional OS store below a provider to remember its key. Saved keys are never loaded automatically."
-        : "No supported OS credential store detected. Keys are available for this session only.",
-    ),
+  const sessionActivity = make(
+    "details",
+    "card",
+    make("summary", "", "Session activity"),
+    sessionEntries(),
   );
-  for (const p of state.providers.filter((candidate) => !candidate.local)) {
-    const saved = state.keys.includes(p.id);
-    const key = input(saved ? "Key added for this session" : "Paste an API key", "", "password");
-    key.autocomplete = "new-password";
-    key.maxLength = 2048;
-    key.disabled = !state.cloud;
-    key.setAttribute("aria-label", p.name + " API key");
-    const save = async (clear) => {
-      if (!clear && !key.value.trim()) return toast("Enter an API key first.");
-      const value = clear ? "" : key.value.trim();
-      key.value = "";
-      await api("key", { provider: p.id, key: value });
-      await showPrivacy();
-      toast(clear ? "Key removed" : "Key stored for this session");
-    };
-    key.onkeydown = (e) => {
-      if (e.key === "Enter") save(false);
-    };
-    const b = btn(saved ? "Replace" : "Add key", null, () => save(false));
-    b.disabled = !state.cloud;
-    keys.append(
-      box(
-        "keyrow",
-        box("row", icon("key", 16), p.name),
-        key,
-        b,
-        saved ? tool("Remove session key", "trash", () => save(true)) : null,
-      ),
-    );
-    const stored = deviceKeys(workspaceTools, p, showPrivacy);
-    if (stored) keys.append(stored);
-    if (saved && p.modes.chat) keys.append(cloudOptions(workspaceTools, p, showPrivacy));
-  }
-  const entries = box("stack");
-  for (const event of state.events)
-    entries.append(row(hint(event.time), box("grow", event.where), hint(event.event)));
-  const sessionActivity = make("details", "card", make("summary", "", "Session activity"), entries);
   const clear = btn(
     "Clear session",
     "trash",
@@ -1616,31 +1901,41 @@ function drawPrivacy() {
       section(
         "Privacy & keys",
         "Control what can leave your device.",
-        chip(scope(), state.cloud || state.downloads || state.inbox || state.markets ? "warn" : "good"),
+        permissionSummary(),
       ),
       notice(boundary, "shield"),
       controls,
       cloudFeatures(workspaceTools),
-      keys,
+      providerKeys(),
       requestMonitor(workspaceTools),
+      box(
+        "card stack",
+        heading("Aether updates"),
+        para(
+          "Aether contacts GitHub for updates only when you ask, or once a day if you turn that on.",
+        ),
+        row(btn("Updates", "download", updates.open)),
+      ),
       sessionActivity,
       planner &&
         box(
           "card stack",
           heading("Planner data"),
           para(
-            "Your calendar, nutrition log, meal plans, workouts, journal, goals, habits and focus history stay in a local database. They survive Clear session. Appearance is saved separately.",
+            profiles.protected
+              ? "This protected profile keeps its own encrypted planner. Clear session leaves its records in place."
+              : "Standard keeps its planner in a local database. Clear session leaves its records in place.",
           ),
           row(
-            hint("This removes all planner history on this device."),
-            btn("Erase planner", "trash", planner.erase, "danger"),
+            hint("Erasing this planner leaves other workspaces and existing backups unchanged."),
+            btn("Erase planner", "trash", () => planner.erase(profiles.protected), "danger"),
           ),
         ),
       box(
         "card stack",
         heading("Saved on this device"),
         para(
-          "Appearance, saved Committee groups, custom instructions and the paper journal survive Clear session. Manage or delete each in its tab. External runtimes may retain their own history.",
+          "Appearance, saved Committee groups, custom instructions and the paper journal survive Clear session. Manage or delete each in its tab. Your customized menu also stays. External runtimes may retain their own history.",
         ),
       ),
       row(hint("Clear session also disconnects Inbox and Obsidian."), clear),
@@ -1649,7 +1944,7 @@ function drawPrivacy() {
   return clear;
 }
 async function start() {
-  await Promise.all([refresh(), appearance.load(), instructions.load(), projects.load()]);
+  await Promise.all([refresh(), appearance.load(), menu.load(), instructions.load(), projects.load()]);
   chats = await profiles.init(sync, () => go("projects"));
   renderChat();
   if (state.full) {
@@ -1668,6 +1963,7 @@ async function start() {
   } catch {
     $("memory").textContent = "Hardware unavailable";
   }
+  updates.startup();
 }
 
 // Model library. Browsing the built-in catalog does not perform a network lookup.
@@ -1762,13 +2058,15 @@ function meter(ctrl) {
   };
   return outer;
 }
-async function libraryOp(action, data, destination = "browse") {
+async function libraryOp(action, data, destination = "browse", prepare = null) {
   if (transfer || libraryHealth.busy()) return toast("Wait for the current operation first.");
   const session = epoch,
     ctrl = { download: action === "download" };
   transfer = ctrl;
   drawLibrary();
   try {
+    await prepare?.();
+    if (session !== epoch || ctrl.stop) return;
     const answer = await jobsFor("library")(action, data, ctrl, (res) => ctrl.update?.(res));
     if (session !== epoch) return;
     if (action === "checkpoint-import") {
@@ -1994,6 +2292,7 @@ function fileCard(item, installed = false, plan = null) {
     details(item),
   );
   const footer = box("row wrap", chip(format(item.size)), chip(item.category), spacer());
+  if (installed && item.limits) footer.prepend(chip(limitLabel(item.limits)));
   if (item.source === "local") footer.append(chip("Local import"));
   if (installed) {
     card.dataset.model = item.id;
@@ -2012,6 +2311,9 @@ function fileCard(item, installed = false, plan = null) {
     else {
       footer.append(tool("Remove file", "trash", () => libraryHealth.remove(item)));
       if (item.category === "gguf") {
+        footer.append(
+          tool("Context and answer length", "sliders", () => libraryHealth.limitsDialog(item)),
+        );
         const launch = btn(
           "Start & test",
           "play",
@@ -2019,12 +2321,13 @@ function fileCard(item, installed = false, plan = null) {
             if (state.running) return toast("Stop your current model before starting another.");
             if (!library.hardware.llama_server)
               return toast("Install llama-server on PATH or use a desktop build with the runtime.");
+            const limits = libraryHealth.limitFields(item);
             if (
               await confirmAction(
                 "Start local model?",
                 stack(
                   heading(item.file),
-                  para(item.fit.reason),
+                  limits.node,
                   hint(
                     "Aether will recheck the file, load it with llama.cpp and run a one-token test. Only load models from trusted publishers.",
                   ),
@@ -2032,7 +2335,7 @@ function fileCard(item, installed = false, plan = null) {
                 "Start & test",
               )
             )
-              libraryOp("start", { id: item.id, confirm: item.id });
+              libraryOp("start", { id: item.id, confirm: item.id }, "browse", limits.save);
           },
           "primary",
         );
@@ -2472,6 +2775,7 @@ const quick = initQuickAccess({
   filename: () => attachment?.name,
   inbox: () => inbox,
   vault: () => vault,
+  customizeMenu: menu.open,
   hideTips: () => tips.show(false, false),
 });
 
@@ -2547,7 +2851,7 @@ window.addEventListener("aether-expired", async () => {
   // The review button must never turn an expired grant back on from an old plan.
   if (
     $("dialog").matches(
-      "dialog[open].mr-review, dialog[open]:has(.sharing-review), dialog[open]:has(.os-key-review)",
+      "dialog[open].mr-review, dialog[open]:has(.sharing-review, .os-key-review, .permission-review)",
     )
   )
     closeModal();

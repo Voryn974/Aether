@@ -6,7 +6,14 @@ import unittest
 from pathlib import Path
 
 from aether.genio import GenerationError
-from aether.image_family import MAX_HEADER, assess, checkpoint_family, from_metadata, inspect_file
+from aether.image_family import (
+    MAX_HEADER,
+    assess,
+    assess_decoder,
+    checkpoint_family,
+    from_metadata,
+    inspect_file,
+)
 from aether.models import _artifacts
 
 
@@ -175,6 +182,30 @@ class FamilyTests(unittest.TestCase):
 
 
 class HubAdapterTests(unittest.TestCase):
+    def test_known_decoder_mismatches_block_and_unknown_decoders_stay_usable(self):
+        for base, decoder in (
+            ("sd15", "sd15"),
+            ("sd2", "sd15"),
+            ("sdxl", "sdxl"),
+            ("sdxl-refiner", "sdxl"),
+            ("sd15", "unknown"),
+            ("unknown", "sdxl"),
+        ):
+            with self.subTest(base=base, decoder=decoder):
+                assess_decoder(base, decoder)
+        for base, decoder in (
+            ("sd15", "sdxl"),
+            ("sd2", "sdxl"),
+            ("sdxl", "sd15"),
+            ("sdxl", "flux1"),
+            ("sd15", "conflict"),
+        ):
+            with (
+                self.subTest(base=base, decoder=decoder),
+                self.assertRaisesRegex(GenerationError, "Incompatible VAE|Conflicting"),
+            ):
+                assess_decoder(base, decoder)
+
     def test_single_explicit_adapter_not_mixed_repository(self):
         def item(filename):
             return {"rfilename": filename, "size": 128, "lfs": {"size": 128, "sha256": "a" * 64}}

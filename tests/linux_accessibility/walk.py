@@ -4,13 +4,17 @@ import os
 import subprocess
 import time
 from pathlib import Path
+from unittest.mock import patch
 
+from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 
-from tests.accessibility_smoke import focus
+from aether import generation
+from tests.accessibility_smoke import enter, focus, focused, key
 from tests.agent_projects_smoke import AGENTS, EDITOR
+from tests.agents_smoke import select_provider
 from tests.appearance_smoke import assistant
-from tests.desktop_case import desktop_case
+from tests.desktop_case import desktop_case, hold_reply
 from tests.instructions_smoke import choose
 
 
@@ -59,6 +63,27 @@ def agent_note(ui):
     ui.click("#act-note-save")
 
 
+def finish_agent_draft(ui):
+    planner = "button[aria-label='Open Planner in My workspace']"
+    ui.click(planner)
+    select_provider(ui, "ollama")
+    ui.by_text("Scan local models")
+    ui.wait("document.querySelector('#dialogbody .effort-slider')?.disabled")
+    ui.click("#dialogactions .primary")
+    # Reopen this role while the renderer still sees the task as running.
+    with hold_reply(ui, "status") as pending:
+        ui.click("#ag-generate")
+        ui.wait_event(pending)
+        ui.click("#ag-activity")
+        ui.click(planner)
+        focused(ui, "#ag-task")
+    ui.wait("document.querySelector('#ag-reply')")
+    verify("Task", "Read draft", "Save to project · draft")
+    focus(ui, "#ag-generate")
+    key(ui, Qt.Key_Backtab, Qt.ShiftModifier)
+    verify("Read draft")
+
+
 def move(ui):
     ui.click("#sidebar [data-screen=projects]")
     ui.by_text("Riverside")
@@ -67,7 +92,6 @@ def move(ui):
     ui.by_text("New project chat")
     ui.wait("document.querySelector('#project-context').textContent.includes('Riverside')")
     # Switching conversations parks the unsent draft in the sidebar.
-    # No model or provider is required for this walkthrough.
     ui.write("#prompt", "An unsent message")
     ui.click("#new")
     ui.click("#sessions .session-open")
@@ -84,6 +108,22 @@ def move(ui):
     ui.wait("!document.querySelector('#dialog').open")
     verify(label)
     assert ui.js("document.querySelector('#prompt').value") == "An unsent message"
+
+
+def chat_panes(ui):
+    ui.click("#new")
+    ui.click("#topmodel")
+    enter(ui, "[data-picker=ollama-scan]")
+    focused(ui, "[data-picker=ollama-model]")
+    ui.click("#dialogactions .primary")
+    ui.write("#prompt", "Suggest a route.")
+    ui.click("#send")
+    ui.wait("document.querySelector('#reply-status').textContent === 'Reply ready.'")
+    focus(ui, "#prompt")
+    key(ui, Qt.Key_F6, Qt.ShiftModifier)
+    verify("Conversation", "Copy response")
+    key(ui, Qt.Key_F6)
+    verify("Message Aether")
 
 
 def main():
@@ -112,9 +152,18 @@ def main():
             ],
             check=True,
         )
-    with desktop_case(isolated=True) as ui:
+    with (
+        patch.object(generation, "discover", return_value=["synthetic"]),
+        patch.object(generation, "generate", return_value={"text": "Follow the river."}),
+        desktop_case(isolated=True) as ui,
+    ):
+        ui.window.activateWindow()
+        ui.window.setFocus()
         agent_note(ui)
+        finish_agent_draft(ui)
         move(ui)
+        chat_panes(ui)
+        assert not ui.app.dispatch("request-monitor", {})["requests"]
 
 
 if __name__ == "__main__":

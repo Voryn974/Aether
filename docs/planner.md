@@ -19,6 +19,7 @@ If there are open events, **Brief with AI** can help plan the day. Its request s
 Choose the date above the greeting or use the date strip below the dashboard. **Back to today** returns to the current date. The selected date anchors the quick entry box. Try these individually.
 
 - `Call the dentist tomorrow at 10am and walk at 6pm` opens proposed calendar entries. Review each date, name and time.
+- `Gym every Monday at 6pm` or `Take vitamins every day at 8am` opens a repeating event. Check the first date and set the number of occurrences before saving. Quick entry asks you to change other patterns, such as `every weekday` or `every month`.
 - `6 oz of chicken breast` opens a [local nutrient estimate](nutrition.md). Check the preparation and serving size before logging.
 - `12 fl oz water` opens a water entry. The water card also has buttons for common amounts. Use Nutrition to review the daily log and adjust the displayed unit and goal.
 
@@ -28,7 +29,7 @@ Choose the date above the greeting or use the date strip below the dashboard. **
 
 - **Calendar** shows the selected month, planned meals, tasks, workouts and daily log indicators. Select a day to see its agenda or open the matching day in another tool. Use **New event** and choose a one-time, daily or weekly schedule. Repeating entries are individual saved occurrences. Review the dates before adding them.
 - **Habits** tracks a daily habit from its chosen start date. Check individual days and inspect streaks. A future date cannot be marked complete.
-- **Focus** offers 25, 50 and 90 minute timers and a custom duration. Pause, resume or cancel an active timer. A completed timer creates a focus record. Keep the desktop running until it finishes.
+- **Focus** offers 25, 50 and 90 minute timers and a custom duration. Pause, resume or cancel an active timer. A completed timer creates a focus record. Keep the desktop running until it finishes. A profile lock does not stop the timer. If it finishes while the profile is locked, the session is recorded on the day it ended when you unlock.
 - From an opened Inbox message or an Obsidian note, choose the calendar action for an editable event draft. Check the subject, date, time and any copied text before saving. The calendar uses local dates and times. It has no remote calendar connection or background notification service.
 
 ### Review overlapping events
@@ -48,4 +49,4 @@ These tools organize self-reported information. Nutrition calculations are estim
 
 ## Storage
 
-Standard uses the local database `~/.aether/planner.sqlite3`. A [protected profile](profiles.md) keeps its own encrypted planner. Protect your device account and backups with disk encryption. Closing the app and clearing the AI session leave saved planner records intact. **Erase planner** in **Privacy & keys** removes the current planner records, including meal preferences and pantry stock, and resets goals and the Today layout. Exported files and copies in other apps remain separate. See [Security and privacy](../SECURITY.md).
+Standard uses the local database `~/.aether/planner.sqlite3`. A [protected profile](profiles.md) keeps its own encrypted planner. Protect your device account and backups with disk encryption. Closing the app and clearing the AI session leave saved planner records intact. **Erase planner** in **Privacy & keys** removes the current planner records, including meal preferences and pantry stock, and resets goals and the Today layout. The confirmation names the workspace that will change. Erasing the planner in a protected copy leaves Standard untouched. Erasing Standard leaves protected copies untouched. Neither action changes older backups, exported files or copies in other apps. See [Security and privacy](../SECURITY.md).

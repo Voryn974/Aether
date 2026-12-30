@@ -46,6 +46,7 @@
     <!-- full:end -->
     <link rel="stylesheet" href="tips.css" />
     <link rel="stylesheet" href="quick-access.css" />
+    <link rel="stylesheet" href="menu.css" />
     <link rel="stylesheet" href="theme.css" />
     <link rel="stylesheet" href="profiles.css" />
     <script src="boot.js" type="module"></script>
@@ -59,7 +60,7 @@
       <button class="rail-brand" data-screen="today" aria-label="Aether home" title="Aether home">
         <img src="mark.svg" width="34" height="34" alt="" />
       </button>
-      <nav aria-label="Planner">
+      <nav aria-label="Planner" data-menu="daily" data-menu-label="Daily pages">
         <button data-screen="today" data-icon="sun" class="active">Today</button>
         <button data-screen="calendar" data-icon="calendar">Calendar</button>
         <button data-screen="food" data-icon="utensils">Nutrition</button>
@@ -70,11 +71,17 @@
         <button data-screen="habits" data-icon="habit">Habits</button>
         <button data-screen="focus" data-icon="focus">Focus</button>
       </nav>
-      <nav aria-label="AI workspace">
+      <nav aria-label="AI workspace" data-menu="tools" data-menu-label="AI shortcuts">
         <button data-screen="chat" data-icon="bubble">Assistant</button>
         <button data-screen="committee" data-icon="committee">Committee</button>
         <button data-screen="studio" data-icon="shapes">Create</button>
         <button data-screen="library" data-icon="cube">Models</button>
+        <button data-screen="projects" data-icon="folder" hidden>Projects</button>
+        <button data-screen="agents" data-icon="agents" hidden>Agents</button>
+        <button data-screen="inbox" data-icon="mail" hidden>Inbox</button>
+        <button data-screen="vault" data-icon="crystal" hidden>Obsidian</button>
+        <button data-screen="market" data-icon="trend" hidden>Market</button>
+        <button data-screen="usage" data-icon="chart" hidden>Usage</button>
       </nav>
       <div class="spacer"></div>
       <button id="rail-profiles" data-icon="lock" aria-haspopup="dialog">Profiles</button>
@@ -87,11 +94,29 @@
       >
         Appearance
       </button>
+      <button
+        data-customize-menu
+        data-icon="menu"
+        aria-haspopup="dialog"
+        aria-label="Customize menu"
+        title="Customize menu"
+      >
+        Menu
+      </button>
     </aside>
     <!-- full:end -->
     <aside id="sidebar" aria-label="Workspace">
       <div class="brand">
         <img src="mark.svg" alt="" width="36" height="36" />Aether<button
+          id="customize-menu"
+          class="icon"
+          aria-label="Customize menu"
+          aria-haspopup="dialog"
+          title="Customize menu"
+          data-customize-menu
+          data-icon="menu"
+        ></button
+        ><button
           id="collapse"
           class="icon"
           aria-label="Collapse sidebar"
@@ -115,7 +140,7 @@
           data-icon="folder"
         ></button>
       </div>
-      <nav aria-label="Assistant tools">
+      <nav aria-label="Assistant tools" data-menu="assistant" data-menu-label="Assistant sidebar">
         <button data-screen="chat" data-icon="bubble" class="active">Assistant</button>
         <button data-screen="projects" data-icon="folder">Projects</button>
         <button data-screen="committee" data-icon="committee">Committee</button>
@@ -211,7 +236,7 @@
           <span data-icon="shield"></span><span id="scope">Local only</span>
         </button>
       </header>
-      <main>
+      <main tabindex="-1">
         <section id="committee" class="screen scroll" hidden></section>
         <section id="projects" class="screen scroll" hidden></section>
         <section id="inbox" class="screen scroll" hidden></section>
@@ -235,7 +260,8 @@
             <div id="aura"><canvas id="orb" aria-hidden="true"></canvas></div>
             <h1>How can I help?</h1>
           </div>
-          <div id="messages" aria-live="polite" hidden></div>
+          <div id="messages" tabindex="-1" role="region" aria-label="Conversation" hidden></div>
+          <div id="reply-status" role="status" aria-atomic="true"></div>
           <div id="chatfoot">
             <div id="composer">
               <div id="project-context" aria-live="polite" hidden></div>
@@ -280,6 +306,16 @@
                   title="Local conversation context"
                 >
                   Session context
+                </button>
+                <button
+                  id="cloud-context"
+                  class="context"
+                  data-icon="cloud"
+                  title="Send earlier turns to cloud models after review"
+                  aria-pressed="false"
+                  hidden
+                >
+                  Cloud context off
                 </button>
                 <div class="spacer"></div>
                 <button

@@ -109,14 +109,24 @@ def test_rules(ui):
     ui.click("#privacy")
     ui.click("#cloud-options-openai summary")
     ui.write("#cloud-id-openai", "gpt-example")
+    ui.js("document.querySelector('#cloud-id-openai').focus()")
     ui.by_text("Add model")
     ui.wait("document.querySelector('#cloud-options-openai option[value=\"gpt-example\"]')")
+    assert ui.js("document.activeElement.id === 'cloud-id-openai'")
+    assert ui.js("document.getElementById('cloud-options-openai').open")
     with patch.object(generation, "cloud_models", return_value=["gpt-second"]) as catalog:
+        ui.write("#cloud-id-openai", "unsubmitted-model")
         ui.by_text("Refresh from provider")
         assert not catalog.called
+        ui.click("#dialogactions .secondary")
+        assert not catalog.called
+        assert ui.js("document.activeElement.id === 'cloud-id-openai'")
+        ui.by_text("Refresh from provider")
         ui.by_text("Refresh list")
         ui.wait("document.querySelector('#cloud-options-openai option[value=\"gpt-second\"]')")
         assert catalog.call_count == 1
+        assert ui.js("document.activeElement.id === 'cloud-id-openai'")
+        assert ui.js("document.activeElement.value === 'unsubmitted-model'")
 
     with (
         patch.object(generation, "generate", side_effect=generate),

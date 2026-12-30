@@ -181,6 +181,41 @@ def exercise(ui):
     save()
     assert [r["day"] for r in records("event")] == [tomorrow, tomorrow]
 
+    # A repeat phrase keeps its title and saves every reviewed date.
+    quick("Swim every day at 6am")
+    dialog("Review event")
+    assert js("document.querySelector('.event-form input').value") == "Swim"
+    write("#dialogbody [type=number]", "3")
+    save()
+    entries = ui.app.planner.read(today, (day + timedelta(days=9)).isoformat())["entries"]
+    assert sorted(e["day"] for e in entries if e.get("name") == "Swim") == [
+        (day + timedelta(days=n)).isoformat() for n in range(3)
+    ]
+    undo()
+    quick("Standup every weekday at 9am")
+    wait("document.querySelector('#toast')?.textContent.includes('every Monday')")
+    assert not js("document.querySelector('#dialog').open")
+    assert js("document.querySelector('#day-entry').value") == "Standup every weekday at 9am"
+
+    # Filling in a food out of order must not move the cursor back to its name.
+    js(
+        "{const el=document.querySelector('#day-entry');el.value='';el.dispatchEvent(new Event('input'))}"
+    )
+    ui.by_text("Log food")
+    ui.by_text("Manual entry")
+    dialog("Review food")
+    js("document.querySelector('[data-nutrient=kcal]').focus()")
+    write("[data-nutrient=kcal]", "300")
+    js(
+        "document.querySelector('[data-nutrient=kcal]')"
+        ".dispatchEvent(new Event('change',{bubbles:true}))"
+    )
+    assert js("document.activeElement.dataset.nutrient") == "kcal"
+    assert js("document.querySelector('#dialogbody').innerText.includes('Calories 300 kcal')")
+    click("#confirm-food")
+    assert js("document.querySelector('#dialog').open")
+    close()
+
     # A new habit, a running timer and the Meal plan shortcut on Today.
     ui.by_text("New habit")
     write("#dialogbody input", "Read a chapter")
@@ -322,6 +357,19 @@ def exercise(ui):
         assert not js("document.querySelector('#dialog').open")
         click("#privacy")
         wait("document.querySelector('#privacyPage .switch')")
+        assert "Standard keeps its planner" in js(
+            "document.querySelector('#privacyPage').innerText"
+        )
+        before = records("food")
+        assert before
+        ui.by_text("Erase planner")
+        dialog("Erase planner data?")
+        details = js("document.querySelector('#dialogbody').innerText")
+        assert "Standard only" in details and "Protected profiles stay unchanged" in details
+        assert "Backups" in details
+        click("#dialogactions .secondary")
+        wait("!document.querySelector('#dialog').open")
+        assert records("food") == before
         dashboard()
         click(".energy-block .tiny-add")
         wait("document.querySelector('#food-text')")
@@ -348,6 +396,31 @@ def exercise(ui):
         close()
         assert simulate.call_count == 2
         assert len(records("food")) == 1
+    # A user can open Today while the worker is still clearing the database.
+    # Load the old habit first and confirm it disappears without a second visit.
+    erasing, finish = threading.Event(), threading.Event()
+
+    def delayed_erase(action, payload):
+        if action == "planner-clear":
+            erasing.set()
+            assert finish.wait(15)
+        return dispatch(action, payload)
+
+    click("#privacy")
+    with patch.object(ui.app, "dispatch", delayed_erase):
+        ui.by_text("Erase planner")
+        dialog("Erase planner data?")
+        try:
+            click("#dialogactions .danger")
+            ui.wait_event(erasing)
+            dashboard()
+            wait("document.querySelector('.habit-block')?.innerText.includes('Read a chapter')")
+        finally:
+            finish.set()
+        wait("document.querySelector('#toast').textContent === 'Planner data erased.'")
+        assert js("!!document.querySelector('.habit-block')")
+        assert not js("document.querySelector('.habit-block').innerText.includes('Read a chapter')")
+        assert not records("food") and not records("water")
     print("Planner smoke passed")
 
 

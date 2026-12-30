@@ -35,7 +35,7 @@ Project defaults, account connections, stored provider keys, provider permission
 
 Chat transfer requires a protected profile with **Profiles → Save new Assistant conversations** enabled at each end. Enabling it later cannot recover earlier unsaved turns. Session-only conversations, drafts, attachment contents and unsaved turns in an otherwise saved conversation stay out. Select a conversation to include all of its available saved turns.
 
-The destination keeps the original turn dates. A shorter retention period can omit older turns from the review. Aether shows the number omitted. With saving off, no chats can be selected. Reopen the file after changing this setting. Imported replies retain their model labels for reference and are excluded from automatic model context.
+The destination keeps the original turn dates. A shorter retention period can omit older turns from the review. Aether shows the number omitted. With saving off, no chats can be selected. Reopen the file after changing this setting. Imported replies retain their model labels for reference and are excluded from automatic model context. A reply that was cut off at a length limit carries a short note at the end of its text. Aether turns the note back into the notice when you import the chat. Older versions open the file and show the note as text.
 
 ## If a transfer stops
 

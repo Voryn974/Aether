@@ -2,6 +2,88 @@
 
 This file tracks user-visible changes and known issues. Both editions include each change unless a section names an edition. In the app, open **Getting started → What’s new** to read the notes for your installation.
 
+## 1.0.0 · Release candidate 2
+
+### Before installing
+
+- These changes are under review on the 1.0 release branch. The published prerelease is **v1.0.0-rc.1**. Choose **0.7.0** for the stable version. Back up each workspace before testing an upgrade.
+
+### Added
+
+- Your AI provider keys now stay on this device until you delete them. Adding a key in **Privacy & keys** saves it in Windows Credential Manager, macOS Keychain or Linux Secret Service, and Aether reconnects it when you turn on Cloud APIs. Keys saved in earlier versions reconnect too. Aether still starts with Cloud APIs off and asks before every request. Turn off **Keep keys on this device** for keys that last one session. Inbox credentials still stay in memory only. See [Privacy & keys](docs/privacy.md#keep-keys-on-this-device).
+- **Getting started → Updates** finds, downloads and verifies a newer version of your edition. Windows Setup and the Linux portable folder then open the new version for you. On a Mac you drag the app to Applications, and the Debian package needs one terminal command. Aether contacts GitHub only when you ask, or once a day if you turn that on. See [updates](docs/updates.md).
+- In Model library, choose **Context and answer length** for a downloaded chat model. Pick a context of up to 32,768 tokens where the model supports it, and answers of up to 4,096. The defaults stay at 2,048 and 512. Memory estimates, prompt limits, chat history, Committee and the chat speed check follow your choice.
+- Getting started and the command-line version now identify the exact candidate. Windows Setup shows the prerelease version in Installed apps.
+- In Assistant, **Cloud context** lets a cloud model follow up on its own earlier replies in the open chat. It is off by default. When you turn it on, the review shows every earlier message in full before you approve each send. It also works in chats reopened from saved history, except for questions you edited during a cloud review. See [Privacy & keys](docs/privacy.md#earlier-messages-in-assistant).
+- Both candidate and stable release checklists include the downloadable changelog in the SHA-256 list and the GitHub build attestation.
+- In Assistant, a notice marks a reply that a model cut off at its length limit. It covers OpenAI, Claude, Gemini, llama.cpp, Ollama and LM Studio, and stays with chats saved in a protected profile. If a model reaches the limit before writing any answer, the error says so.
+- Committee, Agents, Inbox, Obsidian, Market desk and Voice show the same notice. Copied or saved Market desk replies and reports say which replies were cut off. Project transfers carry the notice in a form earlier versions can still open.
+- Choose **Customize menu** beside the Aether name to pick which pages the menu shows and drag them into the order you want. Arrow buttons do the same from the keyboard. The choice is saved for each profile, and hidden pages still open from Search.
+<!-- full:start -->
+- In Full, briefings and Journal answers show the notice. If a meal plan or another drafted list is cut off, Aether explains why it could not be used and returns you to the request.
+- In Full, customize the narrow daily menu and the Assistant sidebar separately. You can add Projects, Agents, Inbox, Obsidian, Market desk and Usage to the daily menu. Its standard buttons now all fit on shorter windows.
+<!-- full:end -->
+
+### Fixed
+
+- On Windows, a model download could finish and then be rejected as changed, even though every byte was right. Reading Obsidian notes and importing models used the same faulty comparison. They now compare details Windows reports consistently and still check the contents.
+- In Create studio, a VAE from a different model family is now blocked before rendering, on this device and in ComfyUI. SD and SDXL decoders share the same layout, so a wrong one used to load and could ruin the image without an error. Your prompt and settings stay in place. A VAE whose family is not stated is labeled Unknown and stays usable.
+- If Aether is forced to close while it installs a finished download, the file returns to **Paused downloads** the next time you open the library. Choose **Verify and install** to check it without downloading it again. Before, the model was missing from the library and could not be downloaded again.
+- The managed chat server no longer keeps copies of earlier prompts in RAM. They could use up to 8 GiB beyond the memory estimate.
+- If free memory drops after you approve a Committee round, Aether now asks whether to run the downloaded models one at a time. The round previously ended with an error on each of those models.
+- In Inbox, a suggestion that arrives while you type no longer moves the cursor out of your draft. A refresh also keeps a message whose reply is still being written, so the suggestion is not lost.
+- A saved chat that this version cannot read, such as one from an unknown provider, no longer stops its protected profile from opening. The chat’s data stays in the profile, and **Profiles** shows how many chats are affected.
+- An interrupted restore or a failed write could leave a profile in the picker that would not open, and its name could not be reused. A failed backup could leave an incomplete file behind. A profile now appears only once it is complete, and a failed backup removes its partial file.
+- If the disk is full, unlocking a profile now says to check free space. It used to say the profile was open in another window.
+- **Clear paper journal** removes only the entries you reviewed. If another Aether window adds, closes or deletes a paper trade while the dialog is open, nothing is cleared, the list refreshes and Aether asks again. Two windows saving at the same moment also no longer overwrite each other’s entries.
+<!-- full:start -->
+- In Full, a quick entry such as “Gym every Monday at 6pm” now opens a repeating event with the right title. It used to propose a single event named “Gym every”. Phrases the calendar cannot save, such as “every weekday”, now ask for a change.
+- In Full, a focus timer now survives a profile lock. The automatic lock used to erase it after 15 minutes without input, before any preset timer could finish. A timer that ends behind the lock is recorded when you unlock.
+- In Full, filling in a manual food entry no longer moves the cursor back to an empty food name.
+- In Workouts, the confirmation for a saved progression appears right away. It could previously arrive late and replace a warning in the next plan you opened.
+- In Full, correcting the date or servings of a logged meal keeps the calories and nutrients you logged, even if you later changed its meal plan. Previously, saving the correction replaced them with the plan’s new values. Choose **Use the meal plan’s current values** when you want the update.
+- In Full, transferring a workout again after renaming it or changing its activity type now shows a possible match to review. It was previously offered as a new workout, for both encrypted phone transfers and CSV files.
+<!-- full:end -->
+- In Assistant, choosing a replacement attachment immediately retires the previous file. Sending waits for the new file to finish loading. A failed or canceled read leaves the message editable.
+- In Market desk, text you redacted in a review stays redacted when you change the research team, close and reopen the review, retry or stop. The original question or excerpts could previously return and be sent to the new provider after a fresh approval. The chart discussion now lets you redact the question and notes once for all roles, and a redaction made in one role’s exact preview carries over to the next.
+
+### Known issues
+
+- Windows Setup is unsigned. macOS uses ad-hoc signing and lacks Apple notarization. See the verification guide for remaining device checks.
+- Closing Aether while it writes a backup can leave an incomplete `.aether` file. **Check backup** rejects it. Save the backup again under a new name.
+
+## 1.0.0 · Release candidate 1
+
+### Before installing
+
+- **v1.0.0-rc.1 · 2026-12-30** is the first 1.0 prerelease. Choose **0.7.0** for the stable version.
+- Save a backup of each protected profile. Close Aether and copy your Standard workspace to a private location before upgrading.
+- Choose Base or Full for your computer from the prerelease assets. Compare the installer’s SHA-256 checksum with the list for this tag. The downloads also include a copy of this changelog.
+- Debian packages use version `1.0.0~rc.1` so APT will recognize stable `1.0.0` as an upgrade.
+
+### Added
+
+- Press **F6** or **Shift+F6** to move between visible panes. In Assistant, jump from the message box to the conversation and back. A brief announcement reports reply status without reading the prompt or answer aloud.
+- In Agents, choose **Read draft** to jump to a finished response. The task, expanded prompt and keyboard selection stay in place while the agent works.
+- Choose **Restore → Check backup** in the locked profile picker. Enter the original password and choose a local backup to check the archive and profile settings. You stay on the lock screen. Checking a backup creates no new profile.
+
+### Fixed
+
+- Stop now discards a text reply that arrives after cancellation, including when the model had already finished. That late reply stays out of saved history.
+- Privacy switches and provider controls keep keyboard focus. Changing an unrelated switch preserves a partly entered key. Older status replies can no longer overwrite a newer permission change. Expired permission reviews close automatically.
+<!-- full:start -->
+- In Full, **Erase planner** names the affected workspace. If you opened Today while an erase was finishing, the page now refreshes when the erase completes.
+<!-- full:end -->
+- Voice rechecks microphone permission between turns and before passing audio or returning text. If the operating system reports a change, Aether stops and discards pending speech. The recording status announces each change once.
+- Restore checks for unsupported lock and history settings before it creates a new profile. It reopens the file even after a successful backup check.
+
+### Known issues
+
+- Windows Setup is unsigned and the Mac app lacks Apple notarization. Keep your operating system’s protections enabled.
+- On the hosted Intel Mac, both editions opened without taking focus after Apple’s icon service stalled. Foreground launch from Finder and local model runs on Apple silicon still need device testing.
+- Some systems report a microphone interruption only after capture stops delivering audio. Audio already sent to a recognizer cannot be recalled.
+- Checking a backup does not validate every individual record or guarantee that the destination has enough space. To test recovery, restore to a separate profile and inspect the result.
+
 ## 0.7.0 · 2026-12-29
 
 ### Added

@@ -1,4 +1,5 @@
 import { makeEffort } from "./effort.js";
+import { promptLimit } from "./chat-limits.js";
 // A single-use, context-free writing request shared by Inbox and Obsidian.
 // Prompts are ordinary text. There are no model actions or implicit attachments.
 import {
@@ -73,7 +74,7 @@ export function initWriting(ctx) {
     const target = () => members.find((m) => m.key === choice?.value);
     function update() {
       const selected = target();
-      const max = selected?.id ? 6000 : 32768;
+      const max = promptLimit(selected);
       preview.textContent = ctx.prepare(editor.value, "chat", !selected?.local);
       combined.hidden = preview.textContent === editor.value.trim();
       const over = preview.textContent.length > max;
@@ -175,7 +176,7 @@ export function initWriting(ctx) {
         await run.execute(request, (_, answer) => {
           if (!current() || run.stopped) return;
           if (answer.error || !answer.text) return toast(answer.error || "No text returned.");
-          finish(answer.text, model.title);
+          finish(answer.text, model.title, answer.truncated === true);
         });
       } catch (e) {
         if (current()) problem(e);

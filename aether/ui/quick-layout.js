@@ -71,7 +71,61 @@ function sidebarGrip() {
   return reset;
 }
 
+function paneNavigation(ctx) {
+  const header = document.querySelector("#shell > header");
+  const main = document.querySelector("main");
+  const tips = $("tips-panel");
+  const visible = (node) =>
+    node &&
+    !node.disabled &&
+    !node.closest("[hidden], [inert]") &&
+    node.getClientRects().length &&
+    getComputedStyle(node).visibility === "visible";
+
+  document.addEventListener("keydown", (event) => {
+    if (
+      event.key !== "F6" ||
+      event.defaultPrevented ||
+      event.isComposing ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      document.body.inert
+    )
+      return;
+    event.preventDefault();
+    if (event.repeat || document.querySelector("dialog[open]")) return;
+
+    // Read the current layout on each press. Collapsing the sidebar, floating
+    // Assistant or switching to the planner changes which controls exist.
+    const nav = document.body.dataset.workspace === "planner" ? $("rail") : $("sidebar");
+    // The current page may be hidden from a customized menu.
+    const current = nav?.querySelector("nav [aria-current=page]");
+    const groups = [
+      [nav, visible(current) ? current : Array.from(nav?.querySelectorAll("nav button") || []).find(visible)],
+      [header, Array.from(header.querySelectorAll("button")).find(visible)],
+    ];
+    if (ctx.active() === "chat") {
+      groups.push([$("messages"), $("messages")], [$("chatfoot"), $("prompt")]);
+    } else {
+      groups.push([main, main]);
+    }
+    groups.push([tips, $("tips-close")]);
+    const panes = groups.filter(([, target]) => visible(target));
+    if (!panes.length) return;
+    const here = panes.findIndex(([pane]) => pane.contains(document.activeElement));
+    const start = here < 0 && event.shiftKey ? 0 : here;
+    const step = event.shiftKey ? -1 : 1;
+    const [pane, target] = panes[(start + step + panes.length) % panes.length];
+    // A narrow Tips overlay can otherwise cover the next keyboard target.
+    if (pane !== tips && !tips.hidden && getComputedStyle(tips).position === "fixed")
+      ctx.hideTips();
+    target.focus();
+  });
+}
+
 export function initQuickLayout(ctx) {
+  paneNavigation(ctx);
   const modifier = navigator.platform.startsWith("Mac") ? "⌘" : "Ctrl";
   const keys = modifier + "+Shift+Space";
   const resetSidebar = sidebarGrip();
@@ -163,6 +217,9 @@ export function initQuickLayout(ctx) {
       stack(
         heading("While Aether has focus"),
         row(para("Search and commands"), make("kbd", "", modifier + "+K")),
+        row(para("Next pane"), make("kbd", "", "F6")),
+        row(para("Previous pane"), make("kbd", "", "Shift+F6")),
+        hint("Jump between navigation, the top bar, the page and open Tips. In chat, Shift+F6 from the message box goes to the conversation."),
         row(para("Float or restore Assistant"), make("kbd", "", keys)),
         hint("The floating view uses the same chat, draft, model selection and approval rules."),
         global,

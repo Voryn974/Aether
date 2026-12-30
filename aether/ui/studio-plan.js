@@ -1,6 +1,7 @@
 // Build immutable requests before asking for consent. This module has no access to files,
 // providers or the desktop bridge. Wildcards select literal text, never a path or a script.
 import {
+  checkDecoder,
   checkLoras,
   checkpointProblem,
   isFlux,
@@ -228,6 +229,9 @@ export function advancedOptions(draft, available) {
   const variant = draft.fluxVariant;
   if (!variant && !draft.zImage && vae && !available.vae.some((v) => v.id === vae))
     throw Error("The selected VAE is unavailable. Refresh the list or choose the checkpoint VAE.");
+  const decoder = !variant && !draft.zImage && checkDecoder(available, draft.model, vae);
+  if (decoder?.status === "Incompatible")
+    throw Error(decoder.summary + ". Choose a matching VAE or use the checkpoint decoder.");
   if (loras.length) opts.loras = loras.map(({ id, weight }) => ({ id, weight }));
   if (draft.zImage) {
     if (draft.provider !== "comfy" || !verifiedZImage(available, draft.model))

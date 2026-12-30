@@ -104,23 +104,48 @@ function choose() {
       primary.id = "profile-submit";
       primary.type = "submit";
       const action = creating ? "profile-create" : restoring ? "profile-restore" : "profile-unlock";
-      async function submit(standard) {
+      const checkHelp =
+        "A backup check needs only the password. Restore creates a separate profile.";
+      const feedback = hint(checkHelp);
+      feedback.id = "profile-verification";
+      feedback.setAttribute("role", "status");
+      const check = btn("Check backup", "check", () => {
+        if (secret.reportValidity()) void submit("profile-check-backup");
+      });
+      check.id = "profile-check";
+      check.setAttribute("aria-describedby", feedback.id);
+      if (restoring) {
+        secret.oninput = () => {
+          feedback.textContent = checkHelp;
+          warning.hidden = true;
+        };
+      }
+      async function submit(request) {
         if (busy) return;
+        const checking = request === "profile-check-backup";
         const payload = { confirm: true };
+        feedback.textContent = checkHelp;
         warning.hidden = true;
         busy = true;
         const controls = dialog.querySelectorAll("input,select,button");
         controls.forEach((c) => (c.disabled = true));
         try {
-          if (!standard) {
-            if (creating && secret.value !== repeat.value) throw Error("The passwords do not match.");
-            payload.password = secret.value;
-            if (creating || restoring) payload.label = label.value.trim();
-            else payload.id = selected.value;
-            if (creating) payload.copyStandard = copy.control.checked;
+          if (request !== "profile-standard") payload.password = secret.value;
+          if (request === "profile-create") {
+            if (secret.value !== repeat.value) throw Error("The passwords do not match.");
+            payload.copyStandard = copy.control.checked;
           }
-          const next = await api(standard ? "profile-standard" : action, payload);
+          if (request === "profile-create" || request === "profile-restore")
+            payload.label = label.value.trim();
+          if (request === "profile-unlock") payload.id = selected.value;
+          const next = await api(request, payload);
           if (next.cancelled) return;
+          if (checking) {
+            if (!next.verified) throw Error("The backup check did not finish.");
+            feedback.textContent =
+              "Password and archive verified. No profile created. Restore checks the file again.";
+            return;
+          }
           state = next;
           dialog.close();
           dialog.remove();
@@ -129,6 +154,7 @@ function choose() {
           warning.textContent = error.message;
           warning.hidden = false;
         } finally {
+          delete payload.password;
           secret.value = repeat.value = "";
           controls.forEach((c) => (c.disabled = false));
           busy = false;
@@ -145,21 +171,19 @@ function choose() {
         creating ? field("Confirm password", repeat) : null,
         creating ? copy.node : null,
         creating ? hint("Keep the password safe. There is no account recovery.") : null,
-        restoring
-          ? hint("Restore into a separate profile. The backup keeps its original password.")
-          : null,
+        restoring ? feedback : null,
         warning,
-        primary,
+        restoring ? box("row wrap", check, primary) : primary,
       );
       form.autocomplete = "off";
       form.onsubmit = (e) => {
         e.preventDefault();
-        void submit(false);
+        void submit(action);
       };
       const standard = btn(
         "Open Standard · unprotected",
         "arrow",
-        () => submit(true),
+        () => submit("profile-standard"),
         "secondary profile-standard",
       );
       standard.id = "profile-standard";
@@ -399,6 +423,7 @@ async function manage() {
     result.count +
     " saved " +
     (result.count === 1 ? "chat" : "chats") +
+    (result.unreadable ? " · " + result.unreadable + " can’t be shown by this version" : "") +
     " · " +
     (result.enabled ? "Currently saving" : "Saving off until enabled");
   erase.disabled = !result.count;

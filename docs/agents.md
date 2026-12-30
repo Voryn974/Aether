@@ -6,14 +6,14 @@ Open **Agents** in the assistant sidebar. In the Full edition, enter the assista
 
 ## Try a two-role draft
 
-1. Select **Planner** and choose a provider and model. Choose a downloaded GGUF directly, start and test it first in **Model library**, or scan a running local service. Cloud providers require cloud access and a session key. Choose **Manage models in Privacy & keys** to add an eligible cloud chat model ID.
+1. Select **Planner** and choose a provider and model. Choose a downloaded GGUF directly, start and test it first in **Model library**, or scan a running local service. Cloud providers require cloud access and an API key. Choose **Manage models in Privacy & keys** to add an eligible cloud chat model ID.
 2. Enter a task, such as “Propose an outline for a neighborhood newsletter.” Expand **Review exact prompt** to see the name, instructions and task together. Choose **Generate draft**.
 3. Select part of the answer and choose **Hand off**. With no selection the entire visible answer appears for review. Choose **Reviewer**, edit the text, then select **Add to prompt**. This appends to the receiver's existing task and draws a directional link. You can edit it again before generating.
 4. Choose a model for the reviewer, add a question and review the prompt. Each cloud generation asks for separate confirmation with the exact text and destination. A handoff does not contact a model.
 
 Each role keeps its own model choice and reasoning effort for the session. The tested active GGUF can stream directly. A different downloaded model uses a temporary worker after the same memory check and approval as [Committee](committee.md). You may be asked to stop an active model before running the selected one. Aether unloads temporary workers after use. The model picker enables the effort slider for supported models. **Default** leaves reasoning settings to the provider or local engine. Higher settings can take longer and increase costs. A handoff keeps the receiver’s existing model and effort.
 
-Each role keeps one task and its latest completed reply. A successful retry replaces that reply. A stopped request leaves the previous reply available. The task holds up to 30,000 characters, role instructions up to 1,500, and the displayed reply up to 64,000. The complete request, including custom instructions, allows 6,000 characters for the managed GGUF worker or 32,768 characters for other providers. Models can have smaller context limits. Check suggestions against your own sources before using them.
+Each role keeps one task and its latest completed reply. A successful retry replaces that reply. A stopped request leaves the previous reply available. The task holds up to 30,000 characters, role instructions up to 1,500, and the displayed reply up to 64,000. The complete request, including custom instructions, allows up to 32,768 characters. The managed GGUF worker allows 6,000 by default and more with a [longer context](models.md#context-and-answer-length). Models can have smaller context limits. Check suggestions against your own sources before using them.
 
 Use **Obsidian note** to review a single excerpt before adding it to the task. Select a passage of the answer or leave it unselected for the full text. **Use in chat** and **Email draft** open unsent drafts. **Save to Obsidian** opens a [new note for review](vault.md#save-a-new-note).
 
@@ -48,6 +48,8 @@ Activity follows work started in the current desktop session. Background Inbox r
 - **Map** groups roles by color around the workspace name. Select a role for its profile. **Edit connections** draws or removes outgoing arrows. Arrows only show relationships and suggest a handoff destination.
 - **Canvas** shows the same roles as cards. Drag a card to move it, or choose **Arrange cards** to restore a grid. Drag the background to pan. Use the wheel or zoom buttons, click the percentage for 100%, or choose **Fit workspace**.
 - Use **Tab** or **Shift+Tab** to reach a role, then **Enter** to open its profile. On narrow screens, Tab skips controls covered by the profile. **Escape** closes it and returns focus to the role.
+- **Generate draft** changes to **Stop** while the agent is working. You can review the task, open **Activity** or switch agents without a completed draft pulling you back. If you reopen a running agent, your text selection and the expanded prompt stay in place as the draft finishes.
+- From **Generate again**, press **Shift+Tab**, then **Enter** on **Read draft** to jump straight to the reply. Select a passage before using a draft action to share only that passage.
 - With keyboard focus on the workspace, use arrow keys to pan, `+` or `-` to zoom, and `0` to fit. Arrow keys move a focused canvas card. Hold Shift for larger steps.
 - Open the workspace name to switch, add, rename or delete a workspace. Each session allows eight workspaces with twelve roles each. Start empty or with five editable roles. **Edit agent** changes the name, symbol, color and instructions, and includes a delete action.
 

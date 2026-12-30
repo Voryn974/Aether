@@ -16,6 +16,30 @@ import {
   toast,
 } from "./kit.js";
 
+// A disabled button loses keyboard focus. Keep the same control mounted while
+// the native permission change settles and ignore repeat activations.
+export function permissionButton(label, run, cls = "secondary", glyph = null) {
+  const button = btn(
+    label,
+    glyph,
+    async () => {
+      if (!button.isConnected || button.disabled || button.hasAttribute("aria-busy")) return;
+      button.setAttribute("aria-busy", "true");
+      button.setAttribute("aria-disabled", "true");
+      try {
+        await run();
+      } catch (error) {
+        if (button.isConnected) problem(error);
+      } finally {
+        button.removeAttribute("aria-busy");
+        button.removeAttribute("aria-disabled");
+      }
+    },
+    cls,
+  );
+  return button;
+}
+
 export function cloudFeatures(ctx) {
   const title = make("summary");
   const list = box("permission-list");
@@ -34,56 +58,57 @@ export function cloudFeatures(ctx) {
     ),
   );
   card.id = "cloud-features";
-  function draw() {
+  function update() {
     const blocked = ctx.state.features.filter((item) => item.blocked).length;
     title.textContent = "Cloud access by feature · " + blocked + " blocked";
-    list.replaceChildren();
     for (const { id, label, blocked } of ctx.state.features) {
-      const allow = blocked;
-      const action = commitButton(
-        allow ? "Ask first" : "Block",
-        null,
-        async () => {
-          if (
-            allow &&
-            !(await confirmAction(
-              "Allow reviews for " + label + "?",
-              para("You’ll still need to approve each send. Market desk can also ask for one round."),
-              "Ask first",
-            ))
-          )
-            return;
-          await ctx.api("cloud-feature", { feature: id, allow, confirm: true });
-          await ctx.refresh();
-          if (list.isConnected) {
-            draw();
-            document.getElementById("feature-" + id)?.focus({ preventScroll: true });
-            toast(label + (allow ? " will ask before sharing." : " cloud access blocked."));
-          }
-        },
-        "secondary",
-      );
+      const { action, status } = rows.get(id);
+      status.textContent = blocked ? "Blocked" : "Ask first";
+      status.classList.toggle("good", blocked);
       action.disabled = ctx.state.locked;
-      action.id = "feature-" + id;
+      action.textContent = blocked ? "Ask first" : "Block";
       action.setAttribute(
         "aria-label",
-        (allow ? "Ask before sharing from " : "Block cloud access for ") + label,
-      );
-      list.append(
-        box(
-          "permission-item",
-          box("grow", label),
-          chip(allow ? "Blocked" : "Ask first", allow ? "good" : ""),
-          action,
-        ),
+        (blocked ? "Ask before sharing from " : "Block cloud access for ") + label,
       );
     }
   }
-  draw();
+  const rows = new Map();
+  for (const { id, label } of ctx.state.features) {
+    const status = chip("");
+    const action = permissionButton("", async () => {
+      const allow = ctx.state.features.find((item) => item.id === id).blocked;
+      if (
+        allow &&
+        !(await confirmAction(
+          "Allow reviews for " + label + "?",
+          box(
+            "permission-review",
+            para("You’ll still need to approve each send. Market desk can also ask for one round."),
+          ),
+          "Ask first",
+        ))
+      )
+        return;
+      if (!action.isConnected || ctx.state.locked) return;
+      try {
+        await ctx.api("cloud-feature", { feature: id, allow, confirm: true });
+      } finally {
+        await ctx.refresh();
+        if (list.isConnected) update();
+      }
+      if (list.isConnected && !document.getElementById("dialog").open)
+        toast(label + (allow ? " will ask before sharing." : " cloud access blocked."));
+    });
+    action.id = "feature-" + id;
+    rows.set(id, { action, status });
+    list.append(box("permission-item", box("grow", label), status, action));
+  }
+  update();
   return card;
 }
 
-export function deviceKeys(ctx, provider, refresh) {
+export function deviceKeys(ctx, provider, refresh, useStore) {
   const { id, name } = provider;
   const store = ctx.state.credentialStore;
   if (!store) return null;
@@ -93,7 +118,7 @@ export function deviceKeys(ctx, provider, refresh) {
       "Save this key in " + store + "?",
       "Replace any saved " +
         name +
-        " key for this profile. It stays in your OS account after Aether closes or you clear this session. Aether never reloads it automatically.",
+        " key for this profile. It stays in your OS account after Aether closes or you clear this session.",
       "Key saved in " + store,
     ],
     load: [
@@ -110,15 +135,14 @@ export function deviceKeys(ctx, provider, refresh) {
       "Delete the saved " +
         name +
         " key for this profile and forget any connected session key. This cannot revoke the key with your provider.",
-      "Saved and session keys removed",
+      "No " + name + " key is saved for this profile",
     ],
   };
   const actions = box("row wrap");
   for (const [operation, [title, question, detail, success]] of Object.entries(labels)) {
     const remove = operation === "delete";
-    const button = commitButton(
+    const button = permissionButton(
       title,
-      null,
       async () => {
         const approved = await confirmAction(
           question,
@@ -134,9 +158,19 @@ export function deviceKeys(ctx, provider, refresh) {
           remove ? "danger" : "primary",
         );
         if (!approved || !actions.isConnected) return;
-        await ctx.api("credential", { provider: id, operation, confirm: operation + ":" + id });
-        await refresh();
-        toast(success);
+        try {
+          // Disconnect at once, even if the store is still waiting on a prompt.
+          if (remove && ctx.state.keys.includes(id)) {
+            await ctx.api("key", { provider: id, key: "" });
+            await refresh();
+          }
+          await useStore(() =>
+            ctx.api("credential", { provider: id, operation, confirm: operation + ":" + id }),
+          );
+        } finally {
+          await refresh();
+        }
+        if (actions.isConnected && !document.getElementById("dialog").open) toast(success);
       },
       remove ? "subtle" : "secondary",
     );
@@ -151,7 +185,7 @@ export function deviceKeys(ctx, provider, refresh) {
     make("summary", "", name + " · " + store),
     stack(
       hint(
-        "Optional. Save a copy of your session key or load a previous one. Aether checks the store only when you request it.",
+        "Manage the saved key for this profile. Aether never displays it. Deleting it here does not revoke it with the provider.",
       ),
       actions,
     ),

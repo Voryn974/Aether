@@ -32,7 +32,7 @@ from .chat_history import MAX_TURN_BODY
 from .edition import FULL, NAME
 from .image_inputs import MAX_SOURCE_BODY
 from .native_glass import configure_glass, frame_for
-from .profile_session import PICKER_ACTIONS, PROFILE_ACTIONS, ProfileSession
+from .profile_session import OPEN_ACTIONS, PICKER_ACTIONS, PROFILE_ACTIONS, ProfileSession
 from .quick_window import QuickWindow
 from .vault import write_note
 from .voice import VoiceError
@@ -53,8 +53,12 @@ ASSETS = {
     "/theme-controls.js": ("theme-controls.js", "text/javascript"),
     "/theme-presets.js": ("theme-presets.js", "text/javascript"),
     "/theme.css": ("theme.css", "text/css"),
+    "/menu.js": ("menu.js", "text/javascript"),
+    "/menu-plan.js": ("menu-plan.js", "text/javascript"),
+    "/menu.css": ("menu.css", "text/css"),
     "/kit.js": ("kit.js", "text/javascript"),
     "/chat-models.js": ("chat-models.js", "text/javascript"),
+    "/chat-context.js": ("chat-context.js", "text/javascript"),
     "/project-context.js": ("project-context.js", "text/javascript"),
     "/project-forms.js": ("project-forms.js", "text/javascript"),
     "/quick-search.js": ("quick-search.js", "text/javascript"),
@@ -99,6 +103,7 @@ ASSETS = {
     "/research-plan.js": ("research-plan.js", "text/javascript"),
     "/research-run.js": ("research-run.js", "text/javascript"),
     "/research-review.js": ("research-review.js", "text/javascript"),
+    "/review-edits.js": ("review-edits.js", "text/javascript"),
     "/research-data.js": ("research-data.js", "text/javascript"),
     "/inbox-sources.js": ("inbox-sources.js", "text/javascript"),
     "/rounds.js": ("rounds.js", "text/javascript"),
@@ -110,10 +115,12 @@ ASSETS = {
     "/committee-plan.js": ("committee-plan.js", "text/javascript"),
     "/committee-review.js": ("committee-review.js", "text/javascript"),
     "/members.js": ("members.js", "text/javascript"),
+    "/chat-limits.js": ("chat-limits.js", "text/javascript"),
     "/orb.js": ("orb.js", "text/javascript"),
     "/activity-log.js": ("activity-log.js", "text/javascript"),
     "/agent-tasks.js": ("agent-tasks.js", "text/javascript"),
     "/icons.js": ("icons.js", "text/javascript"),
+    "/updates.js": ("updates.js", "text/javascript"),
     "/mark.svg": ("mark.svg", "image/svg+xml"),
     "/manrope.woff2": ("manrope.woff2", "font/woff2"),
 }
@@ -225,6 +232,8 @@ def call(app, action, body, chosen: Path | None = None, *, session=None):
         payload = json.loads(body.decode("utf-8"))
         if session is not None and action in PROFILE_ACTIONS:
             result = session.submit(action, payload, chosen)
+        elif FULL and session is not None and action == "focus-timer":
+            result = session.focus(app, payload)
         elif chosen is not None:
             # Paths enter only from our native picker, never from the renderer.
             if app.closed or not isinstance(payload, dict) or payload.get("confirm") is not True:
@@ -318,6 +327,12 @@ class Protocol(QWebEngineUrlSchemeHandler):
         ):
             return request.fail(QWebEngineUrlRequestJob.Error.RequestDenied)
         action = path[5:]
+        # Picker commands must not open native dialogs over an active workspace.
+        # ProfileSession also checks the lock on the worker after a file is chosen.
+        if not self.session.locked and action in PICKER_ACTIONS:
+            return self.reply(
+                request, "application/json", b'{"error":"Lock the current workspace first."}'
+            )
         if self.session.locked and action not in PICKER_ACTIONS | {
             "profile-state",
             "profile-ready",
@@ -371,6 +386,18 @@ class Protocol(QWebEngineUrlSchemeHandler):
                 if self.session.lock():
                     self.profile_locked.emit()
             return self.reply(request, "application/json", b"{}")
+        if path == "/api/update-quit":
+            # Close on the Qt thread. The installer starts after the workspace has closed.
+            try:
+                if body != b'{"confirm":true}' or self.picking:
+                    raise ValueError("Close the open file dialog first.")
+                self.app.commit_update()
+            except ValueError as exc:
+                answer = json.dumps({"error": str(exc)}).encode()
+                return self.reply(request, "application/json", answer)
+            self.reply(request, "application/json", b"{}")
+            QTimer.singleShot(0, QApplication.quit)
+            return
         # Only active user interactions may extend a session. Job-status
         # polling, periodic market reads and vault syncs are not activity.
         if path == "/api/activity":
@@ -396,6 +423,7 @@ class Protocol(QWebEngineUrlSchemeHandler):
             "/api/image-import",
             "/api/checkpoint-import",
             "/api/profile-backup",
+            "/api/profile-check-backup",
             "/api/profile-restore",
             "/api/project-transfer-save",
             "/api/project-transfer-open",
@@ -443,10 +471,12 @@ class Protocol(QWebEngineUrlSchemeHandler):
                         options=QFileDialog.Option.DontConfirmOverwrite
                         | QFileDialog.Option.DontResolveSymlinks,
                     )
-                elif action == "profile-restore":
+                elif action in ("profile-check-backup", "profile-restore"):
                     selection, _ = QFileDialog.getOpenFileName(
                         self.parent().parent(),
-                        "Restore a local Aether profile into a new profile",
+                        "Check a local Aether backup without restoring"
+                        if action == "profile-check-backup"
+                        else "Restore a local Aether profile into a new profile",
                         "",
                         "Aether backup (*.aether)",
                         options=QFileDialog.Option.DontResolveSymlinks,
@@ -482,7 +512,7 @@ class Protocol(QWebEngineUrlSchemeHandler):
                     return
                 answer = call(app, action, body, chosen, session=self.session)
                 changed = self.session.generation != generation
-                if changed and action in PICKER_ACTIONS and not self.session.locked:
+                if changed and action in OPEN_ACTIONS and not self.session.locked:
                     self.last_activity = time.monotonic()
                 elif changed:
                     return
@@ -515,7 +545,6 @@ class Window(QWebEngineView):
     def __init__(self, app):
         super().__init__()
         self.setWindowTitle(NAME)
-        self.setWindowIcon(QIcon(str(UI / "mark.svg")))
         self.setMinimumSize(720, 580)
         area = self.screen().availableGeometry()
         self.resize(min(1380, int(area.width() * 0.92)), min(910, int(area.height() * 0.9)))
@@ -671,6 +700,9 @@ def run(workspace, *, check=False):
     register()
     qt = QApplication(["Aether"])
     qt.setApplicationName(NAME)
+    # The Cocoa frame, web view and native dialogs should all inherit the
+    # bundled icon, including while the first key window is being activated.
+    qt.setWindowIcon(QIcon(str(UI / "mark.svg")))
     window = Window(workspace)
     frame = frame_for(window)
     report_activation = None

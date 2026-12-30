@@ -79,9 +79,30 @@ def transfer(app, request):
     return {}
 
 
+def check_backup(session, submit, backup, damaged, request):
+    """Exercise the locked picker without making older revisions implement the new action."""
+    from aether import __version__
+    from aether.profile_session import PICKER_ACTIONS
+
+    if "profile-check-backup" not in PICKER_ACTIONS:
+        if __version__.startswith("1."):
+            raise AssertionError("Missing Check backup action in the 1.x picker")
+        return False
+
+    before = session.status()
+    generation = session.generation
+    if "rotated_password" in request:
+        rejected(lambda: submit("check-backup", backup, password=request["rotated_password"]))
+    rejected(lambda: submit("check-backup", damaged, password=request["password"]))
+    result = submit("check-backup", backup, password=request["password"])
+    assert result == {"verified": True}
+    assert session.status() == before and session.generation == generation
+    return True
+
+
 def profile(session, request):
     def submit(action, chosen=None, **fields):
-        session.submit("profile-" + action, {"confirm": True, **fields}, chosen)
+        return session.submit("profile-" + action, {"confirm": True, **fields}, chosen)
 
     action = request["operation"]
     password = request["password"]
@@ -114,6 +135,7 @@ def profile(session, request):
             )
         damaged = HOME / "truncated.aether"
         damaged.write_bytes(backup.read_bytes()[:-9])
+        checked = check_backup(session, submit, backup, damaged, request)
         rejected(lambda: submit("restore", damaged, label="Incomplete", password=password))
         assert session.folder.choices() == before
         submit("restore", backup, label="Recovered", password=password)
@@ -145,7 +167,10 @@ def profile(session, request):
     if backup and action != "restore":
         submit("backup", backup)
         rejected(lambda: submit("backup", backup))
-    return {"uid": app.profile_id, "expected": snapshot(app, protected=True)}
+    result = {"uid": app.profile_id, "expected": snapshot(app, protected=True)}
+    if action == "restore":
+        result["checked"] = checked
+    return result
 
 
 def main(request):

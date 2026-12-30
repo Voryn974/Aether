@@ -704,6 +704,7 @@ main,
   color: var(--text);
 }
 .controls {
+  flex-wrap: wrap;
   gap: 8px;
   padding-top: 9px;
   margin-left: -6px;
@@ -711,7 +712,12 @@ main,
 .controls .icon {
   padding: 8px;
 }
+/* Stay beside Send when the controls wrap. */
+.controls #assistant-voice {
+  margin-left: auto;
+}
 .controls .context {
+  white-space: nowrap;
   color: var(--muted);
   font-size: 12.5px;
   padding: 7px 8px;
@@ -722,6 +728,7 @@ main,
   background: linear-gradient(125deg, var(--button-hi), var(--button));
   color: var(--button-ink);
   border-radius: 13px;
+  flex: none;
   width: 39px;
   height: 39px;
   justify-content: center;
@@ -792,6 +799,20 @@ main,
   justify-content: flex-end;
   padding-bottom: 52px;
 }
+/* Keep the focus ring inside the scrolling area in narrow and floating windows. */
+main:focus-visible,
+#messages:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+#reply-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 #messages {
   flex: 1;
   overflow: auto;
@@ -836,6 +857,9 @@ main,
 }
 .answer {
   min-width: 0;
+}
+.notice.truncated {
+  margin-top: 14px;
 }
 .answer-host {
   margin-top: auto;
@@ -1531,4 +1555,24 @@ dialog::backdrop {
 }
 .release-entry li::marker {
   color: var(--accent);
+}
+.updates code {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.updates progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.updates .update-auto {
+  justify-content: flex-start;
+  cursor: pointer;
+}
+#guide.has-update::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--accent);
 }

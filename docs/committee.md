@@ -4,18 +4,19 @@ Open **Committee** in the Assistant sidebar. A round asks multiple chat models o
 
 ## Choose the members
 
-1. Install chat GGUFs from **Model library** or enable cloud access and add a session key in **Privacy & keys**. [Choose or add API model IDs](cloud-models.md) there. Aether lists the local downloads and the available models for each connected provider.
+1. Install chat GGUFs from **Model library** or enable cloud access and add a key in **Privacy & keys**. [Choose or add API model IDs](cloud-models.md) there. Aether lists the local downloads and the available models for each connected provider.
 2. Open **Models**. Search the list, toggle individual entries or use **Select all**, **Local only** or **Clear**. Check the visible selection. Each cloud entry is a separate billable request. On first use, Aether preselects ready downloads and one model per connected provider.
 3. Use **Groups** to save or load a selection. Up to 16 groups of 1–64 models are stored on this computer. Expand **Missing model IDs** to see unavailable entries. Reconnect the provider and add the missing ID or download the missing file. Loading a group selects only its available members and leaves the saved group intact. The saved data contains group names and model identifiers. Provider keys and prompts are excluded.
 4. Expand **Reasoning effort by model** to set supported cloud models individually. Select **Blind comparison** before starting if you want shuffled, anonymous response cards. The approval screen still identifies every provider and model. For a spending estimate and a per-round guard, see [Budget](committee-budget.md).
 
 ## Ask a question
 
-Write the prompt and optionally choose **Obsidian note** to add a reviewed excerpt. Shorten the question, context or instructions if the text exceeds 6,000 characters for a managed GGUF or 32,768 for other chat models. These bounds are approximate guides to the engines’ token limits.
+Write the prompt and optionally choose **Obsidian note** to add a reviewed excerpt. Shorten the question, context or instructions if the text exceeds 32,768 characters, or the limit of a managed GGUF. That limit is 6,000 by default and grows with a [longer context](models.md#context-and-answer-length). These bounds are approximate guides to the engines’ token limits.
 
-Choose **Together if possible** or **Consecutively**, then **Ask committee**. For managed downloads Aether estimates each worker’s memory from its file size and runtime overhead. It reserves at least 512 MiB or 20% of available RAM for other work, whichever is greater, and allows at most six simultaneous workers subject to CPU capacity. The plan is checked again at execution. Free memory can change while a model loads.
+Choose **Together if possible** or **Consecutively**, then **Ask committee**. For managed downloads Aether estimates each worker’s memory from its file size, chosen context and runtime overhead. It reserves at least 512 MiB or 20% of available RAM for other work, whichever is greater, and allows at most six simultaneous workers subject to CPU capacity. The plan is checked again at execution. Free memory can change while a model loads.
 
 - If all selected downloads fit individually but the group is too large, Aether offers to load them one at a time. Cancelling leaves the selection available for editing.
+- If free memory drops after you approve the round, Aether pauses before any download starts and shows **Run one at a time** and **Skip downloaded models**. The choice stays on the page if you open another tab. Cloud models in the round continue. **Stop** ends the round and keeps your question.
 - When a single download exceeds the budget, free memory or remove it from your selection. This leaves the installed file intact. Aether can offer to stop an active model and measure again.
 - Review whether the current local model will be stopped. A single matching tested model can be reused. Other local workers are temporary. Cloud calls use their own schedule and approval.
 - Review the exact prompt and cloud destinations before approving. A refusal cancels the proposed batch. **Stop** requests cancellation after the run has started. External services can still receive or charge for calls already made.
@@ -51,4 +52,4 @@ The board counts only the **latest included reply per model** for each claim. A 
 
 **New round** clears the question, answers, ratings, private feedback, weights and claim records. Closing the app or clearing the session also removes these. Saved groups, exported notes and rules you explicitly saved persist. Use **Usage** to inspect the session’s requests and estimated costs.
 
-For repeatable checks in a development checkout, run `python -m tests.committee_smoke`, `python -m tests.committee_rounds_smoke`, `python -m tests.committee_budget_smoke` and `python -m tests.committee_review_smoke`. They use simulated providers.
+For repeatable checks in a development checkout, run `python -m tests.committee_smoke`, `python -m tests.committee_memory_smoke`, `python -m tests.committee_rounds_smoke`, `python -m tests.committee_budget_smoke` and `python -m tests.committee_review_smoke`. They use simulated providers.

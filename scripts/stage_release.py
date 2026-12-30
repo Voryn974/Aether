@@ -1,7 +1,7 @@
 """Stage exact build artifacts on an existing draft. Publication is a separate decision.
 
-Only a manual run on main can stage a release. Download artifacts by immutable ID,
-verify GitHub's digest before opening them, and copy only the expected filenames.
+Stable releases use main. A release candidate requires its own matching branch,
+builds and prerelease draft. Verify GitHub's digest before opening an archive.
 No downloaded code runs in the write-enabled job.
 """
 
@@ -16,8 +16,9 @@ import subprocess
 import tempfile
 import tomllib
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
+from aether import RELEASE_CANDIDATE, __version__
 from scripts import export
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,7 +45,25 @@ def _digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def _artifacts(runs: str, commit: str, repo: str):
+def _release_target(ref: str, version: str) -> tuple[str, str]:
+    """Derive the allowed branch and tag from the checked-out release metadata."""
+    if version != __version__ or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+        raise ValueError("The project and desktop must have the same numeric version.")
+    if RELEASE_CANDIDATE is None:
+        if ref != "refs/heads/main":
+            raise ValueError("Only main can stage a stable release.")
+        return "main", "v" + version
+    if (
+        ref != "refs/heads/release/1.0"
+        or version != "1.0.0"
+        or type(RELEASE_CANDIDATE) is not int
+        or RELEASE_CANDIDATE < 1
+    ):
+        raise ValueError("Stage a numbered 1.0 candidate only from release/1.0.")
+    return "release/1.0", f"v{version}-rc.{RELEASE_CANDIDATE}"
+
+
+def _artifacts(runs: str, commit: str, repo: str, *, branch: str = "main"):
     if not re.fullmatch(r"[1-9]\d{0,18}(?:,[1-9]\d{0,18}){0,5}", runs, re.ASCII):
         raise ValueError("Provide one to six desktop build run IDs.")
     result = {}
@@ -55,11 +74,11 @@ def _artifacts(runs: str, commit: str, repo: str):
             build["path"] != ".github/workflows/desktop.yml"
             or build["conclusion"] != "success"
             or build["event"] != "workflow_dispatch"
-            or build["head_branch"] != "main"
+            or build["head_branch"] != branch
             or build["head_sha"] != commit
             or build["head_repository"]["full_name"] != repo
         ):
-            raise ValueError("Require a successful desktop build of this exact main commit.")
+            raise ValueError("Require a successful desktop build of this exact branch and commit.")
         for item in _api(f"actions/runs/{run}/artifacts")["artifacts"]:
             name = item["name"]
             match = re.fullmatch(r"Aether-(Base|Full)-([a-z0-9.-]+)", name)
@@ -98,7 +117,7 @@ def _unpack(package: Path, destination: Path, expected: set[str], digest: str):
                 shutil.copyfileobj(src, target, 1 << 20)
 
 
-def _collect(output: Path, version: str, artifacts: dict, commit: str):
+def _collect(output: Path, version: str, artifacts: dict, commit: str, *, label: str):
     for (edition, _), (item, platform) in artifacts.items():
         names = {f"Aether-{edition}-{version}-{suffix}" for suffix in SUFFIXES[platform]}
         package = output / "build.zip"
@@ -115,8 +134,14 @@ def _collect(output: Path, version: str, artifacts: dict, commit: str):
     files = export.snapshot(commit)
     for edition in EDITIONS:
         export.export(files, output, edition)
+    if label != version:
+        # Native filenames are numeric. Distinguish RC downloads from stable
+        # downloads without modifying any bytes verified in the build jobs.
+        for path in list(output.iterdir()):
+            path.rename(path.with_name(path.name.replace(f"-{version}-", f"-{label}-", 1)))
+    (output / f"Aether-{label}-CHANGELOG.md").write_bytes(files[PurePosixPath("CHANGELOG.md")])
     manifest = {file.name: _digest(file) for file in sorted(output.iterdir())}
-    checksums = output / f"Aether-{version}-SHA256SUMS.txt"
+    checksums = output / f"Aether-{label}-SHA256SUMS.txt"
     checksums.write_text(
         "".join(f"{digest}  {name}\n" for name, digest in manifest.items()), encoding="ascii"
     )
@@ -143,9 +168,11 @@ def _check_git_tag(tag: str, commit: str):
 
 def _draft(repo: str, release_id: int, tag: str, commit: str):
     release = _api(f"releases/{release_id}")
+    prerelease = "-rc." in tag
     if (
         release["id"] != release_id
         or release["draft"] is not True
+        or release.get("prerelease") is not prerelease
         or release["tag_name"] != tag
         or release.get("target_commitish") != commit
     ):
@@ -173,12 +200,13 @@ def _draft(repo: str, release_id: int, tag: str, commit: str):
             "-R",
             repo,
             "--json",
-            "apiUrl,isDraft,tagName,targetCommitish",
+            "apiUrl,isDraft,isPrerelease,tagName,targetCommitish",
         ]
     )
     if json.loads(view) != {
         "apiUrl": release["url"],
         "isDraft": True,
+        "isPrerelease": prerelease,
         "tagName": tag,
         "targetCommitish": commit,
     }:
@@ -221,24 +249,21 @@ def _subjects(path: Path, manifest: dict[str, str]):
 def main():
     if (
         os.environ.get("GITHUB_ACTIONS") != "true"
-        or os.environ.get("GITHUB_REF") != "refs/heads/main"
         or os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch"
         or not os.environ.get("AETHER_SUBJECTS")
         or not re.fullmatch("[1-9][0-9]{0,18}", os.environ.get("RELEASE_ID", ""))
     ):
-        raise ValueError("Run this command through the manual staging workflow on main.")
+        raise ValueError("Run this command through the manual staging workflow.")
     repo, commit = os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_SHA"]
     if subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip() != commit:
         raise ValueError("The local checkout does not match this run.")
     version = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"]["version"]
-    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
-        raise ValueError("Expected a release version.")
-    tag = "v" + version
+    branch, tag = _release_target(os.environ.get("GITHUB_REF", ""), version)
     release_id = int(os.environ["RELEASE_ID"])
-    artifacts = _artifacts(os.environ["BUILD_RUNS"].replace(" ", ""), commit, repo)
+    artifacts = _artifacts(os.environ["BUILD_RUNS"].replace(" ", ""), commit, repo, branch=branch)
     with tempfile.TemporaryDirectory() as tmp:
         output = Path(tmp)
-        manifest = _collect(output, version, artifacts, commit)
+        manifest = _collect(output, version, artifacts, commit, label=tag[1:])
         todo = _pending(_draft(repo, release_id, tag, commit), manifest)
         if todo:
             filenames = [str(output / name) for name in todo]

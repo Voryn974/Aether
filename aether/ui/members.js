@@ -1,12 +1,7 @@
 // Chat-capable models only. No automatic discovery of local HTTP services.
 import { make, box, row, stack, para, hint, chip, format, notice, confirmAction } from "./kit.js";
 import { releaseApprovals } from "./sharing.js";
-
-// The managed llama.cpp worker has a 2,048-token context. Keep an approximate
-// text allowance after adding instructions. Other runtimes set their own limits.
-export function promptLimit(provider) {
-  return provider === "llama" ? 6000 : 32768;
-}
+import { limitLabel, promptLimit } from "./chat-limits.js";
 
 export async function getMembers(ctx, extras = false) {
   await ctx.refresh();
@@ -22,7 +17,12 @@ export async function getMembers(ctx, extras = false) {
       model: "aether-local",
       name: file,
       title: file + " · Downloaded",
-      detail: (entry.repo || "Local GGUF") + " · " + format(entry.size),
+      detail:
+        (entry.repo || "Local GGUF") +
+        " · " +
+        format(entry.size) +
+        (entry.limits ? " · " + limitLabel(entry.limits) : ""),
+      promptLimit: entry.limits?.prompt,
       ready: !!hardware.llama_server || ctx.state.running?.id === entry.id,
       local: true,
     });
@@ -67,7 +67,7 @@ export async function approveMembers(
   strategy,
   valid = () => true,
   prompts = null,
-  { allowRemoval = false, feature = ctx.root?.id, estimate } = {},
+  { allowRemoval = false, feature = ctx.root?.id, estimate, edited } = {},
 ) {
   if (!members.length || !prompt.trim()) throw Error("Choose a model and enter a prompt.");
   if (prompt.length > 32768 || members.some((m) => prompts?.get(m.key)?.length > 32768))
@@ -77,11 +77,11 @@ export async function approveMembers(
   const prepared = new Map(
     members.map((m) => [m.key, ctx.prepare(prompts?.get(m.key) || prompt, "chat", !m.local)]),
   );
-  const over = members.find((m) => prepared.get(m.key).length > promptLimit(m.provider));
+  const over = members.find((m) => prepared.get(m.key).length > promptLimit(m));
   if (over)
     throw Error(
       "Shorten the prompt or custom instructions to fit " +
-        promptLimit(over.provider).toLocaleString() +
+        promptLimit(over).toLocaleString() +
         " characters.",
     );
   const locals = members.filter((m) => m.id);
@@ -113,6 +113,7 @@ export async function approveMembers(
             allowRemoval,
             feature,
             estimate,
+            edited,
           })
         : null;
     }
@@ -159,7 +160,12 @@ export async function approveMembers(
       stack(
         intro,
         hint(planText(plan, strategy)),
-        ...locals.map((m) => row(box("grow", m.name), chip(format(plan.needs[m.id])))),
+        ...locals.map((m) =>
+          row(
+            box("grow", m.name, plan.limits?.[m.id] ? hint(limitLabel(plan.limits[m.id])) : null),
+            chip(format(plan.needs[m.id])),
+          ),
+        ),
         plan.release
           ? notice(
               "This will stop your current local model. You can restart it later in Model library.",
@@ -199,7 +205,7 @@ export async function approveMembers(
       "chat",
       feature,
       undefined,
-      estimate ? { estimate, valid } : undefined,
+      estimate || edited ? { estimate, edited, valid } : undefined,
     );
     if (!approved) return null;
     if (!valid()) {
@@ -215,29 +221,58 @@ export async function approveMembers(
   return { members, ticket, prompt, prompts: prepared, reviews };
 }
 
-export function createRun(ctx) {
+// The desktop refuses a parallel run when memory drops after its approval.
+const outgrown = /no longer fit together/;
+
+export function createRun(ctx, { queueInstead } = {}) {
   const controls = new Set();
   let stopped = false,
-    cleared = false;
+    cleared = false,
+    settle = null;
   function stop(forget = false) {
     stopped = true;
     cleared = forget === true;
+    settle?.(false);
     for (const control of controls) ctx.stop(control);
   }
   async function execute({ members, ticket, prompt, prompts, reviews }, finished, progress) {
     const queue = members.filter((m) => !m.id),
       downloaded = members.filter((m) => m.id);
     async function local() {
-      const started = Date.now(),
+      let started = Date.now(),
         ctrl = {};
-      controls.add(ctrl);
       let result, error;
+      async function attempt(request) {
+        error = "";
+        controls.add(ctrl);
+        try {
+          result = await ctx.job("committee-run", request, ctrl, (r) =>
+            progress?.(downloaded, r.message),
+          );
+        } catch (e) {
+          error = e.message;
+        } finally {
+          controls.delete(ctrl);
+        }
+      }
       try {
-        result = await ctx.job("committee-run", ticket, ctrl, (r) => progress?.(downloaded, r.message));
-      } catch (e) {
-        error = e.message;
+        await attempt(ticket);
+        if (!stopped && queueInstead && ticket.strategy === "parallel" && outgrown.test(error)) {
+          // No model has started. Ask before changing the approved schedule.
+          progress?.(downloaded, "Waiting for your choice…");
+          const accepted = await new Promise((resolve) => {
+            settle = resolve;
+            queueInstead(resolve);
+          });
+          settle = null;
+          if (accepted && !stopped) {
+            started = Date.now();
+            ctrl = {};
+            progress?.(downloaded, "Starting one at a time…");
+            await attempt({ ...ticket, strategy: "sequential" });
+          } else error = "Not run. There was not enough free memory to run these models together.";
+        }
       } finally {
-        controls.delete(ctrl);
         for (const m of downloaded) {
           const answer = result?.answers.find((a) => a.id === m.id) || {
             error: error || "Model did not answer.",

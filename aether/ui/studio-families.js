@@ -185,6 +185,24 @@ export function checkLoras(available, model, loras = []) {
   });
 }
 
+// SD 1.x and 2.x share a latent space. SDXL scales the same layout differently, so the
+// wrong decoder loads without an error and ruins the image. Keep in step with assess_decoder.
+const decoderGroup = (family) => ({ sd2: "sd15", "sdxl-refiner": "sdxl" })[family] || family;
+
+export function checkDecoder(available, model, id) {
+  if (!id) return;
+  const base = checkpointFamily(available, model);
+  const family = available?.vae?.find((item) => item.id === id)?.family;
+  const status = compareFamilies(decoderGroup(base), decoderGroup(family));
+  if (status === "Compatible") return { status, summary: "VAE · Compatible · " + familyLabel(family) };
+  if (status === "Unknown")
+    return { status, summary: "VAE · Unknown family · " + familyLabel(base) + " checkpoint" };
+  return {
+    status,
+    summary: "VAE · Incompatible · " + familyLabel(family) + " with " + familyLabel(base),
+  };
+}
+
 function adapterName(file) {
   const path = file.file.replace(/\.safetensors$/i, "").split("/");
   if (/^(pytorch_lora_weights|adapter_model|model|lora)$/i.test(path.at(-1))) path.pop();

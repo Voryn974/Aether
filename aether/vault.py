@@ -14,6 +14,8 @@ from pathlib import Path
 from typing import NamedTuple
 from urllib.parse import unquote
 
+from .model_files import change_time
+
 _MAX_NOTES = 2000
 _MAX_BYTES = 32 << 20
 _MAX_FILE = 512 << 10
@@ -94,7 +96,7 @@ class _Stamp(NamedTuple):
 
 
 def _stamp(info) -> _Stamp:
-    return _Stamp(_identity(info), info.st_mtime_ns, info.st_ctime_ns, info.st_size)
+    return _Stamp(_identity(info), info.st_mtime_ns, change_time(info), info.st_size)
 
 
 def _stat(parent, name):

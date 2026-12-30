@@ -44,13 +44,18 @@ def check_path(path: PurePosixPath) -> None:
         in {
             "appearance.json",
             "instructions.json",
+            "menu.json",
+            "menu.lock",
             "paper-journal.json",
+            "paper-journal.lock",
             "committees.json",
             "chat-history.json",
             "projects.json",
             "planner.json",
             "studio-presets.json",
             "options.json",
+            "updates.json",
+            "cloud-keys.json",
         }
         or any(part.startswith(".env") or part in {".git", ".aether"} for part in path.parts)
     ):

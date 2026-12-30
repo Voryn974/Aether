@@ -310,6 +310,52 @@ class Components(unittest.TestCase):
             render.assert_not_called()
             stage.assert_not_called()
 
+    def managed_decoder(self, repo):
+        item = models._Artifact(
+            repo,
+            "c" * 40,
+            "sdxl.vae.safetensors",
+            len(VAE),
+            hashlib.sha256(VAE).hexdigest(),
+            "image",
+            "mit",
+        )
+        self.hub._path(item).write_bytes(VAE)
+        self.hub._manifest(item.id).write_text(json.dumps(asdict(item)))
+        return item.id
+
+    def test_mismatched_decoder_stops_before_staging(self):
+        # SD and SDXL decoders have identical tensors, so a wrong one never fails to load.
+        xl = self.managed_decoder("madebyollin/sdxl-vae-fp16-fix")
+        other = self.managed_decoder("Example/sdxl-vae")
+        rows = {row["id"]: row["family"] for row in self.hub.image_components()["vae"]}
+        self.assertEqual(rows, {xl: "sdxl", other: "unknown"})
+        checkpoint = self.source(SD15, "base.safetensors")
+
+        def render(args, work, progress, cancelled):
+            (work / "result.png").write_bytes(sample_png())
+
+        def generate(uid):
+            return diffusion.generate(
+                Path(sys.executable).resolve(),
+                checkpoint,
+                "landscape",
+                {"vae": uid, "width": 256, "height": 256},
+                Mock(),
+                lambda: False,
+                resolve=self.hub.resolve_components,
+            )
+
+        with patch.object(diffusion, "_render", side_effect=render) as run:
+            with (
+                patch.object(Component, "copy") as stage,
+                self.assertRaisesRegex(GenerationError, "SDXL decoder with SD 1.x checkpoint"),
+            ):
+                generate(xl)
+            stage.assert_not_called()
+            run.assert_not_called()
+            self.assertEqual(generate(other)["data"], sample_png())
+
     def test_on_device_starting_image_is_private_and_metadata_free(self):
         options = {"width": 256, "height": 256, "initImage": "c" * 64, "strength": 0.6}
         files = []
@@ -646,6 +692,34 @@ class ComfyStarter(unittest.TestCase):
             self.request(opts, resolve_image=lambda token: sample_png())
         self.assertIsNone(self.upload)
         self.assertIsNone(self.graph)
+
+    def test_mismatched_decoder_never_reaches_comfyui(self):
+        self.metadata["base.safetensors"] = {"modelspec.architecture": "stable-diffusion-v1"}
+        uid = generation.comfy_components()["vae"][0]["id"]
+        opts = {"vae": uid, "initImage": "b" * 64, "strength": 0.75}
+        workflow = comfy.templates()["image"]["workflow"]
+        workflow["12"] = {
+            "class_type": "VAELoader",
+            "inputs": {"vae_name": "decoder.safetensors"},
+        }
+        workflow["6"]["inputs"]["vae"] = ["12", 0]
+        xl = {"modelspec.architecture": "stable-diffusion-xl-v1-base/vae"}
+        library = Mock(return_value={"vae": [{"label": "decoder.safetensors", "family": "sdxl"}]})
+        for metadata, index in ((xl, None), ({}, library)):
+            self.metadata["decoder.safetensors"] = metadata
+            for options in (opts, {"workflow": workflow}):
+                with (
+                    self.subTest(options=options, library=bool(index)),
+                    self.assertRaisesRegex(GenerationError, "Incompatible VAE"),
+                ):
+                    self.request(
+                        options, image_index=index, resolve_image=lambda token: sample_png()
+                    )
+        self.assertIsNone(self.upload)
+        self.assertIsNone(self.graph)
+        self.metadata["decoder.safetensors"] = {"modelspec.architecture": "stable-diffusion-v1/vae"}
+        self.request(opts, resolve_image=lambda token: sample_png())
+        self.assertEqual(self.graph["12"]["inputs"]["vae_name"], "decoder.safetensors")
 
     def test_shared_library_audio_and_video_are_excluded_from_image_picker_and_queue(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()

@@ -60,6 +60,7 @@ class Jobs:
             "markets",
             "headlines",
             "models",
+            "update",
         } and self.active(channel):
             raise ValueError("Another job of this kind is running. Wait for it to finish.")
         if channel == "media" and any(j.channel == channel for j in self.tasks.values()):

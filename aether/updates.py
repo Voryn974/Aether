@@ -11,6 +11,10 @@ def read_changes() -> list[dict]:
             lines = source.read(128 * 1024).splitlines()
     except (OSError, UnicodeError):
         return []
+    return parse_changes(lines)
+
+
+def parse_changes(lines) -> list[dict]:
     entries = []
     for raw in lines:
         line = raw.replace("**", "").replace("`", "")

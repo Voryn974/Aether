@@ -205,7 +205,7 @@ def main():
     response = "The shaded trail follows the water."
     with (
         desktop_case(capture_dir=parser.parse_args().capture) as ui,
-        patch.object(generation, "generate", return_value={"text": response}) as model,
+        patch.object(generation, "generate", return_value={"text": response, "truncated": True}) as model,
         patch.object(generation, "discover", return_value=["sample-chat"]),
     ):
         handler = ui.window.handler
@@ -252,6 +252,17 @@ def main():
         assert not handler.app.history.enabled
         assert not handler.app.cloud
         assistant(ui)
+        if ui.js("!!document.querySelector('#rail')"):
+            ui.click("#privacy")
+            ui.wait("document.querySelector('#privacyPage .switch')")
+            note = ui.js("document.querySelector('#privacyPage').innerText")
+            assert "its own encrypted planner" in note
+            ui.by_text("Erase planner")
+            ui.wait("document.querySelector('#dialog[open] #dialogactions .danger')")
+            detail = ui.js("document.querySelector('#dialogbody').innerText")
+            assert "protected profile only" in detail and "Standard workspace stays unchanged" in detail
+            ui.click("#dialogactions .secondary")
+            ui.click("#sidebar [data-screen=chat]")
         ui.click("#profiles")
         ui.click("#profile-history")
         ui.write("#profile-minutes", "1")
@@ -317,6 +328,12 @@ def main():
         ui.click("#sessions .session-open")
         ui.wait("document.querySelector('#messages .prose')")
         assert response in ui.js("document.querySelector('#messages').innerText")
+        # A reply cut off by its length limit is still flagged after a lock and reopen.
+        replies, notices = (
+            ui.js(f"document.querySelectorAll('#messages {name}').length")
+            for name in (".prose", ".notice.truncated")
+        )
+        assert replies == notices > 0, (replies, notices)
         assert ui.js("document.getElementById('prompt').value") == ""
         assert model.call_count == 3
         ui.click("#quick-open")
@@ -344,6 +361,28 @@ def main():
         ui.wait("window.innerWidth<=720")
         ui.capture("profile-compact")
         ui.by_text("Restore")
+        check = "document.getElementById('profile-verification').textContent"
+        empty = "document.getElementById('profile-secret').value === ''"
+        before = handler.session.status()
+        with patch.object(QFileDialog, "getOpenFileName", return_value=(str(backup), "")):
+            ui.write("#profile-secret", secret)
+            ui.click("#profile-check")
+            ui.wait("!document.getElementById('profile-problem').hidden", 15)
+            assert ui.js(empty)
+            ui.write("#profile-secret", password)
+            ui.click("#profile-check")
+            ui.wait(check + ".includes('archive verified')", 15)
+            assert ui.js(empty)
+            assert ui.js("document.getElementById('profile-label').value === ''")
+            assert ui.js("document.activeElement.id === 'profile-secret'")
+            assert question not in ui.js("document.getElementById('profile-picker').innerText")
+            ui.capture("backup-checked")
+        with patch.object(QFileDialog, "getOpenFileName", return_value=("", "")):
+            ui.write("#profile-secret", password)
+            ui.click("#profile-check")
+            ui.wait(empty, 15)
+            assert not ui.js(check + ".includes('archive verified')")
+        assert handler.session.status() == before
         ui.write("#profile-label", "Recovery")
         with patch.object(QFileDialog, "getOpenFileName", return_value=(str(backup), "")):
             unlock(password)

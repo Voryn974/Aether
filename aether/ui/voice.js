@@ -14,6 +14,7 @@ import {
   select,
   spacer,
   stack,
+  cutOffNotice,
 } from "./kit.js";
 import { icon } from "./icons.js";
 
@@ -107,8 +108,11 @@ export function initVoice(ctx) {
     const reply = box("voice-reply");
     const transcript = box("voice-turn", question, reply);
     transcript.hidden = true;
+    // Outside the scrolling transcript, so a long reply cannot push it out of view.
+    const cutOff = box("voice-cut-off");
+    cutOff.setAttribute("role", "status");
     const instructions = hint();
-    const live = stack(signal, instructions, transcript);
+    const live = stack(signal, instructions, transcript, cutOff);
     live.hidden = true;
     const root = box(
       "stack voice-panel",
@@ -194,13 +198,16 @@ export function initVoice(ctx) {
     modal("Voice assistant", root, [tips, spacer(), end, once, hold, enable], "wide voice-dialog");
 
     function report(label, listening = false) {
-      status.textContent = label;
+      // Repeated meter updates must not repeat the screen reader announcement.
+      if (status.textContent !== label) status.textContent = label;
       signal.classList.toggle("listening", listening);
       level.hidden = !listening;
       if (!listening) elapsed.textContent = "";
     }
     function failed(s, error) {
       if (!alive(s)) return;
+      const focused = document.activeElement;
+      const returnFocus = focused === hold || focused === once || focused === document.body;
       stopSession();
       configure();
       problem.textContent = error.message || "Voice stopped. Check your local setup.";
@@ -208,6 +215,7 @@ export function initVoice(ctx) {
       settings.hidden = enable.hidden = tips.hidden = tips.disabled = false;
       hold.hidden = once.hidden = live.hidden = true;
       end.textContent = "Cancel";
+      if (returnFocus) (enable.disabled ? end : enable).focus({ preventScroll: true });
       problem.scrollIntoView({ block: "nearest" });
     }
     async function begin() {
@@ -359,6 +367,7 @@ export function initVoice(ctx) {
       instructions.textContent = "Microphone off · " + context.model;
       question.textContent = text;
       reply.textContent = "";
+      cutOff.replaceChildren();
       transcript.hidden = false;
       try {
         const answer = await ctx.send({
@@ -369,6 +378,7 @@ export function initVoice(ctx) {
         if (!alive(s)) return;
         if (!answer) throw Error("Voice chat stopped. Check the reply in Assistant.");
         reply.textContent = answer;
+        if (s.control.truncated) cutOff.append(cutOffNotice());
         if (speaker.value) {
           report("Reading aloud…");
           s.control = {};

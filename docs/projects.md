@@ -25,7 +25,7 @@ For keyboard navigation, **Expand sidebar** returns focus to the sidebar. Use **
 
 If you already have a chat open, select the destination project and choose **Move current chat here**. Review the destination and choose **Move chat**. The chat reopens with its unsent draft. If you switch projects or open another editor before the move finishes, Aether leaves that new view open.
 
-Moving a different conversation keeps the open chat, its draft and chosen references in place. Moving the active chat turns off local conversation context and clears pending references. Earlier replies and the draft stay with the moved chat. Wait for an in-progress reply to finish before moving its chat.
+Moving a different conversation keeps the open chat, its draft and chosen references in place. Moving the active chat turns off local and cloud conversation context and clears pending references. Earlier replies and the draft stay with the moved chat. Wait for an in-progress reply to finish before moving its chat.
 
 **Moving chat** means the change is still being saved. You can edit the draft or use another chat. Wait for the move to finish before sending or using Voice in that conversation. Closing the picker after choosing **Move chat** leaves the approved move in progress. If you move the chat or change one-time references while a cloud approval is pending, check the current draft and approve it again.
 
@@ -44,7 +44,7 @@ Moving a different conversation keeps the open chat, its draft and chosen refere
 4. Choose **Apply once**. The composer shows the number of references and whether cloud review is allowed. Use **Remove references** to clear them.
 5. Send your message. Cloud requests still need review and approval. Canceling keeps the draft and choices available. Sending, switching chats or editing a chosen record clears the selection.
 
-The reference block stays out of the stored user message. Model replies can quote the material and may appear in chat history or later local conversation context. Clear or delete any copies you no longer want. A local service can have its own storage and network access. See [Network isolation](isolation.md).
+The reference block stays out of the stored user message. Model replies can quote the material and may appear in chat history, later local conversation context or [Cloud context](privacy.md#earlier-messages-in-assistant) if you turn it on. If you edited a cloud request during its review, Cloud context repeats that whole approved copy, references included. Clear or delete any copies you no longer want. A local service can have its own storage and network access. See [Network isolation](isolation.md).
 
 ## Approve or forget a memory
 
@@ -56,4 +56,4 @@ Open the memory to edit it or change where it is available. **Forget memory** re
 
 Each session or protected profile supports 16 projects, 24 notes or snapshots per project and 64 approved memories in total. Names use up to 64 characters, briefs up to 2,400 and memories up to 800. Each note or snapshot holds at most 32 KiB of UTF-8 text. All records share 256 KiB including their metadata. A Studio handoff accepts up to 4,000 characters.
 
-The complete prompt, including references and response instructions, must fit 6,000 characters for the managed GGUF runtime or 32,768 for other chat providers. Shorten a copy or select fewer references if needed. The model may have a smaller token limit.
+The complete prompt, including references and response instructions, must fit 32,768 characters. The managed GGUF runtime allows 6,000 by default and more with a [longer context](models.md#context-and-answer-length). Shorten a copy or select fewer references if needed. The model may have a smaller token limit.

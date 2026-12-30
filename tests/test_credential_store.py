@@ -12,7 +12,7 @@ from aether import credential_store as store
 from aether.app import Workspace
 
 
-class Credentials(unittest.TestCase):
+class CredentialCase(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -53,6 +53,8 @@ class Credentials(unittest.TestCase):
             },
         )
 
+
+class Credentials(CredentialCase):
     def test_storage_requires_separate_approval_for_each_operation(self):
         self.store._call.assert_not_called()
         for operation in ("save", "load", "delete"):
@@ -155,6 +157,207 @@ class Credentials(unittest.TestCase):
         self.assertFalse(self.values)
 
 
+class KeptKeys(CredentialCase):
+    """Keys the user keeps return after consent, and only for their own profile."""
+
+    def setUp(self):
+        super().setUp()
+        call = self.store._call.side_effect
+
+        def synthetic(action, account, secret):
+            if action != "save" and account not in self.values:
+                raise store.KeyNotSaved()
+            return call(action, account, secret)
+
+        self.store._call.side_effect = synthetic
+
+    def connect(self):
+        self.api("privacy", {"cloud": True})
+        return self.api("credential-connect", {})
+
+    def reopen(self, **options):
+        app = Workspace(self.root / "models", data_root=self.root / "data", **options)
+        self.addCleanup(app.close)
+        app.credentials._call, app.credentials.name = self.store._call, self.store.name
+        return app
+
+    def test_kept_keys_return_after_every_reset_and_restart(self):
+        self.credential("save")
+        for reset in (
+            lambda: self.api("clear", {}),
+            lambda: self.api("privacy", {"cloud": False}),
+            self.app.reset_permissions,
+        ):
+            reset()
+            self.assertFalse(self.app.keys)
+            with self.assertRaises(ValueError):
+                self.api("credential-connect", {})
+            result = self.connect()
+            self.assertEqual(result, {"connected": ["OpenAI"], "failed": []})
+            self.assertEqual(self.app.keys, {"openai": self.value})
+        self.app.close()
+        self.store._call.reset_mock()
+        app = self.reopen()
+        app.dispatch("state", {})
+        self.store._call.assert_not_called()
+        app.dispatch("privacy", {"cloud": True})
+        self.store._call.assert_not_called()
+        self.assertNotIn(self.value, json.dumps(app.dispatch("credential-connect", {})))
+        self.assertEqual(app.keys, {"openai": self.value})
+
+    def test_other_profiles_and_closed_sessions_get_nothing(self):
+        self.credential("save")
+        self.app.profile_id = "b" * 32
+        self.api("clear", {})
+        self.assertEqual(self.connect(), {"connected": [], "failed": []})
+        for options in ({"offline": True}, {"isolated": True}):
+            app = self.reopen(**options)
+            self.store._call.reset_mock()
+            with self.assertRaises(ValueError):
+                app.dispatch("credential-connect", {})
+            self.store._call.assert_not_called()
+
+    def test_choice_is_device_wide_and_holds_no_key(self):
+        self.credential("save")
+        for value in ({}, {"keep": 1}, {"keep": True, "key": "x"}):
+            with self.assertRaises(ValueError):
+                self.api("key-keep", value)
+        self.assertTrue(self.api("state", {})["keepKeys"])
+        self.assertFalse(self.api("key-keep", {"keep": False})["keepKeys"])
+        saved = self.root / "data" / "cloud-keys.json"
+        self.assertEqual(json.loads(saved.read_text()), {"keep": False})
+        self.api("clear", {})
+        self.store._call.reset_mock()
+        self.assertEqual(self.connect()["connected"], [])
+        self.store._call.assert_not_called()
+        self.assertFalse(self.reopen().dispatch("state", {})["keepKeys"])
+        # An explicit load still works, and the saved copy was never removed.
+        self.credential("load")
+        self.assertEqual(self.app.keys["openai"], self.value)
+
+    def test_one_refused_key_does_not_hide_the_others(self):
+        self.credential("save")
+        self.api("key", {"provider": "gemini", "key": "second-value"})
+        self.credential("save", provider="gemini")
+        self.api("clear", {})
+        call = self.store._call.side_effect
+
+        def refuse(action, account, secret):
+            if account.endswith("/openai"):
+                raise OSError(self.value)
+            return call(action, account, secret)
+
+        self.store._call.side_effect = refuse
+        result = self.connect()
+        self.assertEqual(result["failed"], ["OpenAI"])
+        self.assertEqual(self.app.keys, {"gemini": "second-value"})
+        self.assertNotIn(self.value, json.dumps(result))
+
+    def test_late_store_reply_cannot_cross_a_reset_or_replace_a_new_key(self):
+        self.credential("save")
+        call = self.store._call.side_effect
+
+        def lock():
+            self.api("lock", {"confirm": True})
+
+        def off_and_on():
+            self.api("privacy", {"cloud": False})
+            self.api("privacy", {"cloud": True})
+
+        def newer():
+            self.api("key", {"provider": "openai", "key": "newer-value"})
+
+        for interrupt, expected in (
+            (off_and_on, {}),
+            (lambda: self.api("key-keep", {"keep": False}), {}),
+            (newer, {"openai": "newer-value"}),
+            (lock, {}),
+        ):
+            self.api("privacy", {"cloud": False})
+            self.api("key-keep", {"keep": True})
+
+            def interrupted(action, account, secret, interrupt=interrupt):
+                if account.endswith("/openai"):
+                    interrupt()
+                return call(action, account, secret)
+
+            self.store._call.side_effect = interrupted
+            self.assertEqual(self.connect()["connected"], [])
+            self.assertEqual(self.app.keys, expected)
+            self.assertFalse(self.app._credential_busy)
+
+    def test_unreadable_choice_counts_as_an_opt_out(self):
+        self.credential("save")
+        saved = self.root / "data" / "cloud-keys.json"
+        self.api("key-keep", {"keep": False})
+        for data in (b"", b'{"keep": fal', b'{"keep": true, "more": 1}', b"[]", b"\xff" * 80):
+            saved.write_bytes(data)
+            state = self.api("state", {})
+            self.assertEqual((state["keepKeys"], state["keepKeysUnreadable"]), (False, True))
+            self.api("clear", {})
+            self.store._call.reset_mock()
+            self.assertEqual(self.connect()["connected"], [])
+            self.enable()
+            with self.assertRaisesRegex(ValueError, "is off"):
+                self.credential("keep")
+            self.store._call.assert_not_called()
+        if store.os.name == "posix":
+            saved.write_text('{"keep":true}')
+            saved.chmod(0o644)
+            self.assertFalse(self.api("state", {})["keepKeys"])
+        saved.unlink()
+        state = self.api("state", {})
+        self.assertEqual((state["keepKeys"], state["keepKeysUnreadable"]), (True, False))
+
+    def test_opting_out_in_another_window_applies_here(self):
+        self.credential("keep")
+        self.assertTrue(self.values)
+        self.reopen().dispatch("key-keep", {"keep": False})
+        self.store._call.reset_mock()
+        with self.assertRaisesRegex(ValueError, "is off"):
+            self.credential("keep")
+        self.api("clear", {})
+        self.assertEqual(self.connect()["connected"], [])
+        self.store._call.assert_not_called()
+        self.enable()
+        self.credential("save")  # A reviewed copy stays available.
+        self.store._call.assert_called_once()
+
+    def test_delete_during_a_store_request_disconnects_and_stays_deleted(self):
+        self.credential("save")
+        call = self.store._call.side_effect
+
+        def interrupted(action, account, secret):
+            if action == "load" and account.endswith("/openai"):
+                with self.assertRaisesRegex(ValueError, "open credential request"):
+                    self.credential("delete")
+            return call(action, account, secret)
+
+        def busy(action, account, secret):
+            with self.assertRaisesRegex(ValueError, "open credential request"):
+                self.credential("delete")
+            self.assertFalse(self.app.keys)
+            return call(action, account, secret)
+
+        self.store._call.side_effect = busy
+        with self.assertRaisesRegex(ValueError, "Session changed"):
+            self.credential("save")
+        self.assertFalse(self.app.keys)
+        self.store._call.side_effect = interrupted
+        self.assertEqual(self.connect()["connected"], [])
+        self.assertFalse(self.app.keys)
+
+    def test_delete_always_disconnects_the_key(self):
+        # Never saved: nothing to delete, but the connected key must go.
+        self.assertFalse(self.credential("delete")["keys"])
+        self.assertFalse(self.credential("delete")["keys"])
+        self.enable()
+        self.store._call.side_effect = OSError(self.value)
+        with self.assertRaises(RuntimeError):
+            self.credential("delete")
+        self.assertFalse(self.app.keys)
+
+
 class NativeBindings(unittest.TestCase):
     def test_windows_uses_only_generic_local_account_and_frees_buffer(self):
         api = Mock()
@@ -179,6 +382,17 @@ class NativeBindings(unittest.TestCase):
             api.CredFree.assert_called_once()
             store._windows("delete", "example", None)
             api.CredDeleteW.assert_called_once_with("example", 1, 0)
+            api.CredReadW.side_effect = None
+            api.CredReadW.return_value = api.CredDeleteW.return_value = False
+            for code, expected in ((1168, store.KeyNotSaved), (5, RuntimeError)):
+                with patch.object(c, "get_last_error", create=True, return_value=code):
+                    for action in ("load", "delete"):
+                        with self.assertRaises(RuntimeError) as error:
+                            store._windows(action, "example", None)
+                        self.assertEqual(
+                            isinstance(error.exception, store.KeyNotSaved), code == 1168
+                        )
+                        self.assertIsInstance(error.exception, expected)
 
     def test_keychain_finds_bytes_only_for_loading(self):
         security, core = Mock(), Mock()
@@ -211,6 +425,9 @@ class NativeBindings(unittest.TestCase):
             security.SecKeychainAddGenericPassword.return_value = 0
             store._mac("save", "example", blob)
             security.SecKeychainAddGenericPassword.assert_called_once()
+            for action in ("load", "delete"):
+                with self.assertRaises(store.KeyNotSaved):
+                    store._mac(action, "example", None)
 
     def test_secret_service_checks_schema_and_releases_secret(self):
         self.enterContext(

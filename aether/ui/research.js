@@ -18,6 +18,8 @@ import {
   notice,
   problem,
   closeModal,
+  cutOffNotice,
+  cutOffMark,
 } from "./kit.js";
 import { icon } from "./icons.js";
 import { roles, disclosure } from "./desk.js";
@@ -25,6 +27,7 @@ import { addressedRole } from "./research-plan.js";
 import { reviewResearch } from "./research-review.js";
 import { localReview, researchJob } from "./research-run.js";
 import { late } from "./research-data.js";
+import { createEdits } from "./review-edits.js";
 import { scenarioCard } from "./scenario.js";
 
 const examples = [
@@ -51,9 +54,10 @@ function replyText(post) {
   return observation + aiText(post);
 }
 function aiText(post) {
+  const text = post.text + (post.truncated ? "\n\n" + cutOffMark : "");
   return post.checks?.length
-    ? "Possible discrepancy with the snapshot. " + post.checks.join(" ") + "\n\n" + post.text
-    : post.text;
+    ? "Possible discrepancy with the snapshot. " + post.checks.join(" ") + "\n\n" + text
+    : text;
 }
 function report(round) {
   const { plan, posts, packet } = round;
@@ -158,6 +162,7 @@ export function initResearch(ctx, desk, { defaults, visible, inspect }) {
     pinnedAudience = false,
     audience = "all";
   let freshness;
+  const edits = createEdits();
   const connected = () => visible() && root?.isConnected;
   function cancel(forget = false) {
     const task = active;
@@ -182,6 +187,7 @@ export function initResearch(ctx, desk, { defaults, visible, inspect }) {
     generation++;
     clearTimeout(freshness);
     cancel(true);
+    edits.clear();
     rounds = [];
     draft = "";
     audience = "all";
@@ -217,6 +223,7 @@ export function initResearch(ctx, desk, { defaults, visible, inspect }) {
       !connected()
     )
       return;
+    edits.clear();
     rounds = [];
     draft = "";
     audience = "all";
@@ -261,6 +268,7 @@ export function initResearch(ctx, desk, { defaults, visible, inspect }) {
         memory,
         assignments,
         editing,
+        edits,
         revise: (options) => prepare(true, options),
         run: (plan) => {
           if (valid()) start(plan);
@@ -318,7 +326,7 @@ export function initResearch(ctx, desk, { defaults, visible, inspect }) {
       },
     };
     const current = () => valid() && active === task;
-    task.job = researchJob(tools, round, current, () => {
+    task.job = researchJob(tools, round, current, edits, () => {
       if (current()) paint();
     });
     active = task;
@@ -426,6 +434,7 @@ export function initResearch(ctx, desk, { defaults, visible, inspect }) {
           )
         : null,
       response,
+      post.truncated ? cutOffNotice(post.provider) : null,
     );
   }
   function result(round, latest) {

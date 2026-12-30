@@ -31,8 +31,11 @@ function recover({ id, project, turns }) {
       question,
       prompt: question,
       time,
-      answers: answers.map(({ text, source }) => ({
+      answers: answers.map(({ text, source, truncated, unedited }) => ({
         text,
+        truncated: truncated === true,
+        // Without this flag the approved text is unknown, so Cloud context skips the turn.
+        approved: unedited === true ? question : undefined,
         source,
         target: { provider: source.provider, identity: source.identity, model: source.identity },
       })),
@@ -66,7 +69,12 @@ export const transcripts = {
       if (!enabled || version !== generation || chat.discarding) return;
       const answers = results
         .filter((answer) => answer.text?.trim())
-        .map(({ text, source }) => ({ text, source }));
+        .map(({ text, source, truncated, approved }) => ({
+          text,
+          source,
+          ...(truncated ? { truncated: true } : {}),
+          ...(approved === question ? { unedited: true } : {}),
+        }));
       if (!answers.length) return;
       const record = {
         id: chat.id,

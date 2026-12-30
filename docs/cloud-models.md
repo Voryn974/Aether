@@ -6,10 +6,10 @@ Start in **Privacy**. Enable cloud access and add an API key for the provider yo
 
 Open the provider’s **chat models** panel. The built-in entries are suggestions. The provider decides which models your account can use.
 
-- **Refresh from provider** asks for permission to list models. Aether makes one read-only request with the selected provider’s session key. The request includes no prompt, chat history, notes or device details.
+- **Refresh from provider** asks for permission to list models. Aether makes one read-only request with the selected provider’s key. The request includes no prompt, chat history, notes or device details.
 - **Add by API model ID** lets you enter an exact identifier from your provider’s API documentation. Select **Add model** to register it locally for the session. This step makes no API call. Use the ID alone, without a URL or the Gemini `models/` prefix.
 - Choose a model from a chat selector before confirming a generation. A listing cannot guarantee that the account has permission to run that particular model on the chat endpoint.
-- **Restore defaults** removes the extra entries from the session list. Disabling cloud access clears session keys and restores the built-in lists.
+- **Restore defaults** removes the extra entries from the session list. Disabling cloud access disconnects your keys and restores the built-in lists.
 
 Manual IDs are limited to 128 lowercase ASCII letters, digits, hyphens and periods, with a provider-specific prefix. Aether accepts OpenAI `gpt-` and numbered `o` models, Anthropic `claude-` models and Google `gemini-` models. Model provider URLs, fine-tune paths and known specialized media IDs are excluded. [Studio media routes](generation.md) have their own fixed choices.
 
@@ -17,7 +17,7 @@ Manual IDs are limited to 128 lowercase ASCII letters, digits, hyphens and perio
 
 **Default** leaves reasoning settings out of the request. The provider controls the model’s thinking behavior. Default can still use reasoning tokens.
 
-On supported models, select **Low**, **Medium** or **High**. Higher effort may take longer and cost more. Aether keeps the requested cloud chat output limit at 4,096 tokens. Reasoning can consume some of that allowance, leaving less room for the visible answer. Local chat and media generation use their own settings.
+On supported models, select **Low**, **Medium** or **High**. Higher effort may take longer and cost more. Aether keeps the requested cloud chat output limit at 4,096 tokens. Reasoning can consume some of that allowance, leaving less room for the visible answer. A notice appears below a reply that was cut off at the limit. Local chat and media generation use their own settings.
 
 The slider hides levels known to be incompatible with a model family. For new versions the available levels are estimates. The provider can still reject a level. If this happens, review the error and choose **Default** before deciding whether to send a new request. Aether never retries a rejected generation automatically or switches to another model.
 

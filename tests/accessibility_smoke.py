@@ -83,6 +83,59 @@ def sidebar_and_models(ui):
     assert ui.js("document.querySelector('#modelname').textContent==='Second mock'")
 
 
+def panes(ui):
+    """Cycle in both directions, skipping the hidden sidebar and empty history."""
+    focus(ui, "#prompt")
+    key(ui, Qt.Key_F6)
+    focused(ui, "#sidebar nav [aria-current=page]")
+    key(ui, Qt.Key_F6)
+    focused(ui, "#topmodel")
+    key(ui, Qt.Key_F6)
+    focused(ui, "#prompt")
+    key(ui, Qt.Key_F6, Qt.ShiftModifier)
+    focused(ui, "#topmodel")
+
+    key(ui, Qt.Key_K, Qt.ControlModifier)
+    focused(ui, "#quick-find")
+    key(ui, Qt.Key_F6)
+    focused(ui, "#quick-find")
+    key(ui, Qt.Key_Escape)
+    ui.wait("!document.querySelector('dialog[open]')")
+
+    enter(ui, "#collapse")
+    focused(ui, "#expand")
+    key(ui, Qt.Key_F6)
+    focused(ui, "#prompt")
+    key(ui, Qt.Key_F1)
+    focused(ui, "#tips-panel")
+    key(ui, Qt.Key_F6, Qt.ShiftModifier)
+    focused(ui, "#prompt")
+    ui.wait("document.querySelector('#tips-panel').hidden")
+    key(ui, Qt.Key_F6)
+    focused(ui, "#expand")
+    key(ui, Qt.Key_Return)
+    focused(ui, "#collapse")
+
+    enter(ui, "#sidebar [data-screen=projects]")
+    focus(ui, "#quick-open")
+    key(ui, Qt.Key_F6)
+    focused(ui, "main[aria-label=Projects]")
+    key(ui, Qt.Key_F6)
+    focused(ui, "#sidebar nav [data-screen=projects]")
+    if ui.js("!!document.querySelector('#rail')"):
+        enter(ui, "#sidebar [data-screen=today]")
+        ui.wait("document.querySelector('#today').childElementCount")
+        focus(ui, "#quick-open")
+        key(ui, Qt.Key_F6)
+        focused(ui, "main[aria-label=Today]")
+        key(ui, Qt.Key_F6)
+        focused(ui, "#rail nav [data-screen=today]")
+        enter(ui, "#rail [data-screen=chat]")
+    else:
+        enter(ui, "#sidebar [data-screen=chat]")
+    focused(ui, "#prompt")
+
+
 def delayed_scan(ui, compare):
     """A late scan must respect the later selection and the focused provider."""
     started, release = Event(), Event()
@@ -266,6 +319,93 @@ def agent_profiles(ui):
         })()""")
 
 
+def reply_focus(ui):
+    """Background replies must leave focus and private text on the right page."""
+    enter(ui, "#new")
+    enter(ui, "#topmodel")
+    enter(ui, "[data-picker=ollama-scan]")
+    focused(ui, "[data-picker=ollama-model]")
+    enter(ui, "#dialogactions .primary")
+    focused(ui, "#prompt")
+    assert ui.js("!document.getElementById('messages').hasAttribute('aria-live')")
+    status = "document.getElementById('reply-status').textContent"
+
+    for area, target in [
+        ("chat", "#sessions .current .session-move"),
+        ("chat", "#messages button[aria-label='Copy response']"),
+        ("projects", "#projects .project-conversation .project-chat"),
+        ("agents", "#ag-activity"),
+    ]:
+        started, release = Event(), Event()
+
+        def delayed(*_args, **_kwargs):
+            started.set()
+            assert release.wait(30)
+            return {"text": "Private reply for a test."}
+
+        with patch.object(generation, "generate", side_effect=delayed):
+            ui.write("#prompt", "Private question for a test")
+            enter(ui, "#send")
+            try:
+                ui.wait_event(started)
+                ui.wait(status + " === 'Waiting for a reply.'")
+                focus(ui, "#prompt")
+                key(ui, Qt.Key_F6, Qt.ShiftModifier)
+                focused(ui, "#messages[aria-label=Conversation]")
+                key(ui, Qt.Key_F6)
+                focused(ui, "#prompt")
+                if area != "chat":
+                    enter(ui, f"#sidebar [data-screen={area}]")
+                    ui.wait(status + " === ''")
+                focus(ui, target)
+                ui.js("window.replyFocus = document.activeElement")
+            finally:
+                release.set()
+            ui.wait("document.getElementById('send').title !== 'Stop replies'", 10)
+            assert ui.js("document.activeElement === window.replyFocus")
+            ui.js("delete window.replyFocus")
+            assert ui.js(status) == ("Reply ready." if area == "chat" else "")
+            if area == "projects":
+                ui.wait("document.querySelector('.project-chat').textContent.includes('turn')")
+            if area != "chat":
+                enter(ui, "#sidebar [data-screen=chat]")
+                focused(ui, "#prompt")
+                assert ui.js(status) == ""
+    stop_final_reply(ui, status)
+    enter(ui, "#new")
+    assert ui.js(status) == ""
+
+
+def stop_final_reply(ui, status):
+    """Stop wins even when the renderer is waiting on a completed job."""
+    ready, cancelled, release = Event(), Event(), Event()
+    dispatch = ui.app.dispatch
+
+    def delayed(action, payload):
+        if action == "cancel":
+            cancelled.set()
+        result = dispatch(action, payload)
+        if action == "status" and result.get("status") == "done":
+            ready.set()
+            assert release.wait(15)
+        return result
+
+    with (
+        patch.object(generation, "generate", return_value={"text": "Late text"}),
+        patch.object(ui.app, "dispatch", delayed),
+    ):
+        ui.write("#prompt", "Stop before the result arrives")
+        enter(ui, "#send")
+        try:
+            ui.wait_event(ready)
+            enter(ui, "#send")
+            ui.wait_event(cancelled)
+        finally:
+            release.set()
+        ui.wait(status + " === 'Reply stopped.'")
+        assert ui.js("!document.querySelector('#messages').textContent.includes('Late text')")
+
+
 def review(ui):
     ui.window.activateWindow()
     ui.window.setFocus()
@@ -280,11 +420,13 @@ def review(ui):
         patch.object(generation, "generate") as generate,
     ):
         sidebar_and_models(ui)
+        panes(ui)
         delayed_scan(ui, compare=False)
         delayed_scan(ui, compare=True)
         projects_and_drafts(ui)
         agent_profiles(ui)
         generate.assert_not_called()
+        reply_focus(ui)
     assert not ui.app.dispatch("request-monitor", {})["requests"]
 
 

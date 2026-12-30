@@ -6,9 +6,11 @@ Aether is a desktop AI assistant for Windows, macOS and Linux. Chat with a model
 
 ![Assistant with local-only mode and the Tips panel open](docs/screenshots/tips.png)
 
+**Aether 1.0 release candidate 2** is under review on this branch. The published prerelease is **v1.0.0-rc.1**. Back up your data before testing. Read the [verification status](docs/verification.md) and choose **v0.7.0** under Releases for the stable version.
+
 ## Choose a download
 
-In **Releases → v0.7.0 → Assets**, select **Base** or **Full** and the file for your computer. The desktop downloads include the interface and Python. Model weights are downloaded separately. The installers and named source archives exclude the project’s test cases.
+In **Releases → v1.0.0-rc.1 → Assets**, select **Base** or **Full** and the file for your computer. The desktop downloads include the interface and Python. Model weights are downloaded separately. The installers and named source archives exclude the project’s test cases.
 
 | Computer | Download | Install |
 | --- | --- | --- |
@@ -30,10 +32,18 @@ Optional [iOS](companions/ios/README.md) and [Android](companions/android/README
 
 For contributors, the [build guide](docs/build.md) explains how to run from source and build the two editions. A Git checkout defaults to Full.
 
+## Try the 1.0 candidate
+
+- **Move by keyboard.** Press **F6** to move between panes and **Shift+F6** to go back. In [Assistant](docs/quick.md#move-between-panes), move between the conversation and your message without tabbing through every reply.
+- **Review agent drafts.** In [Agents](docs/agents.md), keep reading the task as a draft finishes. Choose **Read draft** when you are ready.
+- **Review permissions.** In [Privacy & keys](docs/privacy.md), change a switch without losing another field you were editing. Turning Cloud APIs off disconnects your keys. Keys you keep on this device reconnect when you turn it on again.
+- **Check recovery.** Use a separate test profile for the candidate. Keep a backup from before you upgraded. [Check the file](docs/profiles.md) and try a restore into a fresh profile before relying on it.
+
 ## Keep your work together
 
 - Open **[Projects](docs/projects.md) → New project**. Give it a name, then choose **New project chat**. Use the folder beside a conversation to move it into a project. Moving a chat preserves its draft. You choose what context to share on each message.
 - **Standard** keeps conversations and projects in memory for the session. For encrypted storage, create a [protected profile](docs/profiles.md). Turn on **Save new Assistant conversations** separately to keep completed chats.
+- Before an upgrade, save a protected profile backup. On the locked picker, choose **Restore**, enter the password and select **Check backup**. A check leaves the workspace locked. To try a complete restore, give the copy a new name.
 - In **[Agents](docs/agents.md) → Activity**, check the current task, model and status for each role. Add a private note, stop a task or inspect a draft. Use **Save to project** beside a task or draft to review a separate copy. The clock in the window header shows activity without leaving the page.
 
 ## See which model replied
@@ -68,9 +78,10 @@ Keep **Model downloads** off after installation if you want to stay local. The [
 1. Use the model menu to switch models. Compare sends one prompt to several selected models.
 2. Select the icons beside a chat for the full model names, where they ran and how many replies each contributed.
 3. Choose Use in… on a reply or select a passage first. Review the text and destination before creating a draft.
-4. Choose Session context to include recent messages with a local model. Cloud requests use the reviewed prompt.
+4. Choose Session context to include recent messages with a local model. Cloud models get only the reviewed prompt unless you turn on Cloud context and approve the earlier messages shown.
 5. Choose Search to jump to an earlier reply or draft. Start a query with > to show actions only.
-6. Press Enter to send or Shift+Enter for a new line. Save anything you need before you clear the session.
+6. Press Shift+F6 from the message box to review the conversation. Press F6 to return to your draft.
+7. Press Enter to send or Shift+Enter for a new line. Save anything you need before you clear the session.
 
 </details>
 
@@ -97,6 +108,7 @@ Keep **Model downloads** off after installation if you want to stay local. The [
 2. In Push to talk, hold the button and release it to put a transcript in your draft. Review the text before sending.
 3. For Hands-free or Wake phrase, select one local chat model first. Say the phrase and question together. All detected clips reach the local recognizer.
 4. Close the dialog to stop listening and reading aloud. Voice sessions end after ten minutes.
+5. If microphone access changes, check your system settings. Start a fresh session to try again.
 
 </details>
 
@@ -155,11 +167,12 @@ Keep **Model downloads** off after installation if you want to stay local. The [
 <summary>Use installed models</summary>
 
 1. For a chat GGUF, choose Start & test. Stop a running model before switching to another GGUF.
-2. For an image checkpoint, choose Use in studio. For a split model, open its File set and finish missing downloads.
-3. File details shows the saved path and checksum. Keep the generated filenames intact.
-4. Review storage shows dependencies and possible duplicates. Verify copies checks matching files locally. Show file locates a copy without deleting it.
-5. Check other profiles and external workflows before choosing Remove file. Unload active models and edit saved references first.
-6. For a paused file, choose Review resume → Check revision. Review the remaining size and choose Resume. Discard removes saved bytes offline.
+2. Choose Context and answer length for longer chats and replies. Check the estimated RAM before saving. The change applies the next time the model starts.
+3. For an image checkpoint, choose Use in studio. For a split model, open its File set and finish missing downloads.
+4. File details shows the saved path and checksum. Keep the generated filenames intact.
+5. Review storage shows dependencies and possible duplicates. Verify copies checks matching files locally. Show file locates a copy without deleting it.
+6. Check other profiles and external workflows before choosing Remove file. Unload active models and edit saved references first.
+7. For a paused file, choose Review resume → Check revision. Review the remaining size and choose Resume. Discard removes saved bytes offline.
 
 </details>
 
@@ -476,7 +489,9 @@ See the [Studio walkthrough](docs/studio.md), [queue and gallery](docs/studio.md
 2. Press Ctrl+K or Command+K to find chats, pages and commands. Use the arrow keys, Enter to open and Escape to close.
 3. Press Ctrl+Shift+Space or Command+Shift+Space inside Aether to float the same chat or restore the workspace.
 4. Choose Tips or press F1 to see steps for the page you are on. Press Escape to close Tips.
-5. Use What’s new to read about features, fixes and known issues included with this version.
+5. Press F6 or Shift+F6 to move between visible panes. Tab moves between controls in a pane.
+6. Use What’s new to read about features, fixes and known issues included with this version.
+7. Choose Updates to look for a newer version. Aether contacts GitHub only when you ask, or once a day if you turn that on.
 
 </details>
 
@@ -498,8 +513,9 @@ See the [Studio walkthrough](docs/studio.md), [queue and gallery](docs/studio.md
 
 1. Select a role or choose Add agent. Set its instructions and choose a model.
 2. Enter a task and choose Generate draft. Review what the agent proposes.
-3. Choose Save to project beside a task or draft. Select a passage first for an excerpt. Pick a project, edit the copy and choose Save note.
-4. Use Hand off → Add to prompt to give another role selected text for review.
+3. Choose Read draft to jump to the result. From Generate again, press Shift+Tab and then Enter.
+4. Choose Save to project beside a task or draft. Select a passage first for an excerpt. Pick a project, edit the copy and choose Save note.
+5. Use Hand off → Add to prompt to give another role selected text for review.
 
 </details>
 
@@ -591,9 +607,11 @@ See the [Studio walkthrough](docs/studio.md), [queue and gallery](docs/studio.md
 
 1. Enable only what you need. Cloud APIs, downloads, Inbox connections and market data have separate switches.
 2. In Cloud access by feature, choose Block to keep a feature local. Ask first still requires your approval.
-3. Add key connects for this session. Where available, expand the OS store under a provider to save, load or delete a key for this profile.
-4. Open Request monitor to see which hosts Aether tried to contact. Lock for session blocks new external requests until restart. Use OS isolation to restrict separate services too.
-5. Save your work before choosing Clear session. Standard loses its projects and chats. The last page you choose while clearing opens when the reset finishes.
+3. You can change a switch without leaving the keyboard. Press Space to toggle it and Escape to cancel a review.
+4. Keep keys on this device saves each key in your OS credential store and reconnects it when you turn on Cloud APIs. Delete a key with the button beside its field.
+5. Open Request monitor to see which hosts Aether tried to contact. Lock for session blocks new external requests until restart. Use OS isolation to restrict separate services too.
+6. Save your work before choosing Clear session. Standard loses its projects and chats. The last page you choose while clearing opens when the reset finishes.
+7. To check a backup without opening a profile, use Restore on the lock screen. Enter the backup password and choose Check backup.
 
 </details>
 
@@ -607,7 +625,8 @@ See the [Studio walkthrough](docs/studio.md), [queue and gallery](docs/studio.md
 5. Try a starting point in Saved or name your own theme. JSON exports omit names, local pictures and other presets.
 6. Undo a change or choose Cancel to return to your saved look. Reset restores the defaults while keeping your collection.
 7. Select Save changes to keep these settings on this device.
-8. Choose Search → Keyboard & layout to adjust session density or opt into the Windows shortcut. Drag the sidebar edge on wide screens.
+8. Choose Customize menu beside the Aether name to show, hide or reorder the pages in the menu. Hidden pages still open from Search.
+9. Choose Search → Keyboard & layout to adjust session density or opt into the Windows shortcut. Drag the sidebar edge on wide screens.
 
 </details>
 
@@ -617,11 +636,12 @@ See the [Studio walkthrough](docs/studio.md), [queue and gallery](docs/studio.md
 <details>
 <summary>Plan today</summary>
 
-1. Type a task, food or water entry into Quick entry and choose Add. Review the proposed changes.
+1. Type a task, food or water entry into Quick entry and choose Add. Review the proposed changes. Use “every day” or “every Monday” to repeat an event.
 2. Choose Customize to show, hide or reorder widgets. Save layout applies the change to every date.
 3. Daily briefing opens a local overview. Brief with AI uses open event times and optional titles. Review the prompt before approving.
 4. Use the sparkle control to plan with a local or cloud model. Check the entries before saving.
 5. Open Assistant from the rail for chat, model downloads and creative tools.
+6. Clear session keeps planner entries. Erase planner affects only the open workspace. Other profiles and saved backups stay unchanged.
 
 </details>
 
@@ -738,7 +758,7 @@ See the [Studio walkthrough](docs/studio.md), [queue and gallery](docs/studio.md
 <summary>Start a focus timer</summary>
 
 1. Select 25, 50 or 90 minutes to start, or choose Custom minutes and Start.
-2. Pause, resume or cancel as needed. Keep Aether open for the completed session to be recorded.
+2. Pause, resume or cancel as needed. Keep Aether open for the completed session to be recorded. A profile lock does not stop the timer.
 
 </details>
 
@@ -757,7 +777,7 @@ Choose up to six notes to ask a question. The crystal control in Assistant and *
 
 Open **[Custom instructions](docs/instructions.md)** once. Choose **Professional** and **No emojis** or write your own rules. After saving, every eligible text request gets your style automatically. Switch off **Apply to cloud models too** for local-only preferences.
 
-For cloud use, enable **Cloud APIs** under [Privacy & keys](docs/privacy.md) and enter your own session key. You can save a copy in a supported OS credential store, block cloud use by feature, edit a prompt before sending and check recent destinations. Use **Refresh from provider** or add a documented API model ID. [Reasoning effort](docs/cloud-models.md) appears where the selected model supports it. Provider access and billing are separate from consumer subscriptions. Review prompts and destinations before approving a request. Market research also offers a one-round approval for future evidence and AI handoffs.
+For cloud use, enable **Cloud APIs** under [Privacy & keys](docs/privacy.md) and enter your own key. Aether keeps it in a supported OS credential store until you delete it, unless you turn off **Keep keys on this device**. You can also block cloud use by feature, edit a prompt before sending and check recent destinations. Use **Refresh from provider** or add a documented API model ID. [Reasoning effort](docs/cloud-models.md) appears where the selected model supports it. Provider access and billing are separate from consumer subscriptions. Review prompts and destinations before approving a request. Market research also offers a one-round approval for future evidence and AI handoffs.
 
 | Tool | How to use it |
 | --- | --- |
@@ -779,6 +799,6 @@ Try “Compare BTC, ETH and SOL. Where is hourly volume unusual?” **Review res
 
 ## Privacy and release status
 
-The four network permissions for cloud AI, model downloads, Inbox and market feeds are independent. **Lock for session** or `--offline` keeps them off until exit. For OS-enforced network isolation use the [Linux isolated launcher, Windows Sandbox profile or disconnected VM instructions](docs/isolation.md). Separately operated local services, plugins and sync programs can use their own network connections.
+[Updates](docs/updates.md) are signed and never install without your approval. The four network permissions for cloud AI, model downloads, Inbox and market feeds are independent. **Lock for session** or `--offline` keeps them off until exit. For OS-enforced network isolation use the [Linux isolated launcher, Windows Sandbox profile or disconnected VM instructions](docs/isolation.md). Separately operated local services, plugins and sync programs can use their own network connections.
 
 [Security and privacy](SECURITY.md) lists data that survives a session, including unencrypted settings. Read the [verification notes](docs/verification.md) before relying on a build. Review [dependency notices](THIRD_PARTY.md) and [source and release packaging](docs/build.md) before distribution. No project-wide license has been chosen for the original application code.
